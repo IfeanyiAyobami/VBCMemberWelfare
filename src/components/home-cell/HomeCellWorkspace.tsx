@@ -207,7 +207,16 @@ const today = () =>
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
-export default function HomeCellWorkspace({ section }: { section: Section }) {
+export default function HomeCellWorkspace({
+  section,
+  embedded = false,
+  dark: darkProp,
+}: {
+  section: Section;
+  /** v4.14.3: render only the screen's content inside the Coordinator app (no sidebar, top bar or banner). */
+  embedded?: boolean;
+  dark?: boolean;
+}) {
   const formDrafts = useFormDrafts();
   const [data, setData] = useState<WorkspaceData | null>(null),
     [error, setError] = useState(""),
@@ -215,7 +224,8 @@ export default function HomeCellWorkspace({ section }: { section: Section }) {
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
     [menu, setMenu] = useState(false),
-    [dark, setDark] = useState(true),
+    [darkState, setDark] = useState(true),
+    [keepFull, setKeepFull] = useState(false),
     [scope, setScope] = useState(""),
     [area, setArea] = useState(""),
     [cellId, setCellId] = useState(""),
@@ -316,8 +326,11 @@ export default function HomeCellWorkspace({ section }: { section: Section }) {
   useEffect(() => {
     try {
       setDark(localStorage.getItem("hco-reference-theme") !== "light");
+      // Keep the classic layout while someone is using it (?full=1), so its links don't jump between designs.
+      setKeepFull(new URLSearchParams(location.search).get("full") === "1");
     } catch {}
   }, []);
+  const dark = darkProp ?? darkState;
   const write = async (payload: Record<string, unknown>) => {
     if (busy) return false;
     setBusy(true);
@@ -657,19 +670,26 @@ export default function HomeCellWorkspace({ section }: { section: Section }) {
     </>
   );
   return (
-    <div className={"hc-app" + (dark ? " hc-dark" : "")}>
+    <div
+      className={
+        "hc-app" + (dark ? " hc-dark" : "") + (embedded ? " hc-embedded" : "")
+      }
+    >
+      {!embedded && (
       <a href="#hc-content" className="hc-skip">
         Skip to content
       </a>
-      {menu && (
+      )}
+      {menu && !embedded && (
         <button
           className="hc-scrim"
           aria-label="Close navigation"
           onClick={() => setMenu(false)}
         />
       )}
+      {!embedded && (
       <aside className={"hc-sidebar" + (menu ? " open" : "")}>
-        <Link className="hc-brand" href="/home-cell">
+        <Link className="hc-brand" href={href("overview")}>
           <img src="/assets/image-7d4e31b34082.png" alt="Vine Branch Church" />
           <span>
             VINE BRANCH CHURCH<small>HOME CELL OFFICE</small>
@@ -704,7 +724,9 @@ export default function HomeCellWorkspace({ section }: { section: Section }) {
           ← Member Care
         </Link>
       </aside>
+      )}
       <div className="hc-workspace">
+        {!embedded && (
         <header className="hc-topbar">
           <button
             className="hc-menu hc-icon-button"
@@ -772,7 +794,10 @@ export default function HomeCellWorkspace({ section }: { section: Section }) {
             </div>
           </div>
         </header>
-        <main id="hc-content" className="hc-content">
+        )}
+        <main id={embedded ? undefined : "hc-content"} className="hc-content">
+          {!embedded && (
+          <>
           <div className="hc-breadcrumb">
             Home <span>›</span> Home Cell Office <span>›</span>{" "}
             {titles[section]}
@@ -816,6 +841,8 @@ export default function HomeCellWorkspace({ section }: { section: Section }) {
               I in the midst of them.”<small>MATTHEW 18:20</small>
             </blockquote>
           </section>
+          </>
+          )}
           {section !== "leaders" && leaderMode && (
             <details className="hc-filters hc-filters-compact">
               <summary aria-label={`Dates: ${displayDate(from)} to ${displayDate(to)}. Change dates`}>
@@ -1149,7 +1176,7 @@ export default function HomeCellWorkspace({ section }: { section: Section }) {
                     <Panel
                       title="Recent Visitors"
                       action={
-                        <Link href="/home-cell/visitors">View all →</Link>
+                        <Link href={href("visitors")}>View all →</Link>
                       }
                     >
                       {visits.slice(0, 5).map((v) => (
@@ -1739,7 +1766,7 @@ export default function HomeCellWorkspace({ section }: { section: Section }) {
                             </div>
                             <Link
                               className="hc-inline-link"
-                              href="/home-cell/visitors"
+                              href={href("visitors")}
                             >
                               Register a visitor →
                             </Link>
@@ -2550,10 +2577,13 @@ export default function HomeCellWorkspace({ section }: { section: Section }) {
             </fieldset>
           )}
         </main>
+        {!embedded && (
         <footer className="hc-footer">
           Vine Branch Church · Home Cell Office <span>Africa / Lagos</span>
         </footer>
+        )}
       </div>
+      {!embedded && (
       <nav className="hc-mobile-nav" aria-label="Mobile navigation">
         {(["overview", "members", "attendance"] as Section[]).map((x) => (
           <Link
@@ -2576,6 +2606,7 @@ export default function HomeCellWorkspace({ section }: { section: Section }) {
           <span>•••</span>More
         </button>
       </nav>
+      )}
     </div>
   );
   function href(target: Section, extra: Record<string, string> = {}) {
@@ -2585,6 +2616,7 @@ export default function HomeCellWorkspace({ section }: { section: Section }) {
       ...(cellId ? { cell: cellId } : {}),
       ...(area ? { area } : {}),
       ...(activeCell ? { cell: activeCell } : {}),
+      ...(keepFull ? { full: "1" } : {}),
       ...extra,
     });
     return (

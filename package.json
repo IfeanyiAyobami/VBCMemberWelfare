@@ -1,9 +1,9 @@
 {
   "name": "vbc-member-care-frontend",
-  "version": "0.24.2",
+  "version": "0.24.3",
   "private": true,
   "type": "module",
-  "description": "VBC Member Care v4.14.2 \u2014 Corrected Home Cell directory",
+  "description": "VBC Member Care v4.14.3 \u2014 One Coordinator layout, new dashboard design",
   "engines": {
     "node": ">=22.14.0"
   },

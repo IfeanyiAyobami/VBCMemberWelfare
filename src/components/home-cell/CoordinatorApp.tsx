@@ -42,7 +42,8 @@ import {
   type AreaReport,
   type Extras,
 } from "@/lib/home-cell/extras";
-import { numbersFor, weeklyTotals } from "@/lib/home-cell/stats";
+import { numbersFor, weeklySplit, weeklyTotals } from "@/lib/home-cell/stats";
+import HomeCellWorkspace from "./HomeCellWorkspace";
 import LeadershipAccounts from "./LeadershipAccounts";
 import LeaderContacts from "./LeaderContacts";
 import MemberOnboarding from "./MemberOnboarding";
@@ -51,7 +52,7 @@ import AuditHistory from "./AuditHistory";
 import "./workspace.css";
 import "./coordinator.css";
 
-type View =
+export type View =
   | "home"
   | "reports"
   | "cells"
@@ -61,7 +62,12 @@ type View =
   | "announce"
   | "photos"
   | "activity"
-  | "settings";
+  | "settings"
+  | "attendance"
+  | "finances"
+  | "visitors";
+/** v4.14.3 — screens that reuse the tested classic forms inside this layout. */
+const RECORD: View[] = ["attendance", "finances", "visitors"];
 type Sheet =
   | null
   | { kind: "weekly"; cellId: string; date: string }
@@ -138,6 +144,14 @@ const NAV: { group: string; items: [View, string, string][] }[] = [
     ],
   },
   {
+    group: "Record",
+    items: [
+      ["attendance", "Take attendance", "check"],
+      ["finances", "Record money", "money"],
+      ["visitors", "Register a visitor", "plus"],
+    ],
+  },
+  {
     group: "Manage",
     items: [
       ["leaders", "Leaders & access", "shield"],
@@ -189,14 +203,19 @@ const Count = ({
   return <>{money ? naira(v) : v.toLocaleString("en-NG")}</>;
 };
 
-export default function CoordinatorApp() {
+export default function CoordinatorApp({
+  initialView = "home",
+}: {
+  initialView?: View;
+}) {
   const [data, setData] = useState<WorkspaceData | null>(null),
     [extras, setExtras] = useState<Extras>(EMPTY_EXTRAS),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
-    [view, setView] = useState<View>("home"),
+    [view, setView] = useState<View>(initialView),
+    [ovFilter, setOvFilter] = useState<"all" | "wait" | "notsent">("all"),
     [sheet, setSheet] = useState<Sheet>(null),
     [dark, setDark] = useState(false),
     [q, setQ] = useState(""),
@@ -294,6 +313,7 @@ export default function CoordinatorApp() {
   }, [load]);
 
   const go = (v: View) => {
+    if (RECORD.includes(view) && !RECORD.includes(v)) void load();
     setView(v);
     setSheet(null);
     setQ("");
@@ -450,6 +470,42 @@ export default function CoordinatorApp() {
     );
   }
   const badge = (v: View) => (v === "reports" ? waitingAreas.length : 0);
+  /* Things that need the Coordinator — shared by the right-hand column and the bell sheet. */
+  const quiet = cells.filter(
+    (c) =>
+      !weekView(data, c, lastMeetingDate(c, today)).meeting &&
+      !weekView(data, c, addDays(lastMeetingDate(c, today), -7)).meeting,
+  );
+  const needs: { k: string; t: string; s: string; icon: string; tone: string; on: () => void }[] = [
+    ...waitingAreas.map((a) => ({
+      k: a.id,
+      t: `${a.name} sent its ${monthLabel(prevMonth).split(" ")[0]} report`,
+      s: "Waiting for you",
+      icon: "report",
+      tone: "warn",
+      on: () => setSheet({ kind: "area", areaId: a.id, month: prevMonth }),
+    })),
+    ...(quiet.length > 3
+      ? [
+          {
+            k: "quiet",
+            t: `${quiet.length} cells haven't met for 2 weeks`,
+            s: "Open Home cells to check in",
+            icon: "cells",
+            tone: "bad",
+            on: () => go("cells"),
+          },
+        ]
+      : quiet.map((c) => ({
+          k: c.id,
+          t: `${c.name} hasn't met for 2 weeks`,
+          s: areaOf(c.area_id)?.name || "",
+          icon: "cells",
+          tone: "bad",
+          on: () => setSheet({ kind: "cell", cellId: c.id }),
+        }))),
+  ];
+
 
   /* ----- shared pieces ----- */
   const Chip = ({ s }: { s: [string, string] | [string, string, string] }) => (
@@ -613,537 +669,373 @@ export default function CoordinatorApp() {
 
   /* ----- views ----- */
   function Overview() {
-    const sentNow = cells.filter((c) =>
-      ["wait", "ok"].includes(cellStatus(c)[0]),
-    );
-    const approved = cells.filter((c) => cellStatus(c)[0] === "ok").length;
-    const waiting = cells.filter((c) => cellStatus(c)[0] === "wait").length;
-    const counted = cells.filter((c) => cellStatus(c)[0] !== "none");
-    const notSent = counted.filter((c) =>
-      ["notsent", "back"].includes(cellStatus(c)[0]),
-    );
+    const status = (c: Cell) => cellStatus(c)[0];
+    const counted = cells.filter((c) => status(c) !== "none");
+    const approved = cells.filter((c) => status(c) === "ok").length;
+    const waiting = cells.filter((c) => status(c) === "wait").length;
+    const back = cells.filter((c) => status(c) === "back").length;
+    const notSentN = cells.filter((c) => status(c) === "notsent").length;
+    const sentNow = approved + waiting;
     const met = cells.filter((c) => {
       const w = thisWeek(c);
-      return (
-        w.meeting && w.meeting.status !== "no_meeting" && w.attendance.length
-      );
+      return w.meeting && w.meeting.status !== "no_meeting" && w.attendance.length;
     }).length;
     const totals = weeklyTotals(data!, cells, weeks);
+    const split = weeklySplit(data!, cells, weeks);
     const ppl = totals[7],
-      last = totals[6],
-      d = ppl - last;
+      d = ppl - totals[6];
     const month = today.slice(0, 7) + "-01";
     const nowN = numbersFor(data!, cells, month),
       prevN = numbersFor(data!, cells, prevMonth);
-    const pending = data!.visits.filter(
-      (v) => v.visited_at.slice(0, 7) === today.slice(0, 7),
-    );
-    const notContacted = pending.filter(
-      (v) => v.followup_status === "pending",
+    const notContacted = data!.visits.filter(
+      (v) => v.visited_at.slice(0, 7) === today.slice(0, 7) && v.followup_status === "pending",
     ).length;
-    const max = Math.max(1, ...totals),
-      avg = totals.reduce((s, v) => s + v, 0) / totals.length;
-    const pct = counted.length
-      ? Math.round((sentNow.length / counted.length) * 100)
-      : 0;
-    const R = 80,
-      C2 = Math.PI * R,
-      a1 = counted.length ? (approved / counted.length) * C2 : 0,
-      a2 = counted.length ? (waiting / counted.length) * C2 : 0;
-    const ann = data!.announcements[0];
-    const dueAreas = areas.filter(
-      (a) =>
-        !["submitted", "approved"].includes(
-          reportFor(a.id, prevMonth)?.status || "",
-        ),
+    const pct = counted.length ? Math.round((sentNow / counted.length) * 100) : 0;
+    const sentAreas = areas.filter((a) =>
+      ["submitted", "approved"].includes(reportFor(a.id, prevMonth)?.status || ""),
+    ).length;
+    const areaOrder = (a: { id: string }) => {
+      const st = reportFor(a.id, prevMonth)?.status || "none";
+      return st === "submitted" && !myAreaRoles.has(a.id) ? 0 : st === "correction_requested" ? 1 : st === "approved" ? 3 : 2;
+    };
+    const areaList = [...areas].sort((x, y) => areaOrder(x) - areaOrder(y));
+    const rank: Record<string, number> = { wait: 0, back: 1, notsent: 2, ok: 3, none: 4 };
+    const rows = cells
+      .filter((c) => ovFilter === "all" || (ovFilter === "wait" ? status(c) === "wait" : ["notsent", "back"].includes(status(c))))
+      .sort((x, y) => rank[status(x)] - rank[status(y)] || x.name.localeCompare(y.name));
+    const max = Math.max(1, ...totals);
+    const step = max <= 10 ? 2 : max <= 50 ? 10 : max <= 100 ? 20 : Math.ceil(max / 5 / 50) * 50;
+    const top = Math.max(step, Math.ceil(max / step) * step);
+    const ticks = Array.from({ length: Math.floor(top / step) + 1 }, (_, i) => top - i * step);
+    const hour = Number(
+      new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", hourCycle: "h23" }).format(new Date()),
     );
+    const me = (data!.roles || []).find((r) => r.user_id === data!.userId)?.name || "";
+    const first = (me || data!.email.replace(/@.*/, "")).split(/[\s._-]+/)[0];
+    const hello = `Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}${first ? ", " + first.charAt(0).toUpperCase() + first.slice(1) : ""}`;
+    const R = 55,
+      CIRC = 2 * Math.PI * R;
+    const segs: [number, string][] = [
+      [approved, "var(--d1)"],
+      [waiting, "var(--d2)"],
+      [back, "var(--d3)"],
+    ];
+    let offset = 0;
     const arrow = (
       <span className="cx-arrow" aria-hidden="true">
         <Icon n="arrow" s={16} />
       </span>
     );
     return (
-      <>
-        <Head title="Dashboard">
-          <button
-            className="cx-btn navy"
-            onClick={() => setSheet({ kind: "new" })}
-          >
-            <Icon n="plus" s={20} /> Add new
-          </button>
-          <button
-            className="cx-btn"
-            onClick={() => {
-              setView("reports");
-            }}
-          >
-            Open reports
-          </button>
-        </Head>
-        <p className="cx-sub" style={{ marginTop: -12 }}>
-          Follow up, review and care for every home cell. {longDate(today)}.
-        </p>
-        <section className="cx-kpis" aria-label="This week at a glance">
-          <button
-            className="cx-card cx-kpi hero"
-            style={{ ["--i" as string]: 0 }}
-            onClick={() => go("reports")}
-          >
-            <span className="r">
-              <span className="t">Cells that met</span>
-              {arrow}
-            </span>
-            <span className="v cx-num">
-              <Count value={met} />
-            </span>
-            <span className="s">
-              {sentNow.length} of {counted.length} reports in this week
-            </span>
-          </button>
-          <button
-            className="cx-card cx-kpi"
-            style={{ ["--i" as string]: 1 }}
-            onClick={() => go("cells")}
-          >
-            <span className="r">
-              <span className="t">People this week</span>
-              {arrow}
-            </span>
-            <span className="v cx-num">
-              <Count value={ppl} />
-            </span>
-            <span className="s">
-              {d >= 0 ? "▲" : "▼"} {Math.abs(d)} on last week
-            </span>
-          </button>
-          <button
-            className="cx-card cx-kpi"
-            style={{ ["--i" as string]: 2 }}
-            onClick={() => go("people")}
-          >
-            <span className="r">
-              <span className="t">Visitors this month</span>
-              {arrow}
-            </span>
-            <span className="v cx-num">
-              <Count value={nowN.visitors} />
-            </span>
-            <span className="s">{notContacted} not yet contacted</span>
-          </button>
-          <button
-            className="cx-card cx-kpi"
-            style={{ ["--i" as string]: 3 }}
-            onClick={() => go("money")}
-          >
-            <span className="r">
-              <span className="t">Offering this month</span>
-              {arrow}
-            </span>
-            <span className="v cx-num">
-              <Count value={nowN.offering} money />
-            </span>
-            <span className="s">
-              {naira(prevN.offering)} in {monthLabel(prevMonth).split(" ")[0]}
-            </span>
-          </button>
-        </section>
-        <section className="cx-bento">
-          <div className="cx-card b6" style={{ ["--i" as string]: 4 }}>
-            <div className="cx-row">
-              <h2 className="cx-bt" style={{ flex: 1 }}>
-                People at home cells
-              </h2>
-              <small style={{ color: "var(--muted)" }}>
-                Each week · all areas
-              </small>
+      <div className="cx-ov">
+        <div className="cx-ov-main">
+          <div className="cx-head">
+            <div>
+              <div className="cx-label">Dashboard</div>
+              <h1 className="cx-title">{hello}</h1>
+              <p className="cx-sub">Follow up, review and care for every home cell. {longDate(today)}.</p>
             </div>
-            <div className="cx-pills">
-              {totals.map((v, i) => {
-                const cls =
-                  v === max && v > 0
-                    ? "top"
-                    : i === 7
-                      ? "now"
-                      : v < avg
-                        ? "hatch"
-                        : "";
+            <div className="cx-row" style={{ flexWrap: "wrap" }}>
+              <button className="cx-btn navy" onClick={() => setSheet({ kind: "new" })}>
+                <Icon n="plus" s={20} /> Add new
+              </button>
+              <button className="cx-btn" onClick={() => go("reports")}>
+                Open reports
+              </button>
+            </div>
+          </div>
+
+          <section className="cx-bento" aria-label="This week at a glance">
+            <div className="cx-card b4 cx-sum" style={{ ["--i" as string]: 0 }}>
+              <div className="cx-row">
+                <h2 className="cx-bt" style={{ flex: 1 }}>This week&rsquo;s reports</h2>
+                <span className="cx-chip plain">{counted.length} {counted.length === 1 ? "cell" : "cells"}</span>
+              </div>
+              <div className="cx-donutrow">
+                <svg className="cx-donut" viewBox="0 0 140 140" role="img" aria-label={`${pct}% of cells sent this week's report`}>
+                  <circle cx="70" cy="70" r={R} className="bg" />
+                  {segs.map(([n, col], i) => {
+                    const len = counted.length ? (n / counted.length) * CIRC : 0;
+                    const el = len > 0 && (
+                      <circle key={i} cx="70" cy="70" r={R} className="seg" stroke={col} strokeDasharray={`${len.toFixed(1)} ${CIRC.toFixed(1)}`} strokeDashoffset={(-offset).toFixed(1)} />
+                    );
+                    offset += len;
+                    return el;
+                  })}
+                  <text x="70" y="73" textAnchor="middle" className="big">{pct}%</text>
+                  <text x="70" y="92" textAnchor="middle" className="small">reports in</text>
+                </svg>
+                <div className="cx-minis">
+                  <span className="cx-mini"><i style={{ background: "var(--d1)" }} />Approved<b className="cx-num">{approved}</b></span>
+                  <span className="cx-mini"><i style={{ background: "var(--d2)" }} />Waiting<b className="cx-num">{waiting}</b></span>
+                  <span className="cx-mini"><i style={{ background: "var(--d3)" }} />Sent back<b className="cx-num">{back}</b></span>
+                  <span className="cx-mini"><i className="hatch" />Not sent<b className="cx-num">{notSentN}</b></span>
+                </div>
+              </div>
+              <div className="cx-row cx-sumbtns">
+                <button className="cx-btn navy" onClick={() => go("reports")}>
+                  <Icon n="report" s={18} /> Review
+                </button>
+                <button className="cx-btn" onClick={() => setOvFilter("notsent")}>
+                  <Icon n="send" s={18} /> Who hasn&rsquo;t sent
+                </button>
+              </div>
+            </div>
+
+            <div className="cx-kpis b4" style={{ ["--i" as string]: 1 }}>
+              <button className="cx-card cx-kpi hero" onClick={() => go("reports")}>
+                <span className="r"><span className="t">Cells that met</span>{arrow}</span>
+                <span className="v cx-num"><Count value={met} /></span>
+                <span className="s">{sentNow} of {counted.length} reports in</span>
+              </button>
+              <button className="cx-card cx-kpi" onClick={() => go("cells")}>
+                <span className="r"><span className="t">People this week</span>{arrow}</span>
+                <span className="v cx-num"><Count value={ppl} /></span>
+                <span className="s"><span className={"cx-trend " + (d >= 0 ? "up" : "down")}>{d >= 0 ? "▲" : "▼"} {Math.abs(d)}</span> on last week</span>
+              </button>
+              <button className="cx-card cx-kpi" onClick={() => go("people")}>
+                <span className="r"><span className="t">Visitors this month</span>{arrow}</span>
+                <span className="v cx-num"><Count value={nowN.visitors} /></span>
+                <span className="s">{notContacted} not yet contacted</span>
+              </button>
+              <button className="cx-card cx-kpi" onClick={() => go("money")}>
+                <span className="r"><span className="t">Offering this month</span>{arrow}</span>
+                <span className="v cx-num"><Count value={nowN.offering} money /></span>
+                <span className="s">{naira(prevN.offering)} in {monthLabel(prevMonth).split(" ")[0]}</span>
+              </button>
+            </div>
+
+            <div className="cx-card b4 cx-chart" style={{ ["--i" as string]: 2 }}>
+              <h2 className="cx-bt">People at home cells</h2>
+              <p className="cx-sub" style={{ margin: 0, fontSize: 13 }}>Each week, all areas</p>
+              <div className="cx-row cx-chartkey">
+                <span><i className="m" />Members</span>
+                <span><i className="v" />Visitors</span>
+              </div>
+              <div className="cx-plot">
+                <div className="cx-yax" aria-hidden="true">
+                  {ticks.map((t) => <span key={t}>{t}</span>)}
+                </div>
+                <div className="cx-cols" style={{ ["--rows" as string]: ticks.length - 1 }}>
+                  {split.map((w, i) => (
+                    <div className="cx-col" key={weeks[i]} title={`Week of ${shortDate(weeks[i])}: ${w.members} members, ${w.visitors} visitors`}>
+                      <div className="cx-stack" style={{ height: `${((w.members + w.visitors) / top) * 100}%`, ["--i" as string]: i }}>
+                        {w.visitors > 0 && <span className="vis" style={{ flex: w.visitors }} />}
+                        {w.members > 0 && <span className="mem" style={{ flex: w.members }} />}
+                      </div>
+                      <span className="cx-plab">
+                        {shortDate(weeks[i]).split(" ")[0]}
+                        <small>{shortDate(weeks[i]).split(" ")[1]}</small>
+                      </span>
+                    </div>
+                  ))}
+                  {!totals.some(Boolean) && <p className="cx-plot-empty">No attendance recorded in the last 8 weeks yet.</p>}
+                </div>
+              </div>
+            </div>
+
+            <div className="cx-card b4 cx-monthly" style={{ ["--i" as string]: 3 }}>
+              <div className="cx-row">
+                <h2 className="cx-bt" style={{ flex: 1 }}>{monthLabel(prevMonth).split(" ")[0]} area reports</h2>
+                <button className="cx-btn sm" onClick={() => setSheet({ kind: "remind" })}>
+                  <Icon n="wa" s={16} /> Remind
+                </button>
+              </div>
+              <div className="cx-prog" role="img" aria-label={`${sentAreas} of ${areas.length} area reports sent`}>
+                <span style={{ width: `${areas.length ? (sentAreas / areas.length) * 100 : 0}%` }} />
+              </div>
+              <div className="cx-row" style={{ justifyContent: "space-between", fontSize: 13 }}>
+                <span><b className="cx-num">{sentAreas}</b> of {areas.length} sent</span>
+                <span className="cx-muted">Due in <Countdown until={reportDue(prevMonth)} /></span>
+              </div>
+              <div className="cx-list">
+                {areaList.slice(0, 5).map((a) => {
+                  const s = reportStatus(a.id, prevMonth);
+                  return (
+                    <button key={a.id} className="cx-item" onClick={() => setSheet({ kind: "area", areaId: a.id, month: prevMonth })}>
+                      <span className={"cx-sq " + s[1]}><Icon n="report" s={18} /></span>
+                      <span className="g"><b>{a.name}</b><small>{s[0]}</small></span>
+                      <Icon n="next" s={18} />
+                    </button>
+                  );
+                })}
+              </div>
+              {areas.length > 5 && (
+                <button className="cx-btn ghost block" onClick={() => { setTab("monthly"); go("reports"); }}>
+                  See all {areas.length} areas <Icon n="next" s={18} />
+                </button>
+              )}
+            </div>
+
+            <div className="cx-card b8 cx-recent" style={{ ["--i" as string]: 4 }}>
+              <div className="cx-row" style={{ flexWrap: "wrap" }}>
+                <h2 className="cx-bt" style={{ flex: 1 }}>Weekly cell reports</h2>
+                <div className="cx-filters" role="group" aria-label="Show">
+                  {([["all", "All"], ["wait", "Waiting"], ["notsent", "Not sent"]] as const).map(([k, t]) => (
+                    <button key={k} className="cx-f" aria-pressed={ovFilter === k} onClick={() => setOvFilter(k)}>{t}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="cx-scroll">
+                <table className="cx-table cx-rtable">
+                  <thead>
+                    <tr><th>Home cell</th><th className="cx-hide-sm">Area</th><th className="cx-hide-sm">Meeting</th><th className="n">People</th><th>Status</th></tr>
+                  </thead>
+                  <tbody>
+                    {rows.slice(0, 8).map((c) => {
+                      const w = thisWeek(c), s = cellStatus(c);
+                      return (
+                        <tr key={c.id} onClick={() => setSheet({ kind: "cell", cellId: c.id })}>
+                          <td>
+                            <button className="cx-link" onClick={(e) => { e.stopPropagation(); setSheet({ kind: "cell", cellId: c.id }); }}>
+                              <span className="cx-av sm">{initials(c.name)}</span>
+                              <span><b>{c.name}</b><small>{leaderOf(c.id)?.name || "No Cell Leader yet"}</small></span>
+                            </button>
+                          </td>
+                          <td className="cx-hide-sm">{areaOf(c.area_id)?.name || ""}</td>
+                          <td className="cx-hide-sm">{shortDate(w.date)}</td>
+                          <td className="n cx-num">{w.meeting ? came(w.attendance) : "–"}</td>
+                          <td><span className={"cx-dotlabel " + s[2]}>{s[1]}</span></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {!rows.length && <p className="cx-empty">Nothing to show here.</p>}
+              </div>
+              {rows.length > 8 && (
+                <button className="cx-btn ghost block" onClick={() => go("reports")}>
+                  See all {rows.length} cells <Icon n="next" s={18} />
+                </button>
+              )}
+            </div>
+          </section>
+
+          <section>
+            <div className="cx-head" style={{ marginBottom: 12 }}>
+              <h2 className="cx-bt" style={{ fontSize: 20 }}>Areas</h2>
+              <small className="cx-muted">Ring shows cells that sent this week&rsquo;s report</small>
+            </div>
+            <div className="cx-areas">
+              {areas.map((a, i) => {
+                const cs = cells.filter((c) => c.area_id === a.id);
+                const done = cs.filter((c) => ["wait", "ok"].includes(status(c))).length;
+                const vals = weeklyTotals(data!, cs, weeks);
                 return (
-                  <div
-                    className="cx-pcol"
-                    key={weeks[i]}
-                    title={`Week of ${shortDate(weeks[i])}: ${v} people`}
-                  >
-                    <div className="cx-ptrack">
-                      <div
-                        className={"cx-pill " + cls}
-                        style={{
-                          height: `${Math.max(12, (v / max) * 100)}%`,
-                          ["--i" as string]: i,
-                        }}
-                      >
-                        {(cls === "top" || cls === "now") && (
-                          <span className="cx-tip">{v}</span>
-                        )}
+                  <button key={a.id} className="cx-card cx-area" style={{ ["--i" as string]: i }} onClick={() => { setAreaFilter(a.id); go("cells"); }}>
+                    <div className="cx-row">
+                      <Ring done={done} all={cs.length} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <b style={{ fontSize: 17 }}>{a.name}</b>
+                        <div className="cx-muted" style={{ fontSize: 13 }}>{areaLeader(a.id)?.name || "No Area Leader yet"}</div>
                       </div>
                     </div>
-                    <span className="cx-plab">
-                      {shortDate(weeks[i]).split(" ")[0]}
-                      <small>{shortDate(weeks[i]).split(" ")[1]}</small>
-                    </span>
-                  </div>
+                    <div className="cx-row" style={{ justifyContent: "space-between" }}>
+                      <div>
+                        <div className="cx-muted" style={{ fontSize: 13 }}>People this week</div>
+                        <b className="cx-num" style={{ fontSize: 20 }}>{vals[7]}</b>
+                      </div>
+                      <Spark vals={vals} />
+                    </div>
+                    <div className="cx-row" style={{ justifyContent: "space-between" }}>
+                      <span className="cx-muted" style={{ fontSize: 13 }}>{monthLabel(prevMonth).split(" ")[0]} report</span>
+                      <Chip s={reportStatus(a.id, prevMonth)} />
+                    </div>
+                  </button>
                 );
               })}
             </div>
+          </section>
+
+          <section>
+            <div className="cx-head" style={{ marginBottom: 12 }}>
+              <h2 className="cx-bt" style={{ fontSize: 20 }}>Latest meeting photos</h2>
+              <button className="cx-btn ghost" onClick={() => go("photos")}>See all <Icon n="next" s={18} /></button>
+            </div>
+            <Photos list={photosFor(cells.map((c) => c.id)).slice(0, 6)} />
+          </section>
+        </div>
+        {Rail()}
+      </div>
+    );
+  }
+
+  /* Right-hand column: what needs the Coordinator, the latest announcement, and Area Leader contacts. */
+  function Rail() {
+    const ann = data!.announcements[0];
+    const noLeader = areas.filter((a) => !areaLeader(a.id));
+    const withLeader = areas.filter((a) => areaLeader(a.id));
+    return (
+      <aside className="cx-rail" aria-label="Needs you and contacts">
+        <section className="cx-card cx-railbox">
+          <div className="cx-row">
+            <h2 className="cx-bt" style={{ flex: 1 }}>Needs you</h2>
+            {needs.length > 0 && <span className="cx-badge">{needs.length}</span>}
           </div>
-          <div
-            className="cx-card b3"
-            style={{
-              ["--i" as string]: 5,
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-            }}
-          >
-            <h2 className="cx-bt">Latest announcement</h2>
-            {ann ? (
-              <>
-                <p
-                  style={{
-                    margin: "6px 0 0",
-                    fontSize: 20,
-                    fontWeight: 600,
-                    lineHeight: 1.25,
-                    color: "var(--accent)",
-                  }}
-                >
-                  {ann.title}
-                </p>
-                <p style={{ margin: 0, fontSize: 14, color: "var(--muted)" }}>
-                  {ann.body.length > 110
-                    ? ann.body.slice(0, 110) + "…"
-                    : ann.body}
-                </p>
-                <div
-                  style={{
-                    marginTop: "auto",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 6,
-                  }}
-                >
-                  <Wa
-                    text={`*${ann.title}*\n${ann.body}${SIGN}`}
-                    label="Share on WhatsApp"
-                    cls="block"
-                  />
-                  <button
-                    className="cx-btn ghost sm"
-                    onClick={() => setSheet({ kind: "announce" })}
-                  >
-                    Post a new one
-                  </button>
-                </div>
-              </>
-            ) : (
-              <button
-                className="cx-btn navy block"
-                style={{ marginTop: "auto" }}
-                onClick={() => setSheet({ kind: "announce" })}
-              >
+          <div className="cx-feed">
+            {needs.slice(0, 5).map((x) => (
+              <button key={x.k} className="cx-feeditem" onClick={x.on}>
+                <span className={"cx-fi " + x.tone}><Icon n={x.icon} s={16} /></span>
+                <span className="g"><b>{x.t}</b><small>{x.s}</small></span>
+              </button>
+            ))}
+            {!needs.length && <p className="cx-empty" style={{ padding: 8 }}>Nothing needs you right now.</p>}
+          </div>
+          {needs.length > 5 && (
+            <button className="cx-btn ghost block sm" onClick={() => setSheet({ kind: "notify" })}>See all {needs.length}</button>
+          )}
+        </section>
+
+        <section className="cx-card cx-railbox cx-ann">
+          <h2 className="cx-bt">Latest announcement</h2>
+          {ann ? (
+            <>
+              <p className="cx-ann-t">{ann.title}</p>
+              <p className="cx-ann-b">{ann.body.length > 140 ? ann.body.slice(0, 140) + "…" : ann.body}</p>
+              <Wa text={`*${ann.title}*\n${ann.body}${SIGN}`} label="Share on WhatsApp" cls="block" />
+              <button className="cx-btn ghost sm block" onClick={() => setSheet({ kind: "announce" })}>Post a new one</button>
+            </>
+          ) : (
+            <>
+              <p className="cx-ann-b">No announcement yet. Post one here, then share it with leaders on WhatsApp.</p>
+              <button className="cx-btn navy block" onClick={() => setSheet({ kind: "announce" })}>
                 <Icon n="mega" s={20} /> Post an announcement
               </button>
-            )}
-          </div>
-          <div
-            className="cx-card b3"
-            style={{ ["--i" as string]: 6, padding: 0 }}
-          >
-            <div className="cx-row" style={{ padding: "16px 16px 6px" }}>
-              <h2 className="cx-bt" style={{ flex: 1 }}>
-                {monthLabel(prevMonth).split(" ")[0]} area reports
-              </h2>
-            </div>
-            <div className="cx-list">
-              {areas.map((a) => {
-                const s = reportStatus(a.id, prevMonth);
-                return (
-                  <button
-                    key={a.id}
-                    className="cx-item"
-                    onClick={() =>
-                      setSheet({ kind: "area", areaId: a.id, month: prevMonth })
-                    }
-                  >
-                    <span className={"cx-sq " + s[1]}>
-                      <Icon n="report" s={18} />
-                    </span>
-                    <span className="g">
-                      <b>{a.name}</b>
-                      <small>{s[0]}</small>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div
-            className="cx-card b5"
-            style={{ ["--i" as string]: 7, padding: 0 }}
-          >
-            <div className="cx-row" style={{ padding: "16px 16px 6px" }}>
-              <h2 className="cx-bt" style={{ flex: 1 }}>
-                Leaders to watch
-              </h2>
-              <button className="cx-btn sm" onClick={() => go("leaders")}>
-                All leaders
-              </button>
-            </div>
-            <div className="cx-list">
-              {areas.map((a) => {
-                const l = areaLeader(a.id);
-                const s = reportStatus(a.id, prevMonth);
-                return (
-                  <div key={a.id} className="cx-item static">
-                    <span className="cx-av">{initials(l?.name || a.name)}</span>
-                    <span className="g">
-                      <b>{l?.name || "No Area Leader yet"}</b>
-                      <small>Area Leader · {a.name}</small>
-                    </span>
-                    <span className={"cx-chip " + s[1]}>{s[0]}</span>
-                  </div>
-                );
-              })}
-              {notSent.slice(0, 3).map((c) => {
-                const al = areaLeader(c.area_id),
-                  cl = leaderOf(c.id);
-                return (
-                  <div key={c.id} className="cx-item static">
-                    <span className="cx-av">
-                      {initials(cl?.name || c.name)}
-                    </span>
-                    <span className="g">
-                      <b>{c.name}</b>
-                      <small>
-                        {cl?.name || "Cell Leader"} · not sent this week
-                      </small>
-                    </span>
-                    {al?.phone ? (
-                      <Wa
-                        text={`Hello ${(al.name || "").split(" ")[0]}, ${c.name} hasn't sent this week's report. Please check in with ${cl?.name || "the Cell Leader"}. Thank you!${SIGN}`}
-                        phone={al.phone}
-                        label={
-                          "Ask " + (al.name || "Area Leader").split(" ")[0]
-                        }
-                        cls="sm"
-                      />
-                    ) : (
-                      <Chip s={cellStatus(c)} />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div
-            className="cx-card b4"
-            style={{
-              ["--i" as string]: 8,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-            }}
-          >
-            <h2 className="cx-bt">This week&rsquo;s reports</h2>
-            <svg
-              className="cx-gauge"
-              viewBox="0 0 200 116"
-              role="img"
-              aria-label={`${pct}% of cells sent this week's report`}
-            >
-              <defs>
-                <pattern
-                  id="cxhatch"
-                  width="6"
-                  height="6"
-                  patternUnits="userSpaceOnUse"
-                  patternTransform="rotate(45)"
-                >
-                  <rect width="6" height="6" fill="var(--card)" />
-                  <line
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="6"
-                    stroke="var(--hatch)"
-                    strokeWidth="3"
-                  />
-                </pattern>
-              </defs>
-              <path
-                d="M20 100 A80 80 0 0 1 180 100"
-                fill="none"
-                stroke="url(#cxhatch)"
-                strokeWidth="26"
-              />
-              <path
-                className="seg"
-                d="M20 100 A80 80 0 0 1 180 100"
-                fill="none"
-                stroke="var(--accent)"
-                strokeWidth="26"
-                strokeDasharray={`${a1.toFixed(1)} ${C2.toFixed(1)}`}
-              />
-              <path
-                className="seg"
-                d="M20 100 A80 80 0 0 1 180 100"
-                fill="none"
-                stroke="var(--chart)"
-                strokeWidth="26"
-                strokeDasharray={`0 ${a1.toFixed(1)} ${a2.toFixed(1)} ${C2.toFixed(1)}`}
-              />
-              <text
-                x="100"
-                y="92"
-                textAnchor="middle"
-                style={{ fontSize: 34, fontWeight: 700, fill: "var(--fg)" }}
-              >
-                {pct}%
-              </text>
-              <text
-                x="100"
-                y="110"
-                textAnchor="middle"
-                style={{ fontSize: 11, fill: "var(--muted)" }}
-              >
-                reports in
-              </text>
-            </svg>
-            <div className="cx-legend">
-              <span>
-                <i style={{ background: "var(--accent)" }} />
-                Approved {approved}
-              </span>
-              <span>
-                <i style={{ background: "var(--chart)" }} />
-                Waiting {waiting}
-              </span>
-              <span>
-                <i
-                  style={{
-                    background:
-                      "repeating-linear-gradient(45deg,var(--hatch) 0 2px,transparent 2px 4px)",
-                    border: "1px solid var(--hatch)",
-                  }}
-                />
-                Not sent {notSent.length}
-              </span>
-            </div>
-          </div>
-          <div className="cx-card b3 cx-timer" style={{ ["--i" as string]: 9 }}>
-            <h2 className="cx-bt">
-              {monthLabel(prevMonth).split(" ")[0]} reports due in
-            </h2>
-            <Countdown until={reportDue(prevMonth)} />
-            <small>
-              {waitingAreas.length} waiting for you · {dueAreas.length} not sent
-              yet
-            </small>
-            <div className="cx-row">
-              <button
-                className="cx-round"
-                onClick={() => {
-                  setView("reports");
-                  setTab("monthly");
-                }}
-                aria-label="Open area reports"
-              >
-                <Icon n="report" s={20} />
-              </button>
-              <button
-                className="cx-round red"
-                onClick={() => setSheet({ kind: "remind" })}
-                aria-label="Remind Area Leaders on WhatsApp"
-              >
-                <Icon n="send" s={20} />
-              </button>
-            </div>
-          </div>
+            </>
+          )}
         </section>
-        <section>
-          <div className="cx-head" style={{ marginBottom: 12 }}>
-            <h2 className="cx-bt" style={{ fontSize: 20 }}>
-              Areas
-            </h2>
-            <small style={{ color: "var(--muted)" }}>
-              Ring shows cells that sent this week&rsquo;s report
-            </small>
-          </div>
-          <div className="cx-areas">
-            {areas.map((a, i) => {
-              const cs = cells.filter((c) => c.area_id === a.id);
-              const done = cs.filter((c) =>
-                ["wait", "ok"].includes(cellStatus(c)[0]),
-              ).length;
-              const vals = weeklyTotals(data!, cs, weeks);
+
+        <section className="cx-card cx-railbox">
+          <h2 className="cx-bt">Area Leaders</h2>
+          {noLeader.length > 0 && (
+            <button className="cx-feeditem cx-gap" onClick={() => go("leaders")}>
+              <span className="cx-fi bad"><Icon n="shield" s={16} /></span>
+              <span className="g">
+                <b>{noLeader.length === areas.length ? "No Area Leaders yet" : `${noLeader.length} ${noLeader.length === 1 ? "area has" : "areas have"} no Area Leader`}</b>
+                <small>Tap to give someone access</small>
+              </span>
+              <Icon n="next" s={16} />
+            </button>
+          )}
+          <div className="cx-contacts">
+            {withLeader.map((a) => {
+              const l = areaLeader(a.id)!;
               return (
-                <button
-                  key={a.id}
-                  className="cx-card cx-area"
-                  style={{ ["--i" as string]: i }}
-                  onClick={() => {
-                    setAreaFilter(a.id);
-                    go("cells");
-                  }}
-                >
-                  <div className="cx-row">
-                    <Ring done={done} all={cs.length} />
-                    <div style={{ flex: 1 }}>
-                      <b style={{ fontSize: 17 }}>{a.name}</b>
-                      <div style={{ fontSize: 13, color: "var(--muted)" }}>
-                        {areaLeader(a.id)?.name || "No Area Leader yet"}
-                      </div>
-                    </div>
-                  </div>
-                  <div
-                    className="cx-row"
-                    style={{ justifyContent: "space-between" }}
-                  >
-                    <div>
-                      <div style={{ fontSize: 13, color: "var(--muted)" }}>
-                        People this week
-                      </div>
-                      <b className="cx-num" style={{ fontSize: 20 }}>
-                        {vals[7]}
-                      </b>
-                    </div>
-                    <Spark vals={vals} />
-                  </div>
-                  <div
-                    className="cx-row"
-                    style={{ justifyContent: "space-between" }}
-                  >
-                    <span style={{ fontSize: 13, color: "var(--muted)" }}>
-                      {monthLabel(prevMonth).split(" ")[0]} report
-                    </span>
-                    <Chip s={reportStatus(a.id, prevMonth)} />
-                  </div>
-                </button>
+                <div key={a.id} className="cx-contact">
+                  <span className="cx-av sm">{initials(l.name)}</span>
+                  <span className="g"><b>{l.name}</b><small>{a.name}</small></span>
+                  {l.phone && (
+                    <>
+                      <a className="cx-mini-btn wa" href={waShare(`Hello ${l.name.split(" ")[0]},`, l.phone)} target="_blank" rel="noopener noreferrer" aria-label={"WhatsApp " + l.name}><Icon n="wa" s={18} /></a>
+                      <a className="cx-mini-btn" href={"tel:" + l.phone} aria-label={"Call " + l.name}><Icon n="phone" s={18} /></a>
+                    </>
+                  )}
+                </div>
               );
             })}
           </div>
         </section>
-        <section>
-          <div className="cx-head" style={{ marginBottom: 12 }}>
-            <h2 className="cx-bt" style={{ fontSize: 20 }}>
-              Latest meeting photos
-            </h2>
-            <button className="cx-btn ghost" onClick={() => go("photos")}>
-              See all <Icon n="next" s={18} />
-            </button>
-          </div>
-          <Photos list={photosFor(cells.map((c) => c.id)).slice(0, 6)} />
-        </section>
-      </>
+      </aside>
     );
   }
 
@@ -2677,27 +2569,18 @@ export default function CoordinatorApp() {
       );
     }
     if (sheet.kind === "notify") {
-      const items = [
-        ...waitingAreas.map((a) => ({
-          k: a.id,
-          t: `${a.name} sent its ${monthLabel(prevMonth).split(" ")[0]} report`,
-          s: "Waiting for you",
-          on: () => setSheet({ kind: "area", areaId: a.id, month: prevMonth }),
-        })),
-        ...cells
-          .filter(
-            (c) =>
-              !weekView(data!, c, lastMeetingDate(c, today)).meeting &&
-              !weekView(data!, c, addDays(lastMeetingDate(c, today), -7))
-                .meeting,
-          )
-          .map((c) => ({
-            k: c.id,
-            t: `${c.name} hasn't met for 2 weeks`,
-            s: areaOf(c.area_id)?.name || "",
-            on: () => setSheet({ kind: "cell", cellId: c.id }),
-          })),
-      ];
+      const items =
+        quiet.length > 3
+          ? [
+              ...needs.filter((x) => x.k !== "quiet"),
+              ...quiet.map((c) => ({
+                k: c.id,
+                t: `${c.name} hasn't met for 2 weeks`,
+                s: areaOf(c.area_id)?.name || "",
+                on: () => setSheet({ kind: "cell", cellId: c.id }),
+              })),
+            ]
+          : needs;
       return (
         <>
           <h2 className="cx-bt" style={{ fontSize: 20 }}>
@@ -2751,20 +2634,20 @@ export default function CoordinatorApp() {
           [
             "check",
             "Take attendance",
-            "For a cell's meeting (classic office)",
-            () => location.assign("/home-cell/attendance"),
+            "For a cell's meeting",
+            () => go("attendance"),
           ],
           [
             "money",
             "Record money",
-            "Offering, dues or expense (classic office)",
-            () => location.assign("/home-cell/finances"),
+            "Offering, dues or expense",
+            () => go("finances"),
           ],
           [
             "people",
             "Register a visitor",
-            "Someone new came (classic office)",
-            () => location.assign("/home-cell/visitors"),
+            "Someone new came",
+            () => go("visitors"),
           ],
         );
       return (
@@ -2795,7 +2678,7 @@ export default function CoordinatorApp() {
             More
           </h2>
           <div className="cx-list">
-            {NAV.flatMap((g) => g.items)
+            {nav.flatMap((g) => g.items)
               .filter(
                 ([v]) => !["home", "reports", "cells", "people"].includes(v),
               )
@@ -2901,8 +2784,32 @@ export default function CoordinatorApp() {
             })),
         ];
 
+  const nav = NAV.filter((g) => g.group !== "Record" || admin);
   let body: React.ReactNode;
-  if (view === "home") body = Overview();
+  const recordTitles: Record<string, [string, string]> = {
+    attendance: ["Take attendance", "Start a cell's meeting, then mark who came"],
+    finances: ["Record money", "Offering, dues and expenses for a meeting"],
+    visitors: ["Register a visitor", "Someone new came to a home cell"],
+  };
+  if (RECORD.includes(view))
+    body = (
+      <>
+        <Head label={recordTitles[view][1]} title={recordTitles[view][0]} />
+        {!admin && (
+          <p className="cx-note">
+            Only Cell Leaders and Church Admins can save these. You can look, but not change anything.
+          </p>
+        )}
+        <section className="cx-embed cx-classic">
+          <HomeCellWorkspace
+            section={view as "attendance" | "finances" | "visitors"}
+            embedded
+            dark={dark}
+          />
+        </section>
+      </>
+    );
+  else if (view === "home") body = Overview();
   else if (view === "reports") body = Reports();
   else if (view === "cells") body = Cells();
   else if (view === "people") body = People();
@@ -2974,7 +2881,7 @@ export default function CoordinatorApp() {
               <small>Vine Branch Church</small>
             </span>
           </div>
-          {NAV.map((g) => (
+          {nav.map((g) => (
             <div key={g.group}>
               <div className="cx-group">{g.group}</div>
               {g.items.map(([v, t, ic]) => (
@@ -3001,9 +2908,17 @@ export default function CoordinatorApp() {
               Show me how
             </button>
           </div>
+          <a className="cx-nav cx-back" href="/overview">
+            <Icon n="back" /> Member Care
+          </a>
         </aside>
         <main className="cx-main">
           <div className="cx-topbar">
+            <div className="cx-crumb cx-hide-md">
+              <span>Home Cell Office</span>
+              <span aria-hidden="true">/</span>
+              <b>{nav.flatMap((g) => g.items).find(([v]) => v === current)?.[1] || "Overview"}</b>
+            </div>
             <div className="cx-search">
               <Icon n="search" s={20} />
               <input

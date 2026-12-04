@@ -53,3 +53,17 @@ export function weeklyTotals(data: WorkspaceData, cells: Cell[], weeks: string[]
     return came(data.attendance.filter((a) => mids.has(a.meeting_id)));
   });
 }
+/** v4.14.3 — members and visitors present in each week (oldest first), for the stacked weekly chart. */
+export function weeklySplit(data: WorkspaceData, cells: Cell[], weeks: string[]) {
+  const ids = new Set(cells.map((c) => c.id));
+  return weeks.map((start) => {
+    const end = addDays(start, 6);
+    const mids = new Set(
+      data.meetings
+        .filter((m) => ids.has(m.cell_id) && m.meeting_date >= start && m.meeting_date <= end)
+        .map((m) => m.id),
+    );
+    const att = data.attendance.filter((a) => mids.has(a.meeting_id));
+    return { members: came(att.filter((a) => a.member_id)), visitors: came(att.filter((a) => !a.member_id)) };
+  });
+}

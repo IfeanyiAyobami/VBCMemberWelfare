@@ -1177,8 +1177,8 @@ try {
           const size = (e) => parseFloat(getComputedStyle(e).fontSize);
           return {
             overflow: document.documentElement.scrollWidth > innerWidth + 1,
-            tiny: [...document.querySelectorAll(".lx-app *")].filter(e => visible(e) && !e.closest("svg,.lx-sr,[aria-hidden=true]") && [...e.childNodes].some(n => n.nodeType===3 && n.textContent.trim()) && size(e)<12).map(e=>e.textContent.trim()),
-            short: [...document.querySelectorAll(".lx-app button,.lx-app a,.lx-app summary")].filter(e=>visible(e) && e.getBoundingClientRect().height<47.5).map(e=>e.textContent.trim()),
+            tiny: [...document.querySelectorAll(".lx-app *, .cx-app *")].filter(e => visible(e) && !e.closest("svg,.lx-sr,[aria-hidden=true]") && [...e.childNodes].some(n => n.nodeType===3 && n.textContent.trim()) && size(e)<12).map(e=>e.textContent.trim()),
+            short: [...document.querySelectorAll(".lx-app button,.lx-app a,.lx-app summary,.cx-app button,.cx-app a")].filter(e=>visible(e) && e.getBoundingClientRect().height<47.5).map(e=>e.textContent.trim()),
             stickyBottom: Math.round(document.querySelector(".lx-stick")?.getBoundingClientRect().bottom ?? innerHeight),
           };
         });
@@ -1366,7 +1366,7 @@ try {
     for (const section of process.env.HCO_LEADERS_ONLY ? [] : sections) {
       await page.goto(
         origin +
-          (section === "overview" ? "/home-cell?full=1" : "/home-cell/" + section),
+          (section === "overview" ? "/home-cell?full=1" : "/home-cell/" + section + "?full=1"),
       );
       await page
         .getByRole("status")
@@ -1465,7 +1465,7 @@ try {
       assert(
         (await page.locator(".hc-hero h1").textContent()).trim().toLowerCase() === "this week",
       );
-      await page.goto(origin + "/home-cell/attendance");
+      await page.goto(origin + "/home-cell/attendance?full=1");
       await page.locator(".hc-pla").first().waitFor();
       assert(await page.getByRole("radio", { name: "Present" }).first().isChecked());
       // Keep targets clear of the fixed bottom navigation before tapping.
@@ -1480,7 +1480,7 @@ try {
       await markAll.click();
       await page.getByText("1 present · 0 late · 0 absent").waitFor();
       assert(await page.getByRole("radio", { name: "Present" }).first().isChecked());
-      await page.goto(origin + "/home-cell/members");
+      await page.goto(origin + "/home-cell/members?full=1");
       const card = page.locator(".hc-member-cards li").filter({ hasText: "Test Member" });
       await card.getByText(/Last came 18\/10\/2026/).waitFor();
       assert(await card.isVisible(), "Member cards on phones");
@@ -1493,7 +1493,7 @@ try {
       assert(!(await page.getByRole("button", { name: "Import CSV" }).isVisible()), "Member tools are tucked away");
       await page.locator(".hc-leader-more > summary").click();
       await page.getByRole("button", { name: "Import CSV" }).waitFor();
-      await page.goto(origin + "/home-cell/reports");
+      await page.goto(origin + "/home-cell/reports?full=1");
       await page.waitForTimeout(800);
       assert.equal(await page.getByText("Report access denied").count(), 0, "No audit error for leaders");
       assert.equal(
@@ -1808,7 +1808,7 @@ try {
       ex.areaReports = [{ id: "ar2", area_id: area.id, report_month: prevMonth, status: "submitted", notes: { high: "Mokola grew", prayer: "Jobs" }, version: 3, submitted_by: uid(792), submitted_at: today, reviewed_by: null, reviewed_at: null, review_reason: null }];
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(origin + "/home-cell");
-      await page.getByRole("heading", { name: "Dashboard" }).waitFor();
+      await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }).waitFor();
       await page.getByText("Cells that met").waitFor();
       await shot("v414-coord-dashboard", [[1440, 1000], [390, 844]]);
       await page.getByRole("button", { name: /Total Garden\/Mokola\s*Waiting for you/ }).first().click();
@@ -1853,7 +1853,7 @@ try {
       await page.getByRole("heading", { name: "Leaders & access" }).waitFor();
       await page.setViewportSize({ width: 390, height: 844 });
       await page.locator(".cx-tabbar").getByRole("button", { name: "Overview" }).click();
-      await page.getByRole("heading", { name: "Dashboard" }).waitFor();
+      await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }).waitFor();
       await noOverflow("Coordinator dashboard");
       await page.locator(".cx-tabbar").getByRole("button", { name: "More" }).click();
       await page.locator(".cx-sheet").getByRole("button", { name: /Money/ }).click();
@@ -1889,7 +1889,33 @@ try {
     .click();
   await page.waitForURL("**/home-cell/reports*");
   console.log("PASS mobile menu navigation");
+  // v4.14.3: classic addresses open the same screen inside the Coordinator layout, with the same tested form.
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(origin + "/home-cell/visitors");
+  await page.getByRole("heading", { name: "Register a visitor" }).waitFor();
+  await page.locator(".cx-app .hc-embedded input[name=\"other_names\"]").waitFor();
+  assert.equal(await page.locator(".hc-sidebar").count(), 0, "No second sidebar inside the Coordinator layout");
+  assert.equal(await page.locator(".hc-hero").count(), 0, "No classic banner inside the Coordinator layout");
+  await shot("v4143-visitors", [[1440, 1000], [390, 844]]);
+  await page.locator(".cx-side").getByRole("button", { name: "Overview" }).click();
+  await page.getByRole("button", { name: /Add new/ }).click();
+  await page.locator(".cx-sheet").getByRole("button", { name: /Record money/ }).click();
+  await page.getByRole("heading", { name: "Record money" }).waitFor();
+  assert(page.url().includes("/home-cell/visitors"), "Record money opens inside the same layout without leaving the page");
+  await page.locator(".cx-side").getByRole("button", { name: "Take attendance" }).click();
+  await page.getByRole("heading", { name: "Take attendance" }).waitFor();
+  await shot("v4143-attendance", [[1440, 1000]]);
+  await page.locator(".cx-side").getByRole("button", { name: "Overview" }).click();
+  await shot("v4143-dashboard-wide", [[1680, 1050]]);
+  await page.locator(".cx-side").getByRole("button", { name: "Reports" }).click();
+  await shot("v4143-reports", [[1440, 1000]]);
+  await page.locator(".cx-side").getByRole("button", { name: "Money", exact: true }).click();
+  await shot("v4143-money", [[1440, 1000]]);
+  await page.locator(".cx-side").getByRole("button", { name: "Take attendance" }).click();
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "Embedded attendance fits the screen");
+  console.log("PASS v4.14.3 one layout: classic addresses and Add new open attendance, money and visitors inside the Coordinator app");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + "/home-cell/visitors?full=1");
   const first = page.locator('input[name="other_names"]'),
     last = page.locator('input[name="surname"]'),
     notes = page.locator('textarea[name="notes"]').first();
@@ -1925,7 +1951,7 @@ try {
     role: "editor",
     user_metadata: { full_name: "Known Leader" },
   });
-  await page.goto(origin + "/home-cell/leaders");
+  await page.goto(origin + "/home-cell/leaders?full=1");
   await page.route("**/api/home-cell/leaders**", async (route) =>
     route.continue({ headers: { ...route.request().headers(), origin } }),
   );
@@ -2177,7 +2203,7 @@ try {
   console.log(
     "PASS activity failures use a popup and are not presented as an empty audit history",
   );
-  await page.goto(origin + "/home-cell/members");
+  await page.goto(origin + "/home-cell/members?full=1");
   await page.route("**/api/home-cell/onboarding**", async (route) =>
     route.continue({ headers: { ...route.request().headers(), origin } }),
   );
