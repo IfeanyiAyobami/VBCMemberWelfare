@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { actor } from "@/lib/home-cell/admin";
 import HomeCellWorkspace from "@/components/home-cell/HomeCellWorkspace";
 import LeaderApp from "@/components/home-cell/LeaderApp";
+import CoordinatorApp from "@/components/home-cell/CoordinatorApp";
 import { isLeaderOnly } from "@/lib/home-cell/leader-week";
 export const dynamic = "force-dynamic";
 export default async function Page({
@@ -20,5 +21,7 @@ export default async function Page({
     (params.full !== "1" && isLeaderOnly(a.assignments, a.churchAdmin))
   )
     return <LeaderApp />;
-  return <HomeCellWorkspace section="overview" />;
+  // v4.14: Coordinators and Church Admins get the redesigned office; ?full=1 keeps the classic layout.
+  if (params.full === "1") return <HomeCellWorkspace section="overview" />;
+  return <CoordinatorApp />;
 }

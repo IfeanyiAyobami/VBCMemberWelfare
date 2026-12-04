@@ -1167,7 +1167,8 @@ try {
     for (const theme of ["light", "dark"]) {
       const toggle = page.getByRole("button", { name: "Switch to " + theme + " mode" });
       if (await toggle.count()) await toggle.first().click();
-      else await page.locator(".lx-app").evaluate((e,d)=>e.classList.toggle("lx-dark",d),theme==="dark");
+      else if (await page.locator(".lx-app").count()) await page.locator(".lx-app").evaluate((e,d)=>e.classList.toggle("lx-dark",d),theme==="dark");
+      else await page.locator(".cx-app").evaluate((e,d)=>e.classList.toggle("cx-dark",d),theme==="dark");
       for (const [width,height] of sizes) {
         await page.setViewportSize({width,height});
         await page.evaluate(async () => { await document.fonts.ready; window.scrollTo(0,0); });
@@ -1268,7 +1269,7 @@ try {
   await runFriendModeBrowser(page,origin);
   await runGreetingsBrowser(page,origin);
   await runV41Browser(page,origin);
-  await page.goto(origin + "/home-cell");
+  await page.goto(origin + "/home-cell?full=1");
   const uid = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
   const area = { id: uid(10), name: "Total Garden/Mokola" };
   const cell = {
@@ -1365,7 +1366,7 @@ try {
     for (const section of process.env.HCO_LEADERS_ONLY ? [] : sections) {
       await page.goto(
         origin +
-          (section === "overview" ? "/home-cell" : "/home-cell/" + section),
+          (section === "overview" ? "/home-cell?full=1" : "/home-cell/" + section),
       );
       await page
         .getByRole("status")
@@ -1440,7 +1441,7 @@ try {
         cell_id: role === "cell_leader" ? cell.id : null,
       },
     ];
-    await page.goto(origin + "/home-cell");
+    await page.goto(origin + "/home-cell?full=1");
     await page.waitForTimeout(700);
     assert(
       (await page.locator(".hc-hero").textContent()).includes(
@@ -1699,6 +1700,175 @@ try {
     await page.locator(".hc-app").waitFor();
     console.log("PASS leader app: both roles on one home screen; full office still reachable");
 
+    // ---------------- v4.14: directions, photos, Area overview + monthly report, Coordinator app ----------------
+    {
+      const prevMonth = (() => { const [y, m] = today.split("-").map(Number); return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7) + "-01"; })();
+      const previousMonthForTest=m=>{const [y,n]=m.split("-").map(Number);return new Date(Date.UTC(y,n-2,1)).toISOString().slice(0,7)+"-01"};
+      const posts = [];
+      let ex = { ready: true, directions: { [cell.id]: { landmark: "White gate with a mango tree", map_url: null }, [cellB.id]: { landmark: null, map_url: null } }, areaReports: [], photos: [] };
+      let monthFailure=false;
+      await page.route("**/api/home-cell/extras?*", route => monthFailure ? route.fulfill({status:503,json:{message:"Monthly data temporarily unavailable"}}) : route.fulfill({json:ex}));
+      for (const path of ["area-reports", "directions"])
+        await page.route("**/api/home-cell/" + path, async (route) => {
+          const b = JSON.parse(route.request().postData() || "{}");
+          posts.push({ path, ...b });
+          if (path === "area-reports") {
+            const r = ex.areaReports.find((x) => x.area_id === b.area_id && x.report_month === b.report_month);
+            const status = { save: "draft", submit: "submitted", approve: "approved", correction: "correction_requested" }[b.action];
+            if (r) Object.assign(r, { status, version: r.version + 1, notes: b.notes && Object.keys(b.notes).length ? b.notes : r.notes });
+            else ex.areaReports.push({ id: "ar1", area_id: b.area_id, report_month: b.report_month, status, notes: b.notes || {}, version: 1, submitted_by: me, submitted_at: null, reviewed_by: null, reviewed_at: null, review_reason: null });
+          } else ex.directions[b.cell_id] = { landmark: b.landmark, map_url: b.map_url || null };
+          return route.fulfill({ json: { ok: true, result: { id: b.cell_id || "ar1" } } });
+        });
+      let uploads = 0;
+      await page.route("**/api/home-cell/photos**", async (route) => {
+        const req = route.request();
+        if (req.method() === "PUT") {
+          uploads++;
+          assert((req.headers()["content-type"] || "").includes("multipart/form-data"), "Photo is sent as a form upload");
+          const m = lf.meetings[lf.meetings.length - 1];
+          ex.photos.push({ id: uid(990), meeting_id: m.id, caption: "Praise time", url: null, created_at: today });
+          return route.fulfill({ json: { ok: true, result: { id: uid(990) } } });
+        }
+        ex.photos = [];
+        return route.fulfill({ json: { ok: true } });
+      });
+
+      // Cell Leader: Photos task and where we meet
+      reset([{ role: "cell_leader", cell_id: cell.id }], { announcements: [{ id: "an1", cell_id: null, area_id: null, title: "Leaders' meeting this Saturday", body: "10 am at church.", created_at: today + "T09:00:00Z" }] });
+      cell.address = "12 Oluyole Close, Bodija";
+      await page.goto(origin + "/home-cell");
+      await page.getByText("FROM THE COORDINATOR", { exact: false }).waitFor();
+      await page.getByText("White gate with a mango tree").waitFor();
+      assert((await page.getByRole("link", { name: "Directions" }).getAttribute("href")).includes("google.com/maps"), "Directions open Google Maps");
+      await page.getByRole("button", { name: /^Photos/ }).click();
+      await page.getByRole("heading", { name: "PHOTOS" }).waitFor();
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGP8z8DwnwEJMDGgAQYGBgB1NgL+0kG5zAAAAABJRU5ErkJggg==", "base64");
+      await page.locator('input[type="file"]').setInputFiles({ name: "meeting.png", mimeType: "image/png", buffer: png });
+      await page.getByText("Photo saved").waitFor();
+      await shot("v414-cl-photos", [[390, 844]]);
+      assert.equal(uploads, 1, "One photo uploaded");
+      await noOverflow("Photos");
+      console.log("PASS v4.14 cell leader: announcement on home, directions with landmark, photo upload made smaller on the phone");
+
+      // Area Leader: announcement share, WhatsApp reminders, Overview, monthly report, directions
+      reset([{ role: "area_leader", area_id: area.id }], { announcements: [{ id: "an1", cell_id: null, area_id: null, title: "Leaders' meeting this Saturday", body: "10 am at church.", created_at: today + "T09:00:00Z" }] });
+      ex.photos = [];
+      await page.goto(origin + "/home-cell");
+      await page.getByRole("link", { name: /Share with my Cell Leaders/ }).waitFor();
+      assert((await page.getByRole("link", { name: /Share with my Cell Leaders/ }).getAttribute("href")).startsWith("https://wa.me/?text="), "Announcement shares to WhatsApp");
+      await page.getByText("Remind cells that haven’t sent").waitFor();
+      assert((await page.getByRole("link", { name: "Remind" }).first().getAttribute("href")).startsWith("https://wa.me/2348035550001?text="), "Area Leader reminds the Cell Leader on WhatsApp");
+      await page.getByRole("button", { name: "Overview", exact: true }).click();
+      await page.getByRole("heading", { name: "OVERVIEW" }).waitFor();
+      await page.getByText("Needs your attention").waitFor();
+      await noOverflow("Area overview");
+      await shot("v414-al-overview", [[390, 844]]);
+      await page.getByRole("button", { name: "Report", exact: true }).click();
+      await page.getByLabel(/Good news/).fill("Two visitors joined Bodija North");
+      await shot("v414-al-report", [[390, 844]]);
+      await page.getByRole("button", { name: /^Send$/ }).click();
+      await page.getByText("Sent to the Coordinator.").waitFor();
+      const sent = posts.find((x) => x.path === "area-reports" && x.action === "submit");
+      assert(sent && sent.report_month === prevMonth && sent.notes.high.includes("Two visitors"), "Monthly report sent for last month with notes");
+      await noOverflow("Area report");
+      // A past report outside the weekly window must load that month, not manufacture zeros.
+      const earlier=previousMonthForTest(prevMonth);
+      ex.areaReports.push({id:"older",area_id:area.id,report_month:earlier,status:"approved",notes:{high:"Historical report retained"},version:2});
+      const requests=[];
+      const watch=r=>{if(r.url().includes("/api/home-cell/workspace?"))requests.push(r.url())};
+      page.on("request",watch);
+      monthFailure=true;
+      await page.getByRole("button",{name:"Earlier",exact:true}).click();
+      await page.getByRole("alert").filter({hasText:"Monthly data temporarily unavailable"}).waitFor();
+      assert.equal(await page.getByRole("button",{name:"Send",exact:true}).count(),0,"Never show a blank writable report after failed loading");
+      monthFailure=false;
+      await page.getByRole("button",{name:"Retry loading month",exact:true}).click();
+      await page.getByText("Approved by the Coordinator.").waitFor();
+      assert(requests.some(url=>new URL(url).searchParams.get("from")===earlier),"Earlier month fetches full month");
+      assert.equal(await page.getByLabel(/Good news/).inputValue(),"Historical report retained");
+      await page.getByRole("button",{name:"Later",exact:true}).click();
+      await page.getByText("Sent to the Coordinator.").waitFor();
+      page.off("request",watch);
+      console.log("PASS v4.14.1 monthly navigation fetches complete month and retains historical approved notes");
+
+      await page.locator(".lx-back").click();
+      await page.getByRole("heading", { name: "THIS WEEK" }).waitFor();
+      await page.getByRole("button", { name: "Cells", exact: true }).click();
+      await page.getByRole("button", { name: "Edit directions for Bodija North" }).click();
+      await page.getByLabel("How to find it").fill("Opposite the police station, blue house");
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByRole("heading", { name: "CELLS" }).waitFor();
+      assert(posts.some((x) => x.path === "directions" && x.landmark.includes("blue house")), "Area Leader saves directions");
+      console.log("PASS v4.14 area leader: WhatsApp share and reminders, Overview, monthly report to Coordinator, directions");
+
+      // Coordinator app
+      reset([{ role: "coordinator" }]);
+      lf.roles.push({ user_id: uid(792), role: "area_leader", area_id: area.id, cell_id: null, name: "Ngozi Area", phone: "+2348035550002" });
+      ex.areaReports = [{ id: "ar2", area_id: area.id, report_month: prevMonth, status: "submitted", notes: { high: "Mokola grew", prayer: "Jobs" }, version: 3, submitted_by: uid(792), submitted_at: today, reviewed_by: null, reviewed_at: null, review_reason: null }];
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto(origin + "/home-cell");
+      await page.getByRole("heading", { name: "Dashboard" }).waitFor();
+      await page.getByText("Cells that met").waitFor();
+      await shot("v414-coord-dashboard", [[1440, 1000], [390, 844]]);
+      await page.getByRole("button", { name: /Total Garden\/Mokola\s*Waiting for you/ }).first().click();
+      await page.getByText("Mokola grew").waitFor();
+      await page.getByRole("button", { name: /Approve report/ }).click();
+      await page.getByText(/report approved/).waitFor();
+      assert(posts.some((x) => x.path === "area-reports" && x.action === "approve" && x.version === 3), "Coordinator approves the monthly report with its version");
+      await page.locator(".cx-side").getByRole("button", { name: "Announcements" }).click();
+      await page.getByRole("button", { name: /New announcement/ }).click();
+      await page.getByLabel("Title").fill("December theme");
+      await page.getByLabel("Message").fill("Grace for every home.");
+      await page.getByRole("button", { name: /Post in the app/ }).click();
+      await page.getByText("Posted in the app").waitFor();
+      assert(writes.some((w) => w.action === "announcement" && w.title === "December theme"), "Announcement posted through the existing workflow");
+      assert((await page.locator(".cx-sheet").getByRole("link", { name: /Share on WhatsApp/ }).getAttribute("href")).includes("December%20theme"), "Then shared on WhatsApp");
+      await page.getByRole("button", { name: "Not now" }).click();
+      await page.locator(".cx-side").getByRole("button", { name: "Home cells" }).click();
+      await page.getByText("White gate with a mango tree").waitFor();
+      let createTries=0,createKey="";
+      await page.route("**/api/home-cell/cells",async route=>{
+        const b=route.request().postDataJSON();createTries++;
+        if(createTries===1){createKey=b.request_id;return route.fulfill({status:503,json:{message:"Connection interrupted. Retry."}})}
+        assert.equal(b.request_id,createKey,"Retry keeps same creation key");
+        assert.equal(b.landmark,"Behind fixture market");
+        return route.fulfill({json:{ok:true,result:{id:uid(998)}}});
+      });
+      await page.getByRole("button",{name:"Add home cell",exact:true}).click();
+      const dialog=page.locator(".cx-sheet");
+      await dialog.getByLabel("Name",{exact:true}).fill("Retry fixture cell");
+      await dialog.getByLabel("Street address",{exact:true}).fill("1 Fictional Road");
+      await dialog.getByLabel(/How to find it/).fill("Behind fixture market");
+      await dialog.getByRole("button",{name:"Add home cell",exact:true}).click();
+      await dialog.getByRole("alert").filter({hasText:"Connection interrupted"}).waitFor();
+      assert.equal(await dialog.getByLabel("Name",{exact:true}).inputValue(),"Retry fixture cell");
+      await dialog.getByRole("button",{name:"Add home cell",exact:true}).click();
+      await page.getByText("Retry fixture cell added",{exact:true}).waitFor();
+      assert.equal(createTries,2);await page.unroute("**/api/home-cell/cells");
+      console.log("PASS v4.14.1 cell creation keeps form and idempotency key after failed request");
+      await page.locator(".cx-side").getByRole("button", { name: "Reports" }).click();
+      await page.getByRole("tab", { name: /Weekly cell reports/ }).waitFor();
+      await page.locator(".cx-side").getByRole("button", { name: "Leaders & access" }).click();
+      await page.getByRole("heading", { name: "Leaders & access" }).waitFor();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator(".cx-tabbar").getByRole("button", { name: "Overview" }).click();
+      await page.getByRole("heading", { name: "Dashboard" }).waitFor();
+      await noOverflow("Coordinator dashboard");
+      await page.locator(".cx-tabbar").getByRole("button", { name: "More" }).click();
+      await page.locator(".cx-sheet").getByRole("button", { name: /Money/ }).click();
+      await page.getByRole("heading", { name: "Money" }).waitFor();
+      await noOverflow("Coordinator money");
+      await page.goto(origin + "/home-cell?full=1");
+      await page.locator(".hc-app").waitFor();
+      console.log("PASS v4.14 coordinator app: dashboard, monthly report approval, announcement + WhatsApp, directions, all sections, phone layout, classic office kept");
+      await page.unroute("**/api/home-cell/extras?*");
+      await page.unroute("**/api/home-cell/area-reports");
+      await page.unroute("**/api/home-cell/directions");
+      await page.unroute("**/api/home-cell/photos**");
+      cell.address = "Fixture address";
+    }
+
     leaderRoles = null;
     await page.unroute("**/api/home-cell/workspace**");
     await page.unroute("**/api/home-cell/people?*");
@@ -1710,7 +1880,7 @@ try {
   fixture.assignments = [];
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(origin + "/home-cell");
+  await page.goto(origin + "/home-cell?full=1");
   await page.locator(".hc-menu").click();
   assert(await page.locator(".hc-sidebar").isVisible());
   await page

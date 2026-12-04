@@ -1,3 +1,11 @@
+# VBC Member Care v4.14.2
+
+See [corrected directory setup](VBC_v4_14_2_CORRECTED_DIRECTORY.md). Apply migration 038 after 037. The source CSV and entries needing confirmation are in `docs/v4.14.2/`. Login details stay unchanged.
+
+# VBC Member Care v4.14.1
+
+See [review fixes and deployment steps](VBC_v4_14_1_REVIEW_FIXES.md). Apply migration 037 after 036 before deploying. Run `npm ci` to install the patched Next.js version.
+
 # VBC Member Care v4.13
 
 See [v4.13 setup and verification](VBC_v4_13_SEPARATE_LOGINS_AND_GLOBAL_COORDINATOR.md). Apply migrations 034 and 035, in order, after 033 and before deploying.

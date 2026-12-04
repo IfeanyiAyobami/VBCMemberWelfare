@@ -33,6 +33,8 @@ jobs:
       - run: npm run test:v41
       - run: npm run test:whatsapp
       - run: npm run test:home-cell
+      - run: npm run test:home-cell:review-fixes
+      - run: npm run test:home-cell:corrected-directory
       - run: npm run test:home-cell:accounts
       - run: npm run test:home-cell:onboarding
       - run: npm run build
