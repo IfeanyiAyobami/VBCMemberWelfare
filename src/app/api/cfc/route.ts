@@ -23,7 +23,15 @@ export async function GET(req: NextRequest) {
     const { data, error } = await c.rpc("care_cfc_read", {
       p_search: req.nextUrl.searchParams.get("search") || "",
     });
-    return error ? failure(error) : authJSON(data);
+    if (error) return failure(error);
+    // v4.15: joined people not yet in a class. Empty until migration 042 is run.
+    const waiting = await c.rpc("care_cfc_waiting", {
+      p_search: req.nextUrl.searchParams.get("search") || "",
+    });
+    return authJSON({
+      ...(data as Record<string, unknown>),
+      waiting: !waiting.error && Array.isArray(waiting.data) ? waiting.data : [],
+    });
   } catch {
     return authJSON({ message: "CFC dashboard unavailable." }, 503);
   }

@@ -91,11 +91,26 @@ export async function POST(request: NextRequest) {
             p_data: body.data,
             p_request: body.requestId,
           })
-        : await client.rpc("care_journey_write", {
+        : body.action === "join" &&
+            typeof (body.data as Record<string, unknown>).cellId === "string" &&
+            (body.data as Record<string, unknown>).cellId
+          ? await client.rpc("care_journey_join", {
+              p_data: body.data,
+              p_request: body.requestId,
+            })
+          : await client.rpc("care_journey_write", {
             p_action: body.action,
             p_data: body.data,
             p_request: body.requestId,
           });
+    if (error?.code === "PGRST202")
+      return authJSON(
+        {
+          message:
+            "Home Cell on joining is not switched on yet. Run migration 042, or save without choosing a Home Cell.",
+        },
+        503,
+      );
     return error ? failure(error) : authJSON(data);
   } catch (error) {
     return authJSON(

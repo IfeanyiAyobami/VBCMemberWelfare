@@ -259,9 +259,16 @@ async function handleGET(req: NextRequest) {
       name: identities[r.user_id]?.name || "",
       phone: identities[r.user_id]?.phone || "",
     }));
+    // v4.15: tell the leader app whether this account signs in with a PIN (so it may offer "Change my PIN").
+    const pinRow = await a.db
+      .from("hco_leader_pin_accounts")
+      .select("user_id")
+      .eq("user_id", a.user.id)
+      .maybeSingle();
     return authJSON({
       userId: a.user.id,
       leaderLoginOnly: !!a.user.app_metadata?.hco_cell_login_for,
+      pinLogin: !pinRow.error && !!pinRow.data,
       approvable,
       reviewable,
       roles: people_roles,

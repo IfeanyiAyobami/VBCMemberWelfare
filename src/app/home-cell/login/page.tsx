@@ -7,7 +7,8 @@ export default function Page() {
       endpoint="/api/home-cell/login"
       next="/home-cell"
       homeCell
-      help="Forgot your PIN? Call your Coordinator."
+      help="Forgot your PIN? Get a code by email, or call your Coordinator."
+      forgotHref="/home-cell/forgot-pin"
     />
   );
 }

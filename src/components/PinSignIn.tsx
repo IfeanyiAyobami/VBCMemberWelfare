@@ -12,12 +12,15 @@ export default function PinSignIn({
   help,
   next,
   homeCell = false,
+  forgotHref,
 }: {
   title: string;
   endpoint: string;
   help: string;
   next: string;
   homeCell?: boolean;
+  /** v4.15: where "Forgot PIN?" goes. Only Home Cell offers self-service reset for now. */
+  forgotHref?: string;
 }) {
   const [identifier, setIdentifier] = useState("");
   const [pin, setPin] = useState("");
@@ -251,6 +254,11 @@ export default function PinSignIn({
         </form>
         <footer className="pin-footer">
           {mode === "pin" && <p>{help}</p>}
+          {mode === "pin" && forgotHref && (
+            <a className="pin-link" href={forgotHref}>
+              Forgot PIN?
+            </a>
+          )}
           {homeCell ? (
             <>
               <button

@@ -29,3 +29,10 @@ export async function checkPin(pin: string, stored: string, secret: string) {
   const actual = (await derive(pepper(pin, secret), salt, 64)) as Buffer;
   return timingSafeEqual(actual, Buffer.from(hash, "hex"));
 }
+
+/** v4.15: PINs a stranger would try first. Leaders choose another. */
+export function weakPin(pin: string) {
+  if (/^(\d)\1{3}$/.test(pin)) return true;
+  const up = "01234567890", down = "09876543210";
+  return up.includes(pin) || down.includes(pin) || ["1212", "2580", "0852", "1122", "6969"].includes(pin);
+}

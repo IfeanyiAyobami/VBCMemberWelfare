@@ -894,7 +894,7 @@ export default function LeadershipAccounts() {
                     {!hasStaffRole &&
                     (selected.role === "cell_leader" ||
                       selected.role === "area_leader")
-                      ? "Generate a four-digit PIN for this Cell or Area Leader. A replacement invalidates the previous PIN; Friend credentials stay unchanged. Only coordinators and church administrators can generate it."
+                      ? "Generate a four-digit PIN for this Cell or Area Leader. A replacement invalidates the previous PIN; Friend credentials stay unchanged. Leaders can then change it to their own PIN in Help, or reset a forgotten PIN by email; every change shows in Activity history."
                       : "Generate a replacement password if the previous one was lost. A personal password is required at sign-in."}
                   </p>
                 </div>

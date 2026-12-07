@@ -113,6 +113,8 @@ export type Announcement = {
 };
 export type WorkspaceData = {
   leaderLoginOnly?: boolean;
+  /** v4.15: the signed-in account uses a four-digit PIN, so it may change it itself. */
+  pinLogin?: boolean;
   email: string;
   churchAdmin: boolean;
   manager: boolean;

@@ -182,3 +182,32 @@ main.cfc-app {
   display: block;
   font-size: 14px;
 }
+/* v4.15 waiting for a class */
+.cfc-app .cfc-waiting-row {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.cfc-app .cfc-waiting-row span {
+  display: grid;
+  gap: 2px;
+}
+.cfc-app .cfc-waiting-row small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.cfc-app .cfc-waiting-row button {
+  min-height: 48px;
+  border-radius: 12px;
+  border: 2px solid var(--red);
+  background: var(--red);
+  color: #fff;
+  font-weight: 700;
+}
+@media (min-width: 760px) {
+  .cfc-app .cfc-waiting-row {
+    grid-template-columns: 1fr 220px auto;
+    align-items: end;
+  }
+}
