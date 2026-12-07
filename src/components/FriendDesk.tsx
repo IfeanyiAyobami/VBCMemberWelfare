@@ -21,6 +21,7 @@ import {
 } from "@/lib/journey/outbox";
 import FriendRegistration from "./FriendRegistration";
 import "./friend.css";
+import MobileDock, { ActionSheet } from "./mobile/MobileDock";
 
 /* ---------- dates (church time is Africa/Lagos) ---------- */
 const TZ = "Africa/Lagos";
@@ -123,7 +124,7 @@ function contactBlock(p: JourneyPerson) {
   return null;
 }
 function stage(p: JourneyPerson) {
-  if (p.status === "member") return { text: "Member", tone: "ok" };
+  if (p.status === "member") return { text: "IHF · New member", tone: "ok" };
   if (p.membership_eligible) return { text: "Ready to join", tone: "ready" };
   if (!p.contact_count) return { text: "New visitor", tone: "new" };
   return { text: "Visitor", tone: "info" };
@@ -136,7 +137,7 @@ function guidance(p: JourneyPerson) {
     };
   if (p.status === "member")
     return {
-      reason: "New member · keep in touch",
+      reason: "IHF · keep in touch",
       todo: "Check in and see how they are settling into the church family.",
     };
   if (!p.contact_count)
@@ -286,6 +287,7 @@ export default function FriendDesk({
   onSignOut: () => Promise<boolean>;
 }) {
   const uid = staff.user_id;
+  const [choosingContact, setChoosingContact] = useState(false);
   const [showAllStory, setShowAllStory] = useState(false);
   const [people, setPeople] = useState<JourneyPerson[]>([]),
     [policy, setPolicy] = useState<string[]>([]),
@@ -855,7 +857,7 @@ export default function FriendDesk({
           text: a.service_key || a.service_type || "",
           done: true,
         });
-    for (const c of (detail?.contacts || []).slice(0, 6))
+    for (const c of (detail?.contacts || []))
       if (c.occurred_at)
         story.push({
           at: c.occurred_at,
@@ -950,7 +952,8 @@ export default function FriendDesk({
                       person.previous_visit_confirmed || person.first_visit_on
                     ),
                   ],
-                  ["Membership Sunday", !!person.official_joined_on],
+                  ["Official membership", !!person.official_joined_on],
+                  ["Home Cell", !!person.home_cell_name],
                   [
                     "Foundation classes",
                     !!(detail?.cfc?.completed_on || person.cfc_completed_on),
@@ -962,7 +965,7 @@ export default function FriendDesk({
                     <span>
                       <strong>{label}</strong>
                       <span className="fm-quote">
-                        {complete ? "Recorded" : "Pending"}
+                        {complete ? "Recorded" : "Not recorded"}
                       </span>
                     </span>
                   </li>
@@ -971,6 +974,8 @@ export default function FriendDesk({
             </section>
             <section className="fm-card">
               <h2>Contact details</h2>
+              <span>Home Cell: {person.home_cell_name || "Not recorded"}</span>
+              <span>Official joining: {shortDate(person.official_joined_on) || "Not recorded"}</span>
               <span>{person.phone || "Phone not provided"}</span>
               <span>{person.email || "Email not provided"}</span>
             </section>
@@ -1071,8 +1076,10 @@ export default function FriendDesk({
     screen = (
       <main className="fm-main" aria-labelledby="fm-done-h">
         <h1 id="fm-done-h" className="fm-title">
-          FOLLOW THROUGH
+          HISTORY
         </h1>
+        <section className="fm-card"><h2>A person’s care history</h2><p className="fm-muted">Open their recorded visits, conversations and journey.</p><div className="care-action-list">{people.map(p=><button type="button" key={p.member_id} onClick={()=>void openPerson(p.member_id).then(()=>setProfileTab("history"))}>{p.name}</button>)}</div>{!people.length&&<p>No assigned people yet.</p>}</section>
+        <h2 className="fm-label">MY UPDATES TODAY</h2>
         <p className="fm-muted">
           Your updates today. Pending updates send when your connection returns.
         </p>
@@ -1242,6 +1249,7 @@ export default function FriendDesk({
           <p role="status">Loading your people…</p>
         ) : tab === "today" ? (
           <>
+            <section className="care-summary" aria-label="People in your care"><small>PEOPLE IN YOUR CARE</small><strong>{people.length}</strong><p>{people.filter(p=>p.status==="member").length} In-house Friends · {people.filter(p=>p.status!=="member").length} visitors</p><p>{outstanding.length} need contact today</p><button type="button" onClick={()=>setTab("people")}>View my people</button></section>
             <div className="fm-metrics" aria-label="Your care summary">
               <button
                 onClick={() =>
@@ -1472,31 +1480,24 @@ export default function FriendDesk({
         />
       )}
 
-      {!saved && !person && (
-        <nav className="fm-tabs" aria-label="Friend mode">
-          {(
-            [
-              ["today", "Today"],
-              ["people", "My people"],
-              ["done", "Follow Through"],
-              ["help", "Account"],
-            ] as const
-          ).map(([k, l]) => (
-            <button
-              key={k}
-              aria-current={tab === k ? "page" : undefined}
-              className={tab === k ? "on" : ""}
-              onClick={() => setTab(k)}
-            >
-              <MobileIcon kind={k} />
-              <span>{l}</span>
-              {k === "done" && waiting.length > 0 && (
-                <b aria-label={`${waiting.length} waiting`}>{waiting.length}</b>
-              )}
-            </button>
-          ))}
-        </nav>
+      {!saved && !step && !registering && (
+        <MobileDock label="Friend mode" items={[
+          {key:"today",label:"Today",icon:"home",active:!person&&tab==="today",onSelect:()=>{setOpenId(null);setTab("today")}},
+          {key:"people",label:"My people",icon:"people",active:!person&&tab==="people",onSelect:()=>{setOpenId(null);setTab("people")}},
+          {key:"done",label:"History",icon:"history",active:!person&&tab==="done",badge:waiting.length,onSelect:()=>{setOpenId(null);setTab("done")}},
+          {key:"help",label:"Help",icon:"help",active:!person&&tab==="help",onSelect:()=>{setOpenId(null);setTab("help")}},
+        ]} actions={[
+          {key:"contact",label:"Log a contact",icon:"phone",onSelect:()=>setChoosingContact(true)},
+          {key:"register",label:"Register / import people",icon:"people",onSelect:()=>setRegistering(true)},
+          {key:"history",label:"View my care history",icon:"history",onSelect:()=>{setOpenId(null);setTab("done")}},
+          {key:"help",label:"Help & account",icon:"help",onSelect:()=>{setOpenId(null);setTab("help")}},
+        ]}/>
       )}
+      <ActionSheet open={choosingContact} onClose={()=>setChoosingContact(false)} title="Who are you contacting?">
+        <p>Choose someone assigned to you. Calling and messaging still use their recorded permissions.</p>
+        <div className="care-action-list">{people.map(p=><button type="button" key={p.member_id} onClick={()=>{setChoosingContact(false);begin(p,"in_person")}}>{p.name}</button>)}</div>
+        {!people.length&&<p>No one is assigned to you yet.</p>}
+      </ActionSheet>
 
       <Sheet
         open={step?.kind === "reached"}

@@ -1,3 +1,4 @@
+import { prepareMobileDock } from "./prepare-mobile-dock.mjs";
 import assert from "node:assert/strict";
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import ts from "typescript";
@@ -88,6 +89,9 @@ const fixture = {
   leaders: [],
   teaching: [],
   candidates: [],
+  waiting: [
+    { id: "w", name: "Fictional Waiting", joined_on: "2026-11-29", cell: "Cell One" },
+  ],
 };
 const writes = [];
 globalThis.fetch = async (_url, opts) => {
@@ -98,6 +102,7 @@ globalThis.fetch = async (_url, opts) => {
   return Response.json(fixture);
 };
 const file = new URL("../.cfc-ui.mjs", import.meta.url);
+const dockModule=await prepareMobileDock("cfc");
 const source = ts
   .transpileModule(await readFile("src/components/CfcDashboard.tsx", "utf8"), {
     compilerOptions: {
@@ -106,7 +111,7 @@ const source = ts
       jsx: ts.JsxEmit.ReactJSX,
     },
   })
-  .outputText.replace(/^import ['"].*?css['"];?$/gm, "");
+  .outputText.replace(/^import ['"].*?css['"];?$/gm, "").replace('"./mobile/MobileDock"',JSON.stringify(dockModule.specifier));
 await writeFile(file, source);
 const root = createRoot(document.getElementById("root"));
 try {
@@ -129,7 +134,8 @@ try {
     await act(async () => b.click());
   };
   const nav = document.querySelector('nav[aria-label="CFC dashboard"]');
-  assert.equal(nav.querySelectorAll("button").length, 3);
+  assert.equal(nav.querySelectorAll("button").length, 5);
+  assert.ok(nav.querySelector('[aria-label="Open quick actions"]'));
   assert.match(document.body.textContent, /Class 3 · The Holy Spirit/);
   await click("Take attendance");
   assert.match(document.querySelector("h1").textContent, /Who came/);
@@ -163,6 +169,16 @@ try {
   await click("Find attendance by participant");
   assert.ok(button("Add participant"));
   assert.match(document.body.textContent, /7 of 7 distinct classes completed/);
+  const waiting = document.querySelector('[aria-label="Waiting for a class"]');
+  assert.ok(waiting, "waiting list shown");
+  assert.match(waiting.textContent, /Waiting for a class \(1\)/);
+  assert.match(waiting.textContent, /Cell One Home Cell/);
+  waiting.querySelector("select").value = "a";
+  await click("Put in class", waiting);
+  assert.deepEqual(writes.at(-1), {
+    action: "enrol",
+    data: { member: "w", cohort: "a" },
+  });
   const cards = [...document.querySelectorAll("article")];
   await click(
     "View progress",
@@ -194,9 +210,10 @@ try {
   assert.equal(document.querySelector('a[href="/followups"]'), null);
   assert.equal(document.querySelector('a[href="/overview"]'), null);
   console.log(
-    "PASS CFC embedded navigation, chosen-class attendance save and correction, seven distinct credits, missing-class enrolment, approval gate, baptism and account",
+    "PASS CFC embedded navigation, chosen-class attendance save and correction, seven distinct credits, missing-class enrolment, waiting-list enrolment, approval gate, baptism and account",
   );
 } finally {
   await act(async () => root.unmount());
   await unlink(file);
+  await dockModule.cleanup();
 }

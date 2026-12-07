@@ -51,6 +51,7 @@ import MemberTransfers from "./MemberTransfers";
 import AuditHistory from "./AuditHistory";
 import "./workspace.css";
 import "./coordinator.css";
+import MobileDock from "../mobile/MobileDock";
 
 export type View =
   | "home"
@@ -2995,31 +2996,18 @@ export default function CoordinatorApp({
           {body}
         </main>
       </div>
-      <nav className="cx-tabbar" aria-label="Home Cell Office menu">
-        {(
-          [
-            ["home", "Overview", "home"],
-            ["reports", "Reports", "report"],
-            ["cells", "Cells", "cells"],
-            ["people", "People", "people"],
-          ] as [View, string, string][]
-        ).map(([v, t, ic]) => (
-          <button
-            key={v}
-            aria-current={current === v ? "page" : undefined}
-            onClick={() => go(v)}
-          >
-            <Icon n={ic} s={22} /> {t}
-            {badge(v) ? <span className="cx-badge">{badge(v)}</span> : null}
-          </button>
-        ))}
-        <button
-          aria-current={inMore ? "page" : undefined}
-          onClick={() => setSheet({ kind: "more" })}
-        >
-          <Icon n="more" s={22} /> More
-        </button>
-      </nav>
+      <MobileDock className="care-dock-office" label="Home Cell Office menu" items={[
+        {key:"home",label:"Overview",icon:"home",active:current==="home",onSelect:()=>go("home")},
+        {key:"reports",label:"Reports",icon:"history",active:current==="reports",badge:badge("reports"),onSelect:()=>go("reports")},
+        {key:"cells",label:"Cells",icon:"cells",active:current==="cells",onSelect:()=>go("cells")},
+        {key:"people",label:"People",icon:"people",active:current==="people",onSelect:()=>go("people")},
+      ]} actions={[
+        {key:"attendance",label:"Record attendance",icon:"people",onSelect:()=>go("attendance")},
+        {key:"finances",label:"Record money",icon:"history",onSelect:()=>go("finances")},
+        {key:"visitors",label:"Record visitors",icon:"people",onSelect:()=>go("visitors")},
+        {key:"more",label:"More tools & account",icon:"more",onSelect:()=>setSheet({kind:"more"})},
+      ]}/>
+
       {sheet && (
         <div
           className="cx-scrim"

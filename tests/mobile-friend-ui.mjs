@@ -1,3 +1,4 @@
+import { prepareMobileDock } from "./prepare-mobile-dock.mjs";
 import assert from "node:assert/strict";
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import ts from "typescript";
@@ -60,6 +61,7 @@ let themes = 0,
   full = 0;
 globalThis.fetch = async (url) =>
   Response.json(String(url).includes("friend-celebrations") ? {items:[]} : { items, total: items.length, policy: { service_types: [] } });
+const dockModule=await prepareMobileDock("friend");
 const temp = new URL("../.mobile-ui-test.mjs", import.meta.url);
 const code = ts
   .transpileModule(await readFile("src/components/FriendDesk.tsx", "utf8"), {
@@ -77,9 +79,10 @@ const code = ts
   .replace('import "./FriendRegistration";', "")
   .replace(
     'import FriendRegistration from "./FriendRegistration";',
-    'const FriendRegistration=()=>globalThis.__testReact.createElement("div",{role:"dialog"},"Friend registration");',
+    'const FriendRegistration=({onClose})=>globalThis.__testReact.createElement("div",{role:"dialog"},globalThis.__testReact.createElement("button",{onClick:onClose},"Close registration"));',
   )
-  .replace('import "./friend.css";', "");
+  .replace('import "./friend.css";', "")
+  .replace('"./mobile/MobileDock"',JSON.stringify(dockModule.specifier));
 await writeFile(temp, code);
 globalThis.__testReact = React;
 const root = createRoot(document.getElementById("root"));
@@ -151,16 +154,19 @@ try {
     document.querySelector('[aria-label="Use light colours"]').click(),
   );
   assert.equal(themes, 1);
-  await click("Account");
+  await click("Close registration");
+  await click("Help");
   assert.equal(document.querySelector("h1").textContent, "MY ACCOUNT");
   assert(document.body.textContent.includes("Fixture Friend"));
-  await click("Follow Through");
-  assert.equal(document.querySelector("h1").textContent, "FOLLOW THROUGH");
+  await click("History");
+  assert.equal(document.querySelector("h1").textContent, "HISTORY");
+  assert(document.body.textContent.includes("A person’s care history"));
   console.log(
     "PASS rendered Friend navigation, live metrics, assigned-person isolation, search/filter, empty results, theme toggle and in-dashboard registration and no full-view escape",
   );
 } finally {
   await act(async () => root.unmount());
   await unlink(temp);
+  await dockModule.cleanup();
   dom.window.close();
 }

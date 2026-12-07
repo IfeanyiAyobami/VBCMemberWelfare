@@ -1648,6 +1648,94 @@ try {
     assert.equal(await page.getByRole("link", { name: "Call" }).first().getAttribute("href"), "tel:+2348035550000", "Call your Coordinator uses the saved phone");
     console.log("PASS leader app: No meeting in one tap, dark mode, Call your Coordinator");
 
+    // ---- v4.15: record or fix an earlier week; history of sent reports ----
+    await page.getByRole("button", { name: "This week", exact: true }).click();
+    const weekSel = page.getByLabel("Which week?");
+    await weekSel.waitFor();
+    const weekOptions = await weekSel.locator("option").allTextContents();
+    assert.equal(weekOptions.length, 9, "Week picker offers this week and the 8 before it");
+    assert(weekOptions[0].startsWith("This week") && weekOptions[1].startsWith("Last week"), "Week picker labels this week and last week");
+    const pastValue = await weekSel.locator("option").nth(2).getAttribute("value");
+    await weekSel.selectOption(pastValue);
+    await page.getByText(/filling in a past week/).waitFor();
+    await page.getByRole("button", { name: "We didn’t meet that week?" }).waitFor();
+    await shot("12e-past-week");
+    await page.getByRole("button", { name: /Attendance/ }).click();
+    const pastLong = await page.evaluate((d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short" }), pastValue);
+    await page.locator(".lx-top").getByText(new RegExp(pastLong.replace(/\s+/g, "\\s+"))).waitFor();
+    await page.getByRole("button", { name: "This week", exact: false }).first().click();
+    await page.getByRole("button", { name: "Back to this week" }).click();
+    assert.equal(await page.getByText(/filling in a past week/).count(), 0, "Back to this week clears the past-week banner");
+    await page.getByRole("button", { name: /My sent reports/ }).click();
+    await page.getByRole("heading", { name: "MY SENT REPORTS" }).waitFor();
+    assert.equal(await page.getByLabel("Month").locator("option").count(), 12, "History offers the last 12 months");
+    await page.waitForFunction(() => !document.body.innerText.includes("Loading "));
+    await shot("12f-history");
+    if (await page.locator(".lx-hist").count()) {
+      await page.locator(".lx-hist summary").first().click();
+      await page.locator(".lx-hist-b").first().waitFor();
+    } else await page.getByText(/Nothing recorded in/).waitFor();
+    await page.getByRole("button", { name: "Back" }).click();
+    console.log("PASS v4.15 weeks: picker covers 9 weeks, past-week banner and wording, screens follow the chosen week, history by month");
+
+    // ---- v4.15: a PIN leader changes their own PIN; forgotten PIN reset by email code ----
+    assert.equal(await page.getByRole("button", { name: "Change my PIN" }).count(), 0, "Change my PIN hidden for password accounts");
+    lf.pinLogin = true;
+    await page.reload();
+    await page.getByRole("button", { name: "Help" }).click();
+    await page.getByRole("button", { name: "Change my PIN" }).click();
+    await page.getByRole("heading", { name: "CHANGE MY PIN" }).waitFor();
+    const pinCalls = [];
+    await page.route("**/api/home-cell/pin/change", async (route) => {
+      const body = route.request().postDataJSON();
+      pinCalls.push(body);
+      await route.fulfill(body.current === "0427"
+        ? { json: { message: "PIN changed. Use your new PIN next time you sign in." } }
+        : { status: 400, json: { message: "Your current PIN is not right. Try again." } });
+    });
+    const saveBtn = page.locator(".lx-stick .lx-btn");
+    assert(await saveBtn.isDisabled(), "Save waits for all three boxes");
+    await page.getByLabel("Current PIN").fill("12ab34");
+    assert.equal(await page.getByLabel("Current PIN").inputValue(), "1234", "PIN boxes keep digits only, four at most");
+    await page.getByLabel("Current PIN").fill("0427");
+    await page.getByLabel("New PIN", { exact: true }).fill("0591");
+    await page.getByLabel("New PIN again").fill("0592");
+    await page.getByText("The two new PINs don’t match.").waitFor();
+    assert(await saveBtn.isDisabled(), "Mismatched new PINs can't be saved");
+    await page.getByLabel("New PIN again").fill("0591");
+    await shot("12b-change-pin");
+    await saveBtn.click();
+    await page.getByText("PIN changed. Use your new PIN next time you sign in.").waitFor();
+    assert.deepEqual(pinCalls[0], { current: "0427", next: "0591" }, "Leading zeroes kept in both PINs");
+    await page.getByLabel("Current PIN").fill("1111");
+    await page.getByLabel("New PIN", { exact: true }).fill("0591");
+    await page.getByLabel("New PIN again").fill("0591");
+    await saveBtn.click();
+    await page.getByText("Your current PIN is not right. Try again.").waitFor();
+    await page.unroute("**/api/home-cell/pin/change");
+    lf.pinLogin = false;
+
+    const resetCalls = [];
+    await page.route("**/api/home-cell/pin/forgot", (route) => { resetCalls.push(["forgot", route.request().postDataJSON()]); return route.fulfill({ json: { message: "If that account can reset its PIN by email, a code is on its way to the email address on the account. No email after a few minutes? Ask your Coordinator to reset your PIN." } }); });
+    await page.route("**/api/home-cell/pin/reset", (route) => { resetCalls.push(["reset", route.request().postDataJSON()]); return route.fulfill({ json: { message: "PIN reset. Sign in with your new PIN.", next: "/home-cell/login" } }); });
+    await page.goto(origin + "/home-cell/login");
+    await page.getByRole("link", { name: "Forgot PIN?" }).click();
+    await page.getByRole("heading", { name: "RESET YOUR PIN" }).waitFor();
+    await shot("12c-forgot-pin");
+    await page.getByLabel("Email or phone number you sign in with").fill("08031234567");
+    await page.getByRole("button", { name: "Email me a code" }).click();
+    await page.getByText(/a code is on its way/).waitFor();
+    await page.getByLabel("Code from the email").fill("123 456");
+    await page.getByLabel("New PIN (4 digits)").fill("0088");
+    await page.getByLabel("New PIN again").fill("0088");
+    await shot("12d-reset-pin");
+    await page.getByRole("button", { name: "Save new PIN" }).click();
+    await page.getByRole("link", { name: "Sign in with my new PIN" }).waitFor();
+    assert.deepEqual(resetCalls, [["forgot", { identifier: "08031234567" }], ["reset", { identifier: "08031234567", code: "123456", next: "0088" }]], "Reset sends the identifier, the code and the new PIN with its leading zeroes");
+    await page.unroute("**/api/home-cell/pin/forgot");
+    await page.unroute("**/api/home-cell/pin/reset");
+    console.log("PASS v4.15 PINs: Change my PIN only for PIN leaders, digits only, mismatch blocked, leading zeroes kept, Forgot PIN email reset");
+
     // ---- Area Leader: approve and send back ----
     const submitted = (id, c) => ({ id, cell_id: c, meeting_date: sunday, starts_at: "18:00", ends_at: "19:00", notes: "Prayer for Kemi", status: "submitted", version: 3, submitted_at: new Date().toISOString(), submitted_by: uid(791) });
     reset([{ role: "area_leader", area_id: area.id }], {});
@@ -1760,12 +1848,14 @@ try {
       assert((await page.getByRole("link", { name: /Share with my Cell Leaders/ }).getAttribute("href")).startsWith("https://wa.me/?text="), "Announcement shares to WhatsApp");
       await page.getByText("Remind cells that haven’t sent").waitFor();
       assert((await page.getByRole("link", { name: "Remind" }).first().getAttribute("href")).startsWith("https://wa.me/2348035550001?text="), "Area Leader reminds the Cell Leader on WhatsApp");
-      await page.getByRole("button", { name: "Overview", exact: true }).click();
+      await page.getByRole("button", { name: "Open quick actions", exact: true }).click();
+      await page.getByRole("button", { name: "Area overview", exact: true }).click();
       await page.getByRole("heading", { name: "OVERVIEW" }).waitFor();
       await page.getByText("Needs your attention").waitFor();
       await noOverflow("Area overview");
       await shot("v414-al-overview", [[390, 844]]);
-      await page.getByRole("button", { name: "Report", exact: true }).click();
+      await page.getByRole("button", { name: "Open quick actions", exact: true }).click();
+      await page.getByRole("button", { name: "Monthly area report", exact: true }).click();
       await page.getByLabel(/Good news/).fill("Two visitors joined Bodija North");
       await shot("v414-al-report", [[390, 844]]);
       await page.getByRole("button", { name: /^Send$/ }).click();
@@ -1853,10 +1943,11 @@ try {
       await page.locator(".cx-side").getByRole("button", { name: "Leaders & access" }).click();
       await page.getByRole("heading", { name: "Leaders & access" }).waitFor();
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.locator(".cx-tabbar").getByRole("button", { name: "Overview" }).click();
+      await page.locator('nav[aria-label="Home Cell Office menu"]').getByRole("button", { name: "Overview" }).click();
       await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }).waitFor();
       await noOverflow("Coordinator dashboard");
-      await page.locator(".cx-tabbar").getByRole("button", { name: "More" }).click();
+      await page.locator('nav[aria-label="Home Cell Office menu"]').getByRole("button", { name: "Open quick actions" }).click();
+      await page.getByRole("button", { name: "More tools & account" }).click();
       await page.locator(".cx-sheet").getByRole("button", { name: /Money/ }).click();
       await page.getByRole("heading", { name: "Money" }).waitFor();
       await noOverflow("Coordinator money");

@@ -1,4 +1,6 @@
-**Latest: v4.14.7 — attendance register preservation.** Read [VBC_v4_14_7_ATTENDANCE_PRESERVATION.md](VBC_v4_14_7_ATTENDANCE_PRESERVATION.md) before deploying.
+**Latest: v4.16.0 mobile integration.** See [release and installation notes](VBC_v4_16_MOBILE_INTEGRATION.md). No new SQL or environment settings.
+
+**Latest: v4.15.0 — leader tools (past weeks, report history, self-service PIN, joining → Home Cell + CFC).** Read [VBC_v4_15_0_LEADER_TOOLS.md](VBC_v4_15_0_LEADER_TOOLS.md) before deploying; migrations 041 and 042 and Supabase email settings are required.
 
 Latest update: [v4.14.6 — leader screen fixes](VBC_v4_14_6_LEADER_SCREEN_FIXES.md), no SQL. Previous: [v4.14.5 — fixes](VBC_v4_14_5_FIXES.md): run migration `039` (whole file, before or after deploying). Previous: [v4.14.4 — Home Cell account themes](VBC_v4_14_4_ACCOUNT_THEME_FIX.md).
 

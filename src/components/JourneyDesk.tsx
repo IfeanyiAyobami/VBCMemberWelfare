@@ -20,6 +20,7 @@ import {
   type Entry,
 } from "@/lib/journey/model";
 import "./journey.css";
+import MobileDock from "./mobile/MobileDock";
 import WhatsAppInvitations from "./WhatsAppInvitations";
 import CommandPalette from "./CommandPalette";
 import FriendDesk from "./FriendDesk";
@@ -296,7 +297,10 @@ export default function JourneyDesk({
     [menu, setMenu] = useState(false),
     [pending, setPending] = useState<string | null>(null),
     [palette, setPalette] = useState(false),
-    [importing, setImporting] = useState(false);
+    [importing, setImporting] = useState(false),
+    [cells, setCells] = useState<
+      { id: string; name: string; area: string }[] | null
+    >(null);
   const sequence = useRef(0),
     mounted = useRef(true),
     replay = useRef<{ body: string; id: string } | null>(null),
@@ -455,6 +459,11 @@ export default function JourneyDesk({
     setFormError("");
     replay.current = null;
     setModal(name);
+    if (name === "join" && cells === null)
+      void fetch("/api/journey/cells", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : { cells: [] }))
+        .then((d) => setCells(Array.isArray(d.cells) ? d.cells : []))
+        .catch(() => setCells([]));
   }
   function theme() {
     const value = dark ? "light" : "dark";
@@ -486,6 +495,7 @@ export default function JourneyDesk({
       data.smsOptIn = values.smsOptIn === "true";
     }
     if (modal === "role") data.enabled = values.enabled === "true";
+    if (modal === "join" && !data.cellId) delete data.cellId;
     for (const key of ["occurredAt", "nextDue"]) {
       if (data[key]) data[key] = new Date(String(data[key])).toISOString();
     }
@@ -510,7 +520,25 @@ export default function JourneyDesk({
       setModal(null);
       if (modal === "direct" && response.memberId)
         openPerson(response.memberId);
-      setToast("Saved successfully. Your journey history has been retained.");
+      setToast(
+        modal === "join" && response.cfc
+          ? [
+              "Joining saved.",
+              response.homeCell === "added"
+                ? "Added to their Home Cell."
+                : response.homeCell === "kept"
+                  ? `They already belong to ${response.keptCell || "a Home Cell"}, so that cell was kept.`
+                  : response.homeCell === "already"
+                    ? "Already in that Home Cell."
+                    : "",
+              response.cfc === "waiting"
+                ? "Now on the CFC waiting list."
+                : "Already in a CFC class.",
+            ]
+              .filter(Boolean)
+              .join(" ")
+          : "Saved successfully. Your journey history has been retained.",
+      );
       await load();
     } catch (e) {
       setFormError(
@@ -926,6 +954,26 @@ export default function JourneyDesk({
               true,
               today(),
             )}
+            {modal === "join" && (
+              <label>
+                Home Cell
+                <select
+                  aria-label="Home Cell"
+                  name="cellId"
+                  defaultValue=""
+                  disabled={cells === null}
+                >
+                  <option value="">
+                    {cells === null ? "Loading Home Cells…" : "Not decided yet — choose later"}
+                  </option>
+                  {(cells || []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} · {c.area}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {notes(
               true,
               modal === "legacy_date"
@@ -934,7 +982,7 @@ export default function JourneyDesk({
             )}
             <p className="vj-hint vj-wide">
               {modal === "join"
-                ? "This explicitly confirms official membership after one recorded previous VBC church visit."
+                ? "This explicitly confirms official membership after one recorded previous VBC church visit. They go on the CFC waiting list, and into the Home Cell you choose. If they already belong to a Home Cell, that cell is kept."
                 : "For a pre-existing official member only: confirm the actual date from reliable records; never guess it."}{" "}
               The same person ID, guest history and friend are retained. Six
               calendar months of care start on this date. No login account is
@@ -2116,6 +2164,7 @@ export default function JourneyDesk({
                 <JourneyReports snapshot={snapshot} onPerson={openPerson} />
               ) : (
                 <>
+                  {view === "overview" && !loading && snapshot && <section className="care-summary" aria-label="Church care summary"><small>YOUR CHURCH CARE DESK</small><strong>{(stats.visitors||0)+(stats.care||0)}</strong><p>Visitors and new members receiving care</p><p>{overdueCount} overdue · {unassignedCount} awaiting a Friend</p><button type="button" onClick={()=>navigate(caps?.coordinator?"register":"cfc")}>View people</button></section>}
                   {view === "overview" && (
                     <div className="vj-metrics vj-metrics-today">
                       {[
@@ -2470,37 +2519,22 @@ export default function JourneyDesk({
           </footer>
         </main>
       </div>
-      <nav className="vj-bottom-nav" aria-label="Quick navigation">
-        {["overview", "visitors", "followups", "membership", "cfc"]
-          .filter(
-            (k) =>
-              !caps ||
-              caps.coordinator ||
-              caps.friend ||
-              ["overview", "cfc"].includes(k),
-          )
-          .map((key) => (
-            <button
-              key={key}
-              className={view === key ? "active" : ""}
-              aria-current={view === key ? "page" : undefined}
-              onClick={() => navigate(key)}
-            >
-              <Icon name={key} />
-              <span>
-                {key === "membership"
-                  ? "Joining"
-                  : key === "cfc"
-                    ? "CFC"
-                    : labels[key]}
-              </span>
-            </button>
-          ))}
-        <button onClick={() => setMenu(true)}>
-          <Icon name="settings" />
-          <span>More</span>
-        </button>
-      </nav>
+      <MobileDock className="care-dock-office" label="Quick navigation" items={[
+        {key:"overview",label:"Today",icon:"home",active:!selected&&view==="overview",onSelect:()=>navigate("overview")},
+        {key:"people",label:caps?.coordinator?"People":"CFC",icon:"people",active:!selected&&["register","visitors","cfc"].includes(view),onSelect:()=>navigate(caps?.coordinator?"register":"cfc")},
+        {key:"history",label:caps?.coordinator?"Reports":"Care",icon:"history",active:!selected&&["reports","care"].includes(view),onSelect:()=>navigate(caps?.coordinator?"reports":"care")},
+        {key:"more",label:"More",icon:"more",onSelect:()=>setMenu(true)},
+      ]} actions={[
+        ...(caps?.coordinator?[
+          {key:"direct",label:"Register a person",icon:"people",onSelect:()=>action("direct")},
+          {key:"visitors",label:"Follow-up / Visitation · visitors",icon:"people",onSelect:()=>navigate("visitors")},
+          {key:"care",label:"Follow Through · new members",icon:"home",onSelect:()=>navigate("care")},
+          {key:"membership",label:"Membership Sunday & handover",icon:"history",onSelect:()=>navigate("membership")},
+        ]:[]),
+        {key:"find",label:"Find a person",icon:"people",onSelect:()=>setPalette(true)},
+        {key:"more",label:"All tools & account",icon:"more",onSelect:()=>setMenu(true)},
+      ]}/>
+
       <CommandPalette
         open={palette}
         onClose={() => setPalette(false)}

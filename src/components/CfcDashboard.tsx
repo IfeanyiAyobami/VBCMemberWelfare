@@ -1,4 +1,5 @@
 "use client";
+import MobileDock from "./mobile/MobileDock";
 import { useEffect, useState } from "react";
 import "./home-cell/leader-app.css";
 import "./cfc.css";
@@ -51,6 +52,13 @@ export type CfcData = {
   leaders: { user_id: string; name: string; active: boolean }[];
   baptisms?: Baptism[];
   candidates: { id: string; name: string }[];
+  waiting?: {
+    id: string;
+    name: string;
+    joined_on: string;
+    phone?: string | null;
+    cell?: string | null;
+  }[];
   teaching: { cohort_id: string; user_id: string }[];
 };
 const lessons = [1, 2, 3, 4, 5, 6, 7];
@@ -820,6 +828,44 @@ export default function CfcDashboard({
                   {adding ? "Close enrolment" : "Add participant"}
                 </button>
                 {adding && memberLookup("enrol")}
+                {!!data?.waiting?.length && (
+                  <section className="cfc-card cfc-waiting" aria-label="Waiting for a class">
+                    <h3>Waiting for a class ({data.waiting.length})</h3>
+                    <p>
+                      These people have officially joined but are not in a CFC
+                      class yet. Choose a cohort for each one.
+                    </p>
+                    {data.waiting.map((w) => (
+                      <form
+                        key={w.id}
+                        className="cfc-waiting-row"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const co = (
+                            e.currentTarget.elements.namedItem("cohort") as HTMLSelectElement | null
+                          )?.value;
+                          if (co) void save("enrol", { member: w.id, cohort: co });
+                        }}
+                      >
+                        <span>
+                          <strong>{w.name}</strong>
+                          <small>
+                            Joined {labelDate(w.joined_on)}
+                            {w.cell ? " · " + w.cell + " Home Cell" : " · No Home Cell yet"}
+                          </small>
+                        </span>
+                        <label>
+                          Cohort for {w.name}
+                          <select name="cohort" required defaultValue={cohort}>
+                            <option value="">Choose cohort</option>
+                            {cohortOptions()}
+                          </select>
+                        </label>
+                        <button disabled={busy}>Put in class</button>
+                      </form>
+                    ))}
+                  </section>
+                )}
                 <label>
                   Search participants
                   <input
@@ -1340,41 +1386,18 @@ export default function CfcDashboard({
           </>
         )}
       </div>
-      {tab !== "Attendance" && (
-        <nav className="lx-tabs" aria-label="CFC dashboard">
-          {["Classes", "People", "Help"].map((name, i) => (
-            <button
-              key={name}
-              aria-current={active === name ? "page" : undefined}
-              disabled={busy}
-              onClick={() => go(name)}
-            >
-              <svg
-                aria-hidden="true"
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path
-                  d={
-                    [
-                      "M4 3h16v16H7l-3 2z",
-                      "M9 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6M3 20a6 6 0 0 1 12 0M16 4a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 6",
-                      "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M10 9a2 2 0 1 1 3 2c-1 .5-1 1-1 2m0 4h.01",
-                    ][i]
-                  }
-                />
-              </svg>
-              {name}
-            </button>
-          ))}
-        </nav>
-      )}
+      {tab !== "Attendance" && <MobileDock label="CFC dashboard" disabled={busy} items={[
+        {key:"Classes",label:"Classes",icon:"book",active:active==="Classes"&&tab!=="Baptism",onSelect:()=>go("Classes")},
+        {key:"People",label:"People",icon:"people",active:active==="People",onSelect:()=>go("People")},
+        {key:"Baptism",label:"Baptism",icon:"history",active:tab==="Baptism",onSelect:()=>go("Baptism")},
+        {key:"Help",label:"Help",icon:"help",active:active==="Help",onSelect:()=>go("Help")},
+      ]} actions={[
+        {key:"attendance",label:next?"Take attendance for the next class":"No upcoming class scheduled",icon:"people",disabled:!next,onSelect:()=>{if(next)openAttendance(next)}},
+        {key:"plan",label:"Plan classes & cohorts",icon:"book",onSelect:()=>go("Plan")},
+        {key:"people",label:"Find a participant",icon:"people",onSelect:()=>go("People")},
+        {key:"baptism",label:"Baptism & certificates",icon:"history",onSelect:()=>go("Baptism")},
+      ]}/>}
+
     </main>
   );
 }

@@ -48,7 +48,9 @@ import {
   type Extras,
 } from "@/lib/home-cell/extras";
 import { numbersFor } from "@/lib/home-cell/stats";
+import { fetchMonth } from "@/lib/home-cell/month-data";
 import "./leader-app.css";
+import MobileDock from "../mobile/MobileDock";
 import { registerMembers } from "@/lib/home-cell/attendance-register";
 
 /** "1 person", "2 people". */
@@ -72,6 +74,8 @@ type Screen =
   | { name: "sendBack"; meetingId: string }
   | { name: "approved"; meetingId: string }
   | { name: "help" }
+  | { name: "pin" }
+  | { name: "history"; area?: boolean }
   | { name: "photos"; cellId: string }
   | { name: "overview" }
   | { name: "areaReport"; month: string }
@@ -111,6 +115,7 @@ const P: Record<string, string> = {
   report: "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4",
   chart: "M4 20V10M10 20V4M16 20v-7M21 20H3",
   mega: "M3 10v4h3l6 4V6L6 10zM16 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12",
+  lock: "M5 11h14v10H5zM8 11V7.5a4 4 0 0 1 8 0V11M12 15v2",
 };
 const Icon = ({ n, s = 22 }: { n: string; s?: number }) => (
   <svg
@@ -135,6 +140,8 @@ export default function LeaderApp() {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [screen, setScreen] = useState<Screen>({ name: "home" }),
+    /* v4.15: the week a Cell Leader chose to record or fix, per cell. Empty = this week. */
+    [weekOf, setWeekOf] = useState<Record<string, string>>({}),
     [tab, setTab] = useState<
       "week" | "people" | "help" | "overview" | "report"
     >("week"),
@@ -282,8 +289,19 @@ export default function LeaderApp() {
     isArea = myAreas.length > 0;
   const today = todayIso();
   const cellById = (id: string) => data?.cells.find((c) => c.id === id) as Cell;
-  const currentWeek = (cell: Cell) =>
+  /** The real current week: used by Area Leader lists and summaries. */
+  const thisWeek = (cell: Cell) =>
     weekView(data!, cell, lastMeetingDate(cell, today));
+  /** The week the Cell Leader is working on: this week unless they picked an earlier one. */
+  const currentWeek = (cell: Cell) =>
+    weekView(data!, cell, weekOf[cell.id] || lastMeetingDate(cell, today));
+  const pickWeek = (cell: Cell, date: string) =>
+    setWeekOf((o) => {
+      const n = { ...o };
+      if (date === lastMeetingDate(cell, today)) delete n[cell.id];
+      else n[cell.id] = date;
+      return n;
+    });
   const reviewQueue = useMemo(() => {
     if (!data) return [];
     const ids = new Set([
@@ -372,63 +390,20 @@ export default function LeaderApp() {
         {error}
       </p>
     ) : null;
-  const Tabs = () => {
-    const items: [typeof tab, string, string][] = [
-      ["week", "This week", "home"],
-      ...(isArea && extras.ready
-        ? ([
-            ["overview", "Overview", "chart"],
-            ["report", "Report", "report"],
-          ] as [typeof tab, string, string][])
-        : []),
-      ["people", isCell ? "My people" : "Cells", isCell ? "people" : "cells"],
-      ["help", "Help", "help"],
-    ];
-    const screenFor = (k: typeof tab): Screen =>
-      k === "week"
-        ? { name: "home" }
-        : k === "help"
-          ? { name: "help" }
-          : k === "overview"
-            ? { name: "overview" }
-            : k === "report"
-              ? { name: "areaReport", month: previousMonth(today) }
-              : isCell
-                ? { name: "people" }
-                : { name: "cells" };
-    return (
-      <nav
-        className={"lx-tabs" + (items.length > 3 ? " lx-five" : "")}
-        aria-label="Main"
-      >
-        {items.map(([k, label, icon]) => (
-          <button
-            key={k}
-            aria-current={
-              tab === k &&
-              [
-                "home",
-                "people",
-                "cells",
-                "help",
-                "overview",
-                "areaReport",
-              ].includes(screen.name)
-                ? "page"
-                : undefined
-            }
-            onClick={() => {
-              setTab(k);
-              go(screenFor(k));
-            }}
-          >
-            <Icon n={icon} s={24} />
-            <span>{label}</span>
-          </button>
-        ))}
-      </nav>
-    );
-  };
+  const Tabs = () => <MobileDock label="Main" items={[
+    {key:"week",label:"This week",icon:"home",active:screen.name==="home",onSelect:()=>{setTab("week");go({name:"home"})}},
+    {key:"people",label:isCell?"My people":"Cells",icon:isCell?"people":"cells",active:["people","cells"].includes(screen.name),onSelect:()=>{setTab("people");go({name:isCell?"people":"cells"})}},
+    {key:"history",label:"History",icon:"history",active:screen.name==="history",onSelect:()=>go({name:"history",area:!isCell&&isArea})},
+    {key:"help",label:"Help",icon:"help",active:screen.name==="help",onSelect:()=>{setTab("help");go({name:"help"})}},
+  ]} actions={[
+    {key:"week",label:"Record this week or a previous week",icon:"home",onSelect:()=>go({name:"home"})},
+    {key:"history",label:isCell?"My sent reports":"Reports by week",icon:"history",onSelect:()=>go({name:"history",area:!isCell&&isArea})},
+    ...(isArea&&extras.ready?[
+      {key:"overview",label:"Area overview",icon:"cells",onSelect:()=>{setTab("overview");go({name:"overview"})}},
+      {key:"report",label:"Monthly area report",icon:"history",onSelect:()=>{setTab("report");go({name:"areaReport",month:previousMonth(today)})}},
+    ]:[]),
+    {key:"help",label:"Help & account",icon:"help",onSelect:()=>go({name:"help"})},
+  ]}/>;
 
   if (loading)
     return (
@@ -462,12 +437,83 @@ export default function LeaderApp() {
     );
 
   /* ---------- Cell Leader: hub card ---------- */
+  /* v4.15: choose which week to record or fix (this week and the 8 before it). */
+  function WeekPicker({ cell }: { cell: Cell }) {
+    const last = lastMeetingDate(cell, today);
+    const chosen = weekOf[cell.id] || last;
+    const label = (d: string, i: number) => {
+      const m = weekView(data!, cell, d).meeting;
+      const st = !m
+        ? "Not recorded"
+        : ({ draft: "Started", submitted: "Sent", approved: "Approved", correction_requested: "Sent back", no_meeting: "No meeting" } as Record<string, string>)[m.status] || m.status;
+      return `${i === 0 ? "This week · " : i === 1 ? "Last week · " : ""}${shortDate(d)} · ${st}`;
+    };
+    const dates = Array.from({ length: 9 }, (_, i) => addDays(last, -7 * i));
+    return (
+      <>
+        <label className="lx-field lx-weekpick">
+          <span>Which week?</span>
+          <select value={chosen} onChange={(e) => pickWeek(cell, e.target.value)}>
+            {dates.map((d, i) => (
+              <option key={d} value={d}>
+                {label(d, i)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {chosen !== last && (
+          <p className="lx-notice lx-warn" role="status">
+            <Icon n="cal" s={18} />
+            <span>
+              You&rsquo;re filling in a <b>past week</b>: {longDate(chosen)}.{" "}
+              <button className="lx-inline-link" onClick={() => pickWeek(cell, last)}>
+                Back to this week
+              </button>
+            </span>
+          </p>
+        )}
+      </>
+    );
+  }
   function Hub({ cell, compact = false }: { cell: Cell; compact?: boolean }) {
+    return (
+      <>
+        {!compact && <WeekPicker cell={cell} />}
+        <HubBody cell={cell} compact={compact} />
+        {!compact && (
+          <button className="lx-rowlink" onClick={() => go({ name: "history" })}>
+            <Icon n="report" />
+            <span>
+              <b>My sent reports</b>
+              <small>Every week you&rsquo;ve recorded, and its status</small>
+            </span>
+            <Icon n="next" s={20} />
+          </button>
+        )}
+      </>
+    );
+  }
+  function HubBody({ cell, compact = false }: { cell: Cell; compact?: boolean }) {
     const w = currentWeek(cell);
+    const past = w.date !== lastMeetingDate(cell, today);
     const nextDate = addDays(lastMeetingDate(cell, today), 7);
     const nextWeek = weekView(data!, cell, nextDate);
     const when = `${longDate(w.date)}, ${timeRange(cell.meeting_start, cell.meeting_end)}`;
     const m = w.meeting;
+    if (finished(m) && !compact && past) {
+      return (
+        <section className="lx-card lx-soft">
+          <p className="lx-small" style={{ margin: 0 }}>
+            <b>{longDate(w.date)}:</b>{" "}
+            {m!.status === "no_meeting"
+              ? "Marked as no meeting."
+              : m!.status === "approved"
+                ? "Report approved. To change it, ask your Area Leader to send it back."
+                : "Report sent. Waiting for approval."}
+          </p>
+        </section>
+      );
+    }
     if (finished(m) && !compact) {
       return (
         <>
@@ -587,7 +633,7 @@ export default function LeaderApp() {
                     go({ name: "noMeeting", cellId: cell.id, date: w.date })
                   }
                 >
-                  Not meeting this week?
+                  {past ? "We didn’t meet that week?" : "Not meeting this week?"}
                 </button>
               </>
             )}
@@ -810,7 +856,7 @@ export default function LeaderApp() {
 
   /* ---------- Area pieces ---------- */
   function AreaList() {
-    const rows = areaCells.map((c) => ({ c, w: currentWeek(c) }));
+    const rows = areaCells.map((c) => ({ c, w: thisWeek(c) }));
     const s = rows.map((r) => areaStatus(data!, r.w));
     const count = (k: string) => s.filter((x) => x.key === k).length;
     return (
@@ -1157,6 +1203,26 @@ export default function LeaderApp() {
   } else if (s.name === "send") {
     body = <SendScreen key={s.cellId} cell={cellById(s.cellId)} ctx={ctx} />;
     showTabs = false;
+  } else if (s.name === "history") {
+    showTabs = false;
+    body = (
+      <HistoryScreen
+        ctx={ctx}
+        cells={s.area || !isCell ? areaCells : myCells}
+        canOpen={(c, d) =>
+          myCells.some((x) => x.id === c.id) &&
+          d >= addDays(lastMeetingDate(c, today), -56) &&
+          d <= lastMeetingDate(c, today)
+        }
+        open={(c, d) => {
+          pickWeek(c, d);
+          go({ name: "hub", cellId: c.id });
+        }}
+      />
+    );
+  } else if (s.name === "pin") {
+    showTabs = false;
+    body = <PinScreen ctx={ctx} />;
   } else if (s.name === "noMeeting") {
     const cell = cellById(s.cellId);
     showTabs = false;
@@ -1347,6 +1413,14 @@ export default function LeaderApp() {
             · {naira(monthOffering)} offering
           </p>
         </div>
+        <button className="lx-rowlink" onClick={() => go({ name: "history", area: true })}>
+          <Icon n="report" />
+          <span>
+            <b>Reports by week</b>
+            <small>Every cell&rsquo;s recorded weeks, month by month</small>
+          </span>
+          <Icon n="next" s={20} />
+        </button>
       </>
     );
   } else if (s.name === "checkOn") {
@@ -1387,7 +1461,7 @@ export default function LeaderApp() {
       .sort((a, b) => b.now - a.now);
     const max = Math.max(1, ...per.map((p) => p.now));
     const attention = areaCells.filter((c) => {
-      const st = areaStatus(data, currentWeek(c));
+      const st = areaStatus(data, thisWeek(c));
       const p = per.find((x) => x.c.id === c.id)!;
       return (
         (st.key === "warn" && !myCells.some((x) => x.id === c.id)) ||
@@ -1473,7 +1547,7 @@ export default function LeaderApp() {
             <div className="lx-plain">
               {attention.map((c) => {
                 const l = leaderOf(c.id);
-                const notSent = areaStatus(data, currentWeek(c)).key === "warn";
+                const notSent = areaStatus(data, thisWeek(c)).key === "warn";
                 const first = (l?.name || "there").split(" ")[0];
                 return (
                   <div className="lx-row" key={c.id}>
@@ -1653,7 +1727,7 @@ export default function LeaderApp() {
           <details className="lx-more">
             <summary>Say we didn&rsquo;t meet?</summary>
             <p className="lx-small">
-              On <b>This week</b>, tap <b>No meeting?</b> and then{" "}
+              On <b>This week</b>, tap <b>Not meeting this week?</b> and then{" "}
               <b>Tell my Coordinator</b>.
             </p>
           </details>
@@ -1673,7 +1747,22 @@ export default function LeaderApp() {
               </p>
             </details>
           )}
+          {data?.pinLogin && (
+            <details className="lx-more">
+              <summary>Change or reset my PIN?</summary>
+              <p className="lx-small">
+                Tap <b>Change my PIN</b> below. Forgot it? On the sign-in screen,
+                tap <b>Forgot PIN?</b> to get a code by email, or call your
+                Coordinator.
+              </p>
+            </details>
+          )}
         </section>
+        {data?.pinLogin && (
+          <button className="lx-btn" onClick={() => go({ name: "pin" })}>
+            <Icon n="lock" s={20} /> Change my PIN
+          </button>
+        )}
         <button
           className="lx-btn"
           onClick={async () => {
@@ -2420,6 +2509,233 @@ function MoneyScreen({
           }
         >
           Save
+        </button>
+      </div>
+    </>
+  );
+}
+
+/* v4.15: a leader's history of recorded weeks, month by month, with what was sent and its status. */
+const HISTORY_STATUS: Record<string, [string, string]> = {
+  approved: ["Approved", "ok"],
+  submitted: ["Waiting for approval", ""],
+  correction_requested: ["Sent back", "warn"],
+  draft: ["Started, not sent", "warn"],
+  no_meeting: ["No meeting", ""],
+};
+function HistoryScreen({
+  ctx,
+  cells,
+  canOpen,
+  open,
+}: {
+  ctx: Ctx;
+  cells: Cell[];
+  canOpen: (c: Cell, date: string) => boolean;
+  open: (c: Cell, date: string) => void;
+}) {
+  const { Header, go } = ctx;
+  const today = todayIso();
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(today.slice(0, 7) + "-15T12:00:00Z");
+    d.setUTCMonth(d.getUTCMonth() - i);
+    return d.toISOString().slice(0, 7) + "-01";
+  });
+  const [month, setMonth] = useState(months[0]);
+  const [state, setState] = useState<{ month: string; data: WorkspaceData | null; error: string }>({ month: "", data: null, error: "" });
+  useEffect(() => {
+    const ac = new AbortController();
+    fetchMonth(month, ac.signal)
+      .then((r) => setState({ month, data: r.data, error: "" }))
+      .catch((e) => {
+        if (!ac.signal.aborted) setState({ month, data: null, error: e instanceof Error ? e.message : "Could not load this month." });
+      });
+    return () => ac.abort();
+  }, [month]);
+  const ids = new Set(cells.map((c) => c.id));
+  const d = state.month === month ? state.data : null;
+  const loading = state.month !== month;
+  const rows = d
+    ? d.meetings
+        .filter((m) => ids.has(m.cell_id))
+        .sort((a, b) => (a.meeting_date < b.meeting_date ? 1 : -1))
+        .map((m) => {
+          const cell = cells.find((c) => c.id === m.cell_id)!;
+          const w = weekView(d, cell, m.meeting_date);
+          return { m, cell, w };
+        })
+    : [];
+  const many = cells.length > 1;
+  function download() {
+    const head = ["Date", "Cell", "Status", "Came", "Absent", "Visitors", "Offering", "Dues", "Expenses", "Leader's note"];
+    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const lines = rows.map(({ m, cell, w }) =>
+      [m.meeting_date, cell.name, (HISTORY_STATUS[m.status] || [m.status])[0], came(w.attendance), absent(w.attendance), w.visits.length, total(w.money.offering), total(w.money.dues), total(w.money.expense), m.notes || ""].map(esc).join(","),
+    );
+    const blob = new Blob(["\ufeff" + [head.map(esc).join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `home-cell-reports-${month.slice(0, 7)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  return (
+    <>
+      <Header sub="Your records" back="Back" onBack={() => go({ name: "home" })} />
+      <h1 className="lx-title">MY SENT REPORTS</h1>
+      <label className="lx-field lx-weekpick">
+        <span>Month</span>
+        <select value={month} onChange={(e) => setMonth(e.target.value)}>
+          {months.map((m) => (
+            <option key={m} value={m}>
+              {monthLabel(m)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {state.error && !loading && (
+        <p className="lx-alert" role="alert">
+          {state.error}
+        </p>
+      )}
+      {loading && <p className="lx-small lx-muted">Loading {monthLabel(month)}…</p>}
+      {!loading && !state.error && !rows.length && (
+        <p className="lx-notice">
+          <Icon n="info" s={18} />
+          <span>Nothing recorded in {monthLabel(month)}.</span>
+        </p>
+      )}
+      {rows.map(({ m, cell, w }) => {
+        const [label, cls] = HISTORY_STATUS[m.status] || [m.status, ""];
+        const back = d!.corrections.filter((c) => c.meeting_id === m.id).sort((a, b) => (a.requested_at < b.requested_at ? 1 : -1))[0];
+        const names = (st: (x: string) => boolean) =>
+          w.attendance
+            .filter((a) => a.member_id && st(a.status))
+            .map((a) => {
+              const mm = d!.memberships.find((x) => x.member_id === a.member_id);
+              return mm ? personName(mm) : "Previously recorded member";
+            });
+        const present = names((x) => x !== "absent"), away = names((x) => x === "absent");
+        return (
+          <details className="lx-card lx-hist" key={m.id}>
+            <summary>
+              <span className="lx-hist-t">
+                <b>{longDate(m.meeting_date)}</b>
+                {many && <small>{cell.name}</small>}
+                {m.status !== "no_meeting" && (
+                  <small>
+                    {people(came(w.attendance))} came · {w.visits.length} visitor{w.visits.length === 1 ? "" : "s"} · {naira(total(w.money.offering))} offering
+                  </small>
+                )}
+              </span>
+              <span className={"lx-chip " + cls}>{label}</span>
+            </summary>
+            <div className="lx-hist-b">
+              {back && m.status === "correction_requested" && (
+                <p className="lx-notice lx-warn">
+                  <span>
+                    <b>What to fix:</b> {back.reason}
+                  </span>
+                </p>
+              )}
+              {m.status === "no_meeting" ? (
+                <p className="lx-small">{m.notes ? `Reason: ${m.notes}` : "No reason given."}</p>
+              ) : (
+                <>
+                  <p className="lx-small"><b>Came ({present.length}):</b> {present.join(", ") || "None"}</p>
+                  <p className="lx-small"><b>Absent ({away.length}):</b> {away.join(", ") || "None"}</p>
+                  <p className="lx-small"><b>Visitors:</b> {w.visits.map(visitName).join(", ") || "None"}</p>
+                  <p className="lx-small">
+                    <b>Money:</b> offering {naira(total(w.money.offering))} · dues {naira(total(w.money.dues))} · expenses {naira(total(w.money.expense))}
+                  </p>
+                  {m.notes && <p className="lx-small"><b>Your note:</b> {m.notes}</p>}
+                </>
+              )}
+              {m.submitted_at && (
+                <p className="lx-small lx-muted">Sent {new Date(m.submitted_at).toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}</p>
+              )}
+              {editable(m) && canOpen(cell, m.meeting_date) ? (
+                <button className="lx-btn" onClick={() => open(cell, m.meeting_date)}>
+                  Open this week to {m.status === "correction_requested" ? "fix it" : "finish it"}
+                </button>
+              ) : m.status === "approved" ? (
+                <p className="lx-small lx-muted">Approved reports are locked. If something is wrong, ask your Area Leader to send it back.</p>
+              ) : editable(m) ? (
+                <p className="lx-small lx-muted">This week is too far back to change here. Ask your Coordinator.</p>
+              ) : null}
+            </div>
+          </details>
+        );
+      })}
+      {rows.length > 0 && (
+        <button className="lx-btn" onClick={download}>
+          <Icon n="out" s={20} /> Download {monthLabel(month)} as a spreadsheet (CSV)
+        </button>
+      )}
+    </>
+  );
+}
+
+/* v4.15: a PIN-signed-in leader changes their own four-digit PIN. */
+function PinScreen({ ctx }: { ctx: Ctx }) {
+  const { go, Header } = ctx;
+  const [f, setF] = useState({ current: "", next: "", again: "" });
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const digits = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setF({ ...f, [k]: e.target.value.replace(/\D/g, "").slice(0, 4) });
+  const mismatch = f.again.length === 4 && f.next !== f.again;
+  const ready = f.current.length === 4 && f.next.length === 4 && f.next === f.again && !busy;
+  async function save() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await fetch("/api/home-cell/pin/change", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ current: f.current, next: f.next }),
+      });
+      const j = await r.json().catch(() => ({}));
+      setMsg({ ok: r.ok, text: j.message || (r.ok ? "PIN changed." : "Your PIN could not be changed.") });
+      if (r.ok) setF({ current: "", next: "", again: "" });
+    } catch {
+      setMsg({ ok: false, text: "No connection. Check your data and try again." });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <Header sub="Your sign-in" back="Help" onBack={() => go({ name: "help" })} />
+      <h1 className="lx-title">CHANGE MY PIN</h1>
+      <p className="lx-small lx-muted" style={{ margin: 0 }}>
+        Choose four digits only you know. Avoid 0000, 1234 or your birthday.
+      </p>
+      {msg && (
+        <p className={msg.ok ? "lx-notice" : "lx-alert"} role={msg.ok ? "status" : "alert"}>
+          {msg.text}
+        </p>
+      )}
+      <label className="lx-field">
+        <span>Current PIN</span>
+        <input type="password" inputMode="numeric" autoComplete="current-password" pattern="[0-9]*" value={f.current} onChange={digits("current")} />
+      </label>
+      <label className="lx-field">
+        <span>New PIN</span>
+        <input type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]*" value={f.next} onChange={digits("next")} />
+      </label>
+      <label className="lx-field">
+        <span>New PIN again</span>
+        <input type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]*" value={f.again} onChange={digits("again")} aria-invalid={mismatch} />
+      </label>
+      {mismatch && (
+        <p className="lx-alert" role="alert">
+          The two new PINs don&rsquo;t match.
+        </p>
+      )}
+      <div className="lx-stick">
+        <button className="lx-btn lx-primary" disabled={!ready} onClick={save}>
+          {busy ? "Saving…" : ready ? "Save new PIN" : "Fill all three boxes"}
         </button>
       </div>
     </>

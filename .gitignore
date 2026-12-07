@@ -30,3 +30,7 @@ docs/**/*_SOURCE.csv
 /Historical_Data_Dry_Run.json
 
 /VBCMemberWelfare_Gateway_Integration_v0.6.1/
+
+# Real-person local testing, never commit
+/PRIVATE_TEST/
+/.mobile-dock-*.mjs

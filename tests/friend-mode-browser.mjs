@@ -146,10 +146,10 @@ export async function runFriendModeBrowser(page, origin) {
 
     // Done today and switching views.
     await page
-      .getByRole("button", { name: "Follow Through", exact: true })
+      .getByRole("button", { name: "History", exact: true })
       .click();
     await page.getByText("Came to church", { exact: false }).first().waitFor();
-    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await page.getByRole("button", { name: "Help", exact: true }).click();
     assert.equal(
       await page.getByRole("button", { name: /full view/i }).count(),
       0,
@@ -157,7 +157,7 @@ export async function runFriendModeBrowser(page, origin) {
     await page.evaluate(() => localStorage.setItem("vbc-friend-mode", "off"));
     await page.goto(origin + "/followups#friends");
     // The Friend app reopens on the tab last used; what matters is that it stays Friend-only.
-    await page.locator(".fm-tabs").waitFor();
+    await page.locator(".care-dock").waitFor();
     assert.equal(await page.locator(".vj-sidebar").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
