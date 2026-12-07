@@ -397,3 +397,32 @@
     font-size: 30px;
   }
 }
+
+/* v4.14.4: password setup follows the Home Cell preference, not the
+   unrelated Church Office data-theme or the old always-dark login skin. */
+.hco-login.hco-activation {
+  --hca-bg:#f4f5fa;--hca-card:#fff;--hca-soft:#f7f8fc;
+  --hca-fg:#12163f;--hca-muted:#555b7a;--hca-line:#c8cee3;
+  --hca-link:#000956;--hca-bad:#a50f17;--hca-bad-bg:#fff1f0;
+  color-scheme:light;background:var(--hca-bg);color:var(--hca-fg);
+}
+.hco-login.hco-activation[data-hco-theme="dark"] {
+  --hca-bg:#000956;--hca-card:#11166a;--hca-soft:#0a1058;
+  --hca-fg:#f4f5ff;--hca-muted:#c3c6ec;--hca-line:#5961a7;
+  --hca-link:#d0d7ff;--hca-bad:#ffb3ad;--hca-bad-bg:#3a1020;
+  color-scheme:dark;
+}
+.hco-activation .hcl-card {
+  background:var(--hca-card);color:var(--hca-fg);border-color:var(--hca-line);
+  box-shadow:0 12px 40px #00095612;
+}
+.hco-activation .hcl-card h2 {color:var(--hca-fg)}
+.hco-activation .hcl-card > p {color:var(--hca-muted);font-size:17px}
+.hco-activation .hcl-card label {color:var(--hca-fg);font-size:15px;line-height:1.7}
+.hco-activation .hcl-card input {background:var(--hca-soft);color:var(--hca-fg);border-color:var(--hca-line);font-size:17px;min-height:52px}
+.hco-activation .hcl-card input::placeholder {color:var(--hca-muted)}
+.hco-activation .hcl-card > a {display:inline-flex;align-items:center;min-height:48px;color:var(--hca-link);font-size:15px;text-decoration:underline}
+.hco-activation .hcl-card .hcl-error {background:var(--hca-bad-bg);color:var(--hca-bad);border-color:var(--hca-bad);font-size:15px}
+.hco-activation .hcl-submit {min-height:56px;font-size:17px}
+.hco-activation :is(input,button,a):focus-visible {outline:3px solid var(--hca-link);outline-offset:3px}
+@media(max-width:650px) {.hco-activation .hcl-card{padding:24px;min-width:0}}

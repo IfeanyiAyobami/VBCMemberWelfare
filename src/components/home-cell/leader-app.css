@@ -47,7 +47,10 @@
 .lx-st.opt{font-weight:500}
 .lx-cell .lx-pt{flex:1}
 .lx-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:58px;padding:0 16px;border-radius:16px;border:2px solid var(--line);background:var(--card);font-size:18px;font-weight:700;text-decoration:none;cursor:pointer}
-.lx-btn:disabled{opacity:.55;cursor:not-allowed}
+.lx-btn:disabled{cursor:not-allowed}
+/* v4.14.6: an unavailable button is plainly grey with readable text, not a faded red that looks broken. */
+.lx-btn:disabled,.lx-btn.lx-primary:disabled{background:var(--soft,#eef0f6);border-color:var(--line);border-style:dashed;color:var(--muted);opacity:1;box-shadow:none}
+.lx-btn:disabled svg{opacity:.7}
 .lx-primary{background:var(--red);border-color:var(--red);color:#fff}
 .lx-danger{border-color:var(--red);color:var(--red-ink)}
 .lx-wabtn{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
@@ -100,7 +103,10 @@
 .lx-more{display:flex;flex-direction:column;gap:10px}
 .lx-more summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 .lx-more[open]{gap:12px}
-.lx-money{display:flex;align-items:center;gap:8px;min-height:76px;padding:0 16px;border-radius:18px;border:2px solid var(--red);background:var(--card)}
+.lx-money{display:flex;align-items:center;gap:8px;min-height:76px;padding:0 16px;border-radius:18px;border:2px solid var(--line);background:var(--card)}
+/* v4.14.6: neutral until tapped, so a correct amount never looks like an error. */
+.lx-money:focus-within{border-color:var(--navy,#000956);box-shadow:0 0 0 3px color-mix(in srgb,var(--navy,#000956) 18%,transparent)}
+.lx-dark .lx-money:focus-within{border-color:#9fb0ff;box-shadow:0 0 0 3px rgba(159,176,255,.25)}
 .lx-money span{font-size:30px;font-weight:700;color:var(--muted)}
 .lx-money input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:34px;font-weight:700;min-height:auto;padding:0}
 .lx-line{display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 16px;border-top:1px solid var(--line)}
@@ -167,3 +173,11 @@
 .lx-statusbox{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;font-size:15px}
 .lx-statusbox.ok{background:var(--ok-bg);color:var(--ok)}.lx-statusbox.warn{background:var(--warn-bg);color:var(--warn)}.lx-statusbox.info{background:var(--info-bg);color:var(--info)}
 @media (prefers-reduced-motion:reduce){.lx-bar .lx-fill{animation:none}}
+
+/* v4.14.6: last four weeks on a full-width line under each cell, as pills that never break mid-item. */
+.lx-person:has(.lx-last4){flex-wrap:wrap}
+.lx-last4{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding-left:52px;margin-top:-2px}
+.lx-last4-l{font-size:12px;color:var(--muted);margin-right:2px}
+.lx-last4 .pill{white-space:nowrap;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--ok-bg);color:var(--ok)}
+.lx-last4 .pill.none{background:var(--soft,#eef0f6);color:var(--muted)}
+.lx-inline-link{display:inline-flex;align-items:center;min-height:48px;padding:0 2px;border:0;background:none;color:var(--fg);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}

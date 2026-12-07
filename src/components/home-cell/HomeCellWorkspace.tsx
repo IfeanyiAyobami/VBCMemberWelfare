@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { registerMembers } from "@/lib/home-cell/attendance-register";
 import {
   useCallback,
   useEffect,
@@ -1630,10 +1631,7 @@ export default function HomeCellWorkspace({
                             onSubmit={async (e) => {
                               e.preventDefault();
                               const f = new FormData(e.currentTarget);
-                              const rows = members
-                                .filter(
-                                  (m) => m.cell_id === selectedMeeting.cell_id,
-                                )
+                              const rows = registerMembers(members, data.attendance, selectedMeeting.cell_id, selectedMeeting.id)
                                 .map((m) => ({
                                   member_id: m.member_id,
                                   status: f.get(m.member_id),
@@ -1689,10 +1687,7 @@ export default function HomeCellWorkspace({
                               </button>
                             </div>
                             <div className="hc-attendance-list">
-                              {members
-                                .filter(
-                                  (m) => m.cell_id === selectedMeeting.cell_id,
-                                )
+                              {registerMembers(members, data.attendance, selectedMeeting.cell_id, selectedMeeting.id)
                                 .map((m) => (
                                   <div className="hc-att-row" key={m.id}>
                                     <span>
@@ -1701,7 +1696,7 @@ export default function HomeCellWorkspace({
                                         {leaderMode &&
                                         memberInfo.get(m.member_id)?.missedLastTwo
                                           ? "Missed last 2"
-                                          : "Registered member"}
+                                          : m.id.startsWith("recorded:") ? "Previously recorded · retained after transfer" : "Registered member"}
                                       </small>
                                     </span>
                                     <AttendanceChoice

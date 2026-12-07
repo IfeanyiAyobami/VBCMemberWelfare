@@ -858,17 +858,17 @@
   }
 }
 .hc-dark .la-page button.la-primary {
-  background: #a4afff;
-  color: #000956;
-  border-color: #a4afff;
+  background: var(--la-action);
+  color: var(--la-action-ink);
+  border-color: var(--la-action);
 }
 .hc-dark .la-stepper .current > span {
-  background: #a4afff;
-  color: #000956;
-  border-color: #a4afff;
+  background: var(--la-action);
+  color: var(--la-action-ink);
+  border-color: var(--la-action);
 }
 /* Home Cell has its own theme. Never inherit Member Care's global dialog colours. */
-.hc-app dialog.la-dialog {
+:is(.hc-app, .cx-app) dialog.la-dialog {
   --ink: var(--hc-ink);
   --muted: var(--hc-muted);
   --surface: var(--hc-surface);
@@ -878,36 +878,36 @@
   border-color: var(--hc-line);
   color-scheme: light;
 }
-.hc-app.hc-dark dialog.la-dialog {
+:is(.hc-app.hc-dark, .cx-app.cx-dark) dialog.la-dialog {
   color-scheme: dark;
 }
-.hc-app dialog.la-dialog[open] {
+:is(.hc-app, .cx-app) dialog.la-dialog[open] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.hc-app .la-dialog-head {
+:is(.hc-app, .cx-app) .la-dialog-head {
   flex-shrink: 0;
   background: var(--hc-surface);
   color: var(--hc-ink);
 }
-.hc-app .la-dialog-head h2,
-.hc-app .la-dialog label,
-.hc-app .la-dialog .la-review b,
-.hc-app .la-dialog .la-note b {
+:is(.hc-app, .cx-app) .la-dialog-head h2,
+:is(.hc-app, .cx-app) .la-dialog label,
+:is(.hc-app, .cx-app) .la-dialog .la-review b,
+:is(.hc-app, .cx-app) .la-dialog .la-note b {
   color: var(--hc-ink);
 }
-.hc-app .la-dialog-head p,
-.hc-app .la-dialog .la-review p,
-.hc-app .la-dialog .la-review span {
+:is(.hc-app, .cx-app) .la-dialog-head p,
+:is(.hc-app, .cx-app) .la-dialog .la-review p,
+:is(.hc-app, .cx-app) .la-dialog .la-review span {
   color: var(--hc-muted);
 }
-.hc-app .la-dialog-body {
+:is(.hc-app, .cx-app) .la-dialog-body {
   overflow-y: auto;
   min-height: 0;
   overscroll-behavior: contain;
 }
-.hc-app .la-dialog-actions {
+:is(.hc-app, .cx-app) .la-dialog-actions {
   position: sticky;
   bottom: -24px;
   z-index: 3;
@@ -916,17 +916,96 @@
   box-shadow: 0 -8px 14px var(--hc-surface);
 }
 @media (max-width: 650px) {
-  .hc-app .la-dialog {
+  :is(.hc-app, .cx-app) .la-dialog {
     max-height: 92svh;
   }
-  .hc-app .la-dialog-actions {
+  :is(.hc-app, .cx-app) .la-dialog-actions {
     bottom: -20px;
     padding-bottom: max(18px, env(safe-area-inset-bottom));
   }
-  .hc-app .la-dialog label {
+  :is(.hc-app, .cx-app) .la-dialog label {
     font-size: 12px;
   }
-  .hc-app .la-dialog :is(input, select, textarea) {
+  :is(.hc-app, .cx-app) .la-dialog :is(input, select, textarea) {
     font-size: 16px;
   }
 }
+
+/* v4.14.4 — account management owns its colours, including native top-layer
+   dialogs. Never inherit the Church Office theme or primary-button ink. */
+.la-page {
+  --ink:var(--hc-ink, #12163f);
+  --muted:var(--hc-muted, #555b7a);
+  --surface:var(--hc-surface, #fff);
+  --line:var(--hc-line, #dfe2ee);
+  --la-control-line:#8991b0;
+  --la-action:#000956;
+  --la-action-ink:#fff;
+  --la-ok:#166534;--la-ok-bg:#dcfce7;
+  --la-warn:#76500c;--la-warn-bg:#fff3d9;--la-warn-line:#d8b267;
+  --la-bad:#a50f17;--la-bad-bg:#fff1f0;
+  --la-avatar:#424da0;--la-avatar-bg:#eeeffe;
+  color:var(--hc-ink, #12163f);
+  color-scheme:light;
+}
+:is(.hc-dark, .cx-dark) .la-page {
+  --la-control-line:#636db5;
+  --la-action:#c6ceff;--la-action-ink:#000956;
+  --la-ok:#a7f3d0;--la-ok-bg:#0f3b3a;
+  --la-warn:#fde68a;--la-warn-bg:#352d0c;--la-warn-line:#816a27;
+  --la-bad:#ffb3ad;--la-bad-bg:#3a1020;
+  --la-avatar:#d6dcff;--la-avatar-bg:#242a73;
+  color-scheme:dark;
+}
+.la-page dialog.la-dialog {
+  background:var(--hc-surface, #fff);
+  color:var(--hc-ink, #12163f);
+  color-scheme:inherit;
+}
+.la-page button {
+  min-height:48px;
+  font:500 14px/1.5 Poppins,system-ui,sans-serif;
+  padding:10px 16px;
+}
+.la-page .la-dialog {font-size:17px}
+.la-page .la-dialog :is(label, p, small, .la-hint) {line-height:1.7}
+.la-page .la-dialog :is(label, .la-security-options h3) {font-size:15px}
+.la-page .la-dialog :is(input, select, textarea) {min-height:48px;font-size:16px}
+.la-page .la-dialog :is(h2,h3,label,b) {color:var(--hc-ink)}
+.la-page .la-dialog :is(p,small,.la-hint) {color:var(--hc-muted)}
+.la-page button:is(.la-primary,.la-subtle,.la-icon,.la-manage,.la-danger,.la-text-danger) {min-height:48px}
+.la-page button.la-primary {background:var(--la-action);border-color:var(--la-action);color:var(--la-action-ink)}
+.la-page button:is(.la-subtle,.la-icon) {background:var(--hc-soft);color:var(--hc-ink);border-color:var(--hc-line)}
+.la-page button.la-manage {color:var(--hc-ink);border-color:var(--hc-line)}
+.la-page button.la-text-danger {color:var(--la-bad)}
+.la-page button.la-danger {background:#b91c30;border-color:#b91c30;color:#fff}
+.la-page button:disabled {opacity:.55;cursor:not-allowed}
+.la-page button:not(:disabled):hover {filter:brightness(.96)}
+.la-page .la-dialog-head .la-icon {width:48px;height:48px;flex-basis:48px;padding:0;color:var(--hc-ink)}
+.la-page .la-dialog :is(input,textarea)::placeholder {color:var(--hc-muted);opacity:1}
+.la-page select option {background:var(--hc-surface);color:var(--hc-ink)}
+.la-page :is(input,select,textarea):disabled {opacity:1;color:var(--hc-muted);background:var(--hc-soft)}
+.la-page input:autofill {box-shadow:0 0 0 1000px var(--hc-surface) inset;-webkit-text-fill-color:var(--hc-ink)}
+.la-page :focus-visible {outline:3px solid var(--la-action);outline-offset:3px}
+.la-page .la-checkbox input {accent-color:var(--la-action)}
+.la-page .la-avatar {color:var(--la-avatar);background:var(--la-avatar-bg);border-color:var(--hc-line)}
+.la-page .la-status {color:var(--la-ok);background:var(--la-ok-bg)}
+.la-page .la-status.is-pending {color:var(--la-warn);background:var(--la-warn-bg)}
+.la-page .la-status.is-suspended {color:var(--la-bad);background:var(--la-bad-bg)}
+.la-page .la-note-warning {background:var(--la-warn-bg);border-color:var(--la-warn-line)}
+.la-page .la-dialog .la-note-warning :is(b,p,small,span) {color:var(--la-warn)}
+.la-page .la-notification > span {color:var(--la-bad);background:var(--la-bad-bg)}
+.la-page :is(.la-notification.success > span,.la-credential-success > span) {color:var(--la-ok);background:var(--la-ok-bg)}
+.la-page .la-stepper .current > span {color:var(--la-action-ink);background:var(--la-action);border-color:var(--la-action)}
+.la-page .la-dialog-actions {isolation:isolate}
+@media (max-width:650px) {
+  .la-page .la-intro {flex-wrap:wrap}
+  .la-page .la-dialog-head {gap:12px}
+  .la-page .la-dialog :is(label,.la-security-options h3) {font-size:15px}
+  .la-page .la-password-field {flex-wrap:wrap}
+  .la-page .la-password-field input {flex:1 1 150px;min-width:0}
+  .la-page .la-password-field button {flex:0 0 auto}
+}
+
+:is(.hc-app,.cx-app) .la-page :is(input,select,textarea) {border-color:var(--la-control-line)}
+.la-page button:is(.la-subtle,.la-icon,.la-manage) {border-color:var(--la-control-line)}

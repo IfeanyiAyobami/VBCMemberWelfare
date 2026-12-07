@@ -1,9 +1,9 @@
 {
   "name": "vbc-member-care-frontend",
-  "version": "0.24.3",
+  "version": "0.24.7",
   "private": true,
   "type": "module",
-  "description": "VBC Member Care v4.14.3 \u2014 One Coordinator layout, new dashboard design",
+  "description": "VBC Member Care v4.14.7 \u2014 Attendance register preservation",
   "engines": {
     "node": ">=22.14.0"
   },
@@ -42,7 +42,9 @@
     "test:cfc": "node tests/cfc-database.mjs && node --experimental-strip-types tests/cfc-pin-routes.mjs && node tests/cfc-ui.mjs",
     "test:home-cell-separate-logins": "node tests/home-cell-separate-logins-database.mjs && node tests/home-cell-separate-logins-route.mjs",
     "test:home-cell:review-fixes": "node tests/home-cell-review-fixes-database.mjs && node tests/home-cell-review-fixes-route.mjs",
-    "test:home-cell:corrected-directory": "node tests/home-cell-corrected-directory.mjs"
+    "test:home-cell:corrected-directory": "node tests/home-cell-corrected-directory.mjs",
+    "test:home-cell:attendance-corrections": "node tests/home-cell-attendance-corrections-database.mjs",
+    "test:home-cell:attendance-preservation": "node tests/home-cell-attendance-preservation-database.mjs && node --experimental-strip-types tests/home-cell-attendance-register.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

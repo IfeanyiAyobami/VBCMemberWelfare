@@ -49,6 +49,10 @@ import {
 } from "@/lib/home-cell/extras";
 import { numbersFor } from "@/lib/home-cell/stats";
 import "./leader-app.css";
+import { registerMembers } from "@/lib/home-cell/attendance-register";
+
+/** "1 person", "2 people". */
+const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 type Kind = "offering" | "dues" | "expense";
 type Screen =
@@ -568,8 +572,25 @@ export default function LeaderApp() {
           </p>
         )}
         {!compact && (
-          <p className="lx-small lx-muted" style={{ margin: "-4px 0 0" }}>
+          <p className="lx-small lx-muted lx-intro" style={{ margin: "-4px 0 0" }}>
             Tap any item, in any order.
+            {(!m ||
+              (m.status === "draft" &&
+                !att &&
+                !w.visits.length &&
+                !Object.values(w.money).some((x) => x.length))) && (
+              <>
+                {" "}
+                <button
+                  className="lx-inline-link"
+                  onClick={() =>
+                    go({ name: "noMeeting", cellId: cell.id, date: w.date })
+                  }
+                >
+                  Not meeting this week?
+                </button>
+              </>
+            )}
           </p>
         )}
         <section
@@ -620,7 +641,7 @@ export default function LeaderApp() {
               return task(
                 "photo",
                 "Photos",
-                n ? `${n} of 3 added` : "Add up to 3 photos (optional)",
+                n ? `${n} of 3 added` : "Optional · up to 3",
                 n ? "Done" : "None",
                 n ? "ok" : "opt",
                 { name: "photos", cellId: cell.id },
@@ -642,25 +663,6 @@ export default function LeaderApp() {
             ? "Anything left empty is sent as “none”."
             : "Take attendance first, then you can send."}
         </p>
-        {!m ||
-        (m.status === "draft" &&
-          !att &&
-          !w.visits.length &&
-          !Object.values(w.money).some((x) => x.length)) ? (
-          <button
-            className="lx-rowlink"
-            onClick={() =>
-              go({ name: "noMeeting", cellId: cell.id, date: w.date })
-            }
-          >
-            <Icon n="cal" />
-            <span>
-              <b>No meeting on {longDate(w.date).split(",")[0]}?</b>
-              <small>Tell your Coordinator in one tap</small>
-            </span>
-            <Icon n="next" s={20} />
-          </button>
-        ) : null}
         {!compact && <WhereWeMeet cell={cell} />}
       </>
     );
@@ -937,11 +939,11 @@ export default function LeaderApp() {
       <div className="lx-card lx-list">
         <div className="lx-line">
           <span>Came</span>
-          <b>{came(w.attendance)} people</b>
+          <b>{people(came(w.attendance))}</b>
         </div>
         <div className="lx-line">
           <span>Absent</span>
-          <b>{absent(w.attendance)} people</b>
+          <b>{people(absent(w.attendance))}</b>
         </div>
         <div className="lx-line">
           <span>Visitors</span>
@@ -1290,8 +1292,8 @@ export default function LeaderApp() {
               return w.meeting?.status === "no_meeting"
                 ? "No meeting"
                 : w.attendance.length
-                  ? String(came(w.attendance))
-                  : "—";
+                  ? people(came(w.attendance))
+                  : "No report";
             });
             return (
               <div className="lx-person" key={c.id}>
@@ -1300,11 +1302,10 @@ export default function LeaderApp() {
                   <b>{c.name}</b>
                   <small>
                     {leader?.name || "Leader not set"} ·{" "}
-                    {longDate(L).split(",")[0]}s{" "}
-                    {timeRange(c.meeting_start, c.meeting_end)}
-                  </small>
-                  <small className="lx-att4">
-                    Last 4 meetings: {last4.join(" · ")}
+                    <span style={{ whiteSpace: "nowrap" }}>
+                      {longDate(L).split(/[ ,]/)[0]}s{" "}
+                      {timeRange(c.meeting_start, c.meeting_end)}
+                    </span>
                   </small>
                 </span>
                 {extras.ready && (
@@ -1325,6 +1326,14 @@ export default function LeaderApp() {
                     <Icon n="phone" />
                   </a>
                 )}
+                <span className="lx-last4" aria-label="Last 4 weeks, newest first">
+                  <span className="lx-last4-l">Last 4 weeks:</span>
+                  {last4.map((x, i) => (
+                    <span key={i} className={"pill" + (x === "No report" ? " none" : "")}>
+                      {x}
+                    </span>
+                  ))}
+                </span>
               </div>
             );
           })}
@@ -1333,8 +1342,8 @@ export default function LeaderApp() {
           <p className="lx-small" style={{ margin: 0 }}>
             <b>This month in your area:</b>{" "}
             {monthAtt.length
-              ? `${Math.round((came(monthAtt) / monthAtt.length) * 100)}% attendance`
-              : "no attendance yet"}{" "}
+              ? `${came(monthAtt)} attendances out of ${monthAtt.length} attendance records`
+              : "no attendance marked yet"}{" "}
             · {naira(monthOffering)} offering
           </p>
         </div>
@@ -1665,11 +1674,6 @@ export default function LeaderApp() {
             </details>
           )}
         </section>
-        {!data?.leaderLoginOnly && (
-          <a className="lx-btn" href="/home-cell?full=1">
-            Open the full Home Cell Office
-          </a>
-        )}
         <button
           className="lx-btn"
           onClick={async () => {
@@ -1680,6 +1684,14 @@ export default function LeaderApp() {
         >
           Sign out
         </button>
+        {!data?.leaderLoginOnly && (
+          <p className="lx-small lx-muted lx-center" style={{ margin: 0 }}>
+            Need something that isn&rsquo;t here?{" "}
+            <a className="lx-inline-link" href="/home-cell?full=1">
+              Open the full office
+            </a>
+          </p>
+        )}
         <Alert />
       </>
     );
@@ -1854,8 +1866,7 @@ function AttendanceScreen({ cell, ctx }: { cell: Cell; ctx: Ctx }) {
   const people = useMemo(
     () =>
       [
-        ...data!.memberships
-          .filter((m) => m.cell_id === cell.id)
+        ...registerMembers(data!.memberships, w.attendance, cell.id, w.meeting?.id)
           .map((m) => ({
             key: "m:" + m.member_id,
             id: m.member_id,
@@ -1869,8 +1880,7 @@ function AttendanceScreen({ cell, ctx }: { cell: Cell; ctx: Ctx }) {
           name: visitName(v) + " (visitor)",
         })),
       ].sort((a, b) => a.name.localeCompare(b.name)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cell.id],
+    [cell.id, data!.memberships, w.attendance, w.visits, w.meeting?.id],
   );
   const initial: Record<string, string> = {};
   for (const a of w.attendance) {
@@ -2564,7 +2574,7 @@ function ReviewScreen({ meetingId, ctx }: { meetingId: string; ctx: Ctx }) {
   return (
     <>
       <Header
-        sub={`Report ${pos || 1} of ${reviewQueue.length || 1} · ${longDate(m.meeting_date)}`}
+        sub={`${pos || 1} of ${reviewQueue.length || 1} · ${shortDate(m.meeting_date)}`}
         back="This week"
       />
       <h1 className="lx-title">{cell.name.toUpperCase()}</h1>

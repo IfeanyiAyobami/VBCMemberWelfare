@@ -1,3 +1,4 @@
+import { runHomeCellAccountThemes } from "./home-cell-account-themes.mjs";
 import assert from "node:assert/strict";
 import {programmeMock,runV41Browser} from "./v41-browser.mjs";
 import {whatsappMock,runWhatsAppBrowser} from "./whatsapp-browser.mjs";
@@ -1631,7 +1632,7 @@ try {
     reset([{ role: "cell_leader", cell_id: cell.id }]);
     writes.length = 0;
     await page.goto(origin + "/home-cell");
-    await page.getByRole("button", { name: /No meeting on Sunday/ }).click();
+    await page.getByRole("button", { name: "Not meeting this week?" }).click();
     await shot("09-cl-nomeeting");
     await page.getByRole("button", { name: /Tell my Coordinator/ }).click();
     await page.getByRole("heading", { name: "DONE. THANK YOU!" }).waitFor();
@@ -2108,6 +2109,7 @@ try {
   assert(!storage.includes(replacement));
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Done, return to accounts" }).click();
+  await runHomeCellAccountThemes(page, origin);
   await page.setViewportSize({ width: 1440, height: 1000 });
   const lightToggle = page.getByRole("button", {
     name: "Switch to light mode",

@@ -22,7 +22,7 @@ Existing cell IDs, memberships, financial records, meeting reports, leadership a
 
 Blank document values do not erase saved information. Conflicting local edits remain in place and are listed in the import summary. No cell is deleted, moved, reactivated or renamed by guessing. Missing or ambiguous expected matches abort and roll back the import. Subsequent edits are preserved when 038 is rerun.
 
-Read `docs/v4.14.2/DIRECTORY_REVIEW.md` for incomplete phone numbers, the Ososami grouping and other items needing church confirmation. See `docs/v4.14.2/CORRECTED_HOME_CELL_SOURCE.csv` for the extracted document data. No missing phone digits were invented.
+Read `docs/v4.14.2/DIRECTORY_REVIEW.md` for incomplete phone numbers, the Ososami grouping and other items needing church confirmation. See `PRIVATE_IMPORT/CORRECTED_HOME_CELL_SOURCE.csv` (moved out of the repository in v4.14.5 because it holds leaders' phone numbers and addresses) for the extracted document data. No missing phone digits were invented.
 
 ## Verification
 

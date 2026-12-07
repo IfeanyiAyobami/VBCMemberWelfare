@@ -3,9 +3,15 @@ import { useEffect, useState, type FormEvent } from "react";
 import "../login/login.css";
 export default function Activate() {
   const [ready, setReady] = useState(false),
+    [dark, setDark] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   useEffect(() => {
+    try {
+      setDark(localStorage.getItem("hco-reference-theme") === "dark");
+    } catch {
+      // Use the Home Cell light default when device storage is unavailable.
+    }
     const p = new URLSearchParams(location.hash.slice(1));
     const access_token = p.get("access_token"),
       refresh_token = p.get("refresh_token"),
@@ -58,7 +64,8 @@ export default function Activate() {
   }
   return (
     <main
-      className="hco-login"
+      className="hco-login hco-activation"
+      data-hco-theme={dark ? "dark" : "light"}
       style={{ display: "grid", placeItems: "center", padding: 24 }}
     >
       <section className="hcl-card">

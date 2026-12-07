@@ -18,7 +18,7 @@
   min-height:100svh;background:var(--bg);color:var(--fg);
   font-family:Poppins,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px;line-height:1.5;color-scheme:light}
 .cx-app.cx-dark{
-  --bg:#00052a;--panel:#000738;--card:#0d1263;--soft:#0a0f55;--line:#262d84;--track:#1b2275;
+  --bg:#000956;--panel:#000738;--card:#0d1263;--soft:#0a0f55;--line:#262d84;--track:#1b2275;
   --fg:#f4f5ff;--muted:#c3c6ec;
   --accent:#ff4d55;--accent-2:#ffb3ad;--accent-ink:#ffb3ad;
   --ink:#e51b25;--on-ink:#fff;
@@ -320,3 +320,16 @@
   .cx-head .cx-row .cx-btn{flex:1}
 }
 @media (prefers-reduced-motion:reduce){.cx-app *{animation:none!important;transition:none!important}}
+
+/* v4.14.4: embedded Home Cell tools share this app's theme tokens.
+   LeadershipAccounts/contacts/history also render without an hc-app wrapper. */
+.cx-app {
+  --hc-navy:#000956;
+  --hc-bg:var(--bg);
+  --hc-surface:var(--card);
+  --hc-soft:var(--soft);
+  --hc-ink:var(--fg);
+  --hc-muted:var(--muted);
+  --hc-line:var(--line);
+  --hc-blue:var(--red);
+}

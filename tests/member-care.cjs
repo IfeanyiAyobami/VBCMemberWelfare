@@ -105,6 +105,8 @@ const text = () => q("#main").textContent;
   val("#member-first", "Femi");
   val("#member-last", "Adebayo");
   val("#member-email", "femi@example.com");
+  // v4.14.5: SMS permission now defaults ON for new records, which needs a mobile number.
+  val("#member-phone", "08031234567");
   submit("#member-form");
   ok(!q("#modal").open, "Member saved");
   val("#member-status", "all", "change");
@@ -119,10 +121,9 @@ const text = () => q("#main").textContent;
   await route("profile/m1");
   ok(q("#care-note").value === "Call after Sunday service", "Note retention");
   await route("celebrations");
-  click('[data-action="cal-type"][data-value="anniversary"]');
-  ok(text().includes("Bisi Akinola"), "Anniversary calendar");
-  click('[data-action="cal-day"][data-day="9"]');
-  ok(text().includes("A quiet day"), "Calendar empty state");
+  // v4.14.5: celebrations show saved database records only, never sample people, so offline shows the notice.
+  ok(text().includes("Saved member birthdays and anniversaries"), "Celebrations use saved records only");
+  ok(!text().includes("Bisi Akinola"), "No sample celebrants shown");
   await route("programmes");
   click('[data-action="add-event"]');
   submit("#event-form");
@@ -342,7 +343,14 @@ const text = () => q("#main").textContent;
   ok(q("#modal").textContent.includes("sent no email"), "Recovery demo");
   click('[data-action="close"]');
   ok(errors.length === 0, "No runtime errors: " + errors.join("\n"));
-  ok(!/fetch\s*\(|XMLHttpRequest/.test(js), "No network code");
+  // v4.14.5: the runtime reads saved celebrations and programmes, so it may call this app's own /api routes only.
+  const targets = [...js.matchAll(/fetch\s*\(\s*(["'`])([^"'`]*)\1/g)].map((x) => x[2]);
+  ok(
+    !/XMLHttpRequest/.test(js) &&
+      targets.length > 0 &&
+      targets.every((t) => t.startsWith("/api/")),
+    "Network calls stay on this app's own /api routes",
+  );
   const records =
     fs.readFileSync(root + "/src/lib/care-runtime.js", "utf8") +
     fs.readFileSync(root + "/src/lib/demo-state.js", "utf8");

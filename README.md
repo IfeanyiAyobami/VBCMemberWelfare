@@ -1,3 +1,7 @@
+**Latest: v4.14.7 — attendance register preservation.** Read [VBC_v4_14_7_ATTENDANCE_PRESERVATION.md](VBC_v4_14_7_ATTENDANCE_PRESERVATION.md) before deploying.
+
+Latest update: [v4.14.6 — leader screen fixes](VBC_v4_14_6_LEADER_SCREEN_FIXES.md), no SQL. Previous: [v4.14.5 — fixes](VBC_v4_14_5_FIXES.md): run migration `039` (whole file, before or after deploying). Previous: [v4.14.4 — Home Cell account themes](VBC_v4_14_4_ACCOUNT_THEME_FIX.md).
+
 # VBC Member Care v4.14.2
 
 See [corrected directory setup](VBC_v4_14_2_CORRECTED_DIRECTORY.md). Apply migration 038 after 037. The source CSV and entries needing confirmation are in `docs/v4.14.2/`. Login details stay unchanged.
