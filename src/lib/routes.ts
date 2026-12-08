@@ -3,6 +3,8 @@ export const careScreens = [
   "members",
   "guests",
   "followups",
+  "converts",
+  "care-teams",
   "celebrations",
   "programmes",
   "campaigns",

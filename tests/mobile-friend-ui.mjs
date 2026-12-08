@@ -105,24 +105,24 @@ try {
       }),
     );
   });
-  assert.equal(document.querySelector("h1").textContent, "TODAY");
+  assert.equal(document.querySelector("h1").textContent, "Today’s care");
   assert(!document.body.textContent.includes("Other worker person"));
   assert.deepEqual(
     [...document.querySelectorAll(".fm-metrics strong")].map(
       (x) => x.textContent,
     ),
-    ["0", "1", "2"],
+    ["0", "1", "2", "3"],
   );
   assert(!document.body.textContent.includes("full view"));
   await click("My people");
-  assert.equal(document.querySelector("h1").textContent, "MY PEOPLE");
+  assert.equal(document.querySelector("h1").textContent, "My people");
   assert.equal(document.querySelectorAll(".fm-card-open").length, 2);
   await act(async()=>document.querySelector('.fm-card-open').click());
   assert.equal(document.querySelector('h1').textContent,'Fictional Ada');
-  assert(document.body.textContent.includes('Contact details'));
   assert(document.querySelector('.fm-profile-actions'));
-  await click('History');
   assert(document.body.textContent.includes('Loading their story'));
+  await click('Contacts');
+  assert(document.body.textContent.includes('Contact details'));
   await click('‹ My people');
   await click("Members");
   assert.equal(document.querySelectorAll(".fm-card-open").length, 1);
@@ -156,10 +156,10 @@ try {
   assert.equal(themes, 1);
   await click("Close registration");
   await click("Help");
-  assert.equal(document.querySelector("h1").textContent, "MY ACCOUNT");
+  assert.equal(document.querySelector("h1").textContent, "My account");
   assert(document.body.textContent.includes("Fixture Friend"));
   await click("History");
-  assert.equal(document.querySelector("h1").textContent, "HISTORY");
+  assert.equal(document.querySelector("h1").textContent, "History");
   assert(document.body.textContent.includes("A person’s care history"));
   console.log(
     "PASS rendered Friend navigation, live metrics, assigned-person isolation, search/filter, empty results, theme toggle and in-dashboard registration and no full-view escape",

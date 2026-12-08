@@ -1,3 +1,5 @@
+**Latest: v4.17.0 — completion release (joining queue, convert care, teams, church services, attendance sheets, balances, leader messages, reviewed import).** Read [VBC_v4_17_0_COMPLETION.md](VBC_v4_17_0_COMPLETION.md) and run `docs/v4.17/PREFLIGHT.sql`, then migrations 043–049 in order. Requirement status: [docs/v4.17/REQUIREMENT_MATRIX.md](docs/v4.17/REQUIREMENT_MATRIX.md).
+
 **Latest: v4.16.0 mobile integration.** See [release and installation notes](VBC_v4_16_MOBILE_INTEGRATION.md). No new SQL or environment settings.
 
 **Latest: v4.15.0 — leader tools (past weeks, report history, self-service PIN, joining → Home Cell + CFC).** Read [VBC_v4_15_0_LEADER_TOOLS.md](VBC_v4_15_0_LEADER_TOOLS.md) before deploying; migrations 041 and 042 and Supabase email settings are required.

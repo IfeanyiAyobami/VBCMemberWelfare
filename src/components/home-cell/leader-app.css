@@ -197,3 +197,11 @@
 .lx-hist-b{display:flex;flex-direction:column;gap:6px;padding:0 16px 16px;border-top:1px solid var(--line)}
 .lx-hist-b .lx-small{margin:6px 0 0}
 .lx-hist[open] summary{background:var(--soft)}
+/* v4.17 church services */
+.lx-notice.lx-ok{background:var(--ok-bg);color:var(--ok)}
+.lx-check{display:flex;gap:12px;align-items:center;min-height:48px;padding:8px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:16px}
+.lx-check input{width:22px;height:22px;flex:none;accent-color:var(--red,#e01b24)}
+.lx-an small{font-weight:400;color:var(--muted);font-size:14px}
+.lx-app.lx-embed{min-height:auto;background:transparent;border-radius:20px}
+.lx-embed .lx-screen{min-height:auto;padding:0 0 20px;max-width:none}
+.lx-embed .lx-stick{position:sticky;bottom:96px}

@@ -10,6 +10,7 @@ import "./guests.css";
 import "./care-office.css";
 import "./overview-restored.css";
 import "@/components/mobile/mobile-care.css";
+import "@/components/mobile/mobile-v2.css";
 
 export const metadata: Metadata = {
   title: "Vine Branch · Member Care",

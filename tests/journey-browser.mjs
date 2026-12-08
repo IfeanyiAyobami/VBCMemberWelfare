@@ -93,6 +93,9 @@ export async function journeyMock(req, res, url, auth, json) {
   let raw = "";
   for await (const chunk of req) raw += chunk;
   const d = JSON.parse(raw);
+  // v4.17: joining goes through care_journey_join (043), which runs the same join action.
+  const joinCall = url.pathname.endsWith("care_journey_join");
+  if (joinCall) d.p_action = "join";
   const admin = auth.user.role === "administrator";
   if (url.pathname.endsWith("care_journey_can_register")) {json(res,200,true);return true;}
   if (url.pathname.endsWith("care_journey_report")) {
@@ -161,7 +164,7 @@ export async function journeyMock(req, res, url, auth, json) {
     json(res, 200, result);
     return true;
   }
-  if (url.pathname.endsWith("care_journey_write")) {
+  if (url.pathname.endsWith("care_journey_write") || joinCall) {
     if (d.p_action === "contact" && failContact) {
       failContact = false;
       json(res, 400, {

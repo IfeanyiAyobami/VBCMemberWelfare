@@ -19,8 +19,8 @@ for(const role of ['cell','area','dual']){
  await act(async()=>root.render(React.createElement(LeaderApp)));
  assert.equal(document.querySelectorAll('nav[aria-label="Main"] button').length,5,role+' dock');
  await click('Open quick actions');assert(document.querySelector('dialog').open);
- if(role==='cell'){assert(!document.body.textContent.includes('Monthly area report'));await click('My sent reports');assert(document.body.textContent.includes('MY SENT REPORTS'))}
- else{assert(document.body.textContent.includes('Monthly area report'));await click('Area overview');assert.equal(document.querySelector('h1').textContent,'OVERVIEW');await click('Open quick actions');await click('Monthly area report');assert(document.querySelector('textarea'),'monthly report fields stay reachable')}
+ if(role==='cell'){assert(!document.body.textContent.includes('Monthly area report'));await click('My sent reports');assert(document.body.textContent.includes('My sent reports'))}
+ else{assert(document.body.textContent.includes('Monthly area report'));await click('Area overview');assert.equal(document.querySelector('h1').textContent,'Area overview');await click('Open quick actions');await click('Monthly area report');assert(document.querySelector('textarea'),'monthly report fields stay reachable')}
  console.log('PASS rendered '+role+' leader dock, scoped actions and existing history/area tools');
  }finally{await act(async()=>root.unmount())}
 }

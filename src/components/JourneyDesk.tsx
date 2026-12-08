@@ -30,6 +30,7 @@ import CfcLeaderAccounts from "./CfcLeaderAccounts";
 import FriendAccounts from "./FriendAccounts";
 import JourneyCelebrationDates from "./JourneyCelebrationDates";
 import JourneyRegister from "./JourneyRegister";
+import IhfProfile from "./journey/IhfProfile";
 import {
   DirectRegistrationFields,
   IntegrationProfile,
@@ -66,6 +67,7 @@ const actionNames: Record<string, string> = {
   review_membership: "Review corrected membership evidence",
   intention: "Membership preparation",
   join: "Confirm official membership",
+  direct_join: "Direct joining (no recorded visit)",
   legacy_date: "Reconcile historical membership date",
   care_review: "Review continuing care",
   enrol: "Enrol in CFC",
@@ -297,10 +299,7 @@ export default function JourneyDesk({
     [menu, setMenu] = useState(false),
     [pending, setPending] = useState<string | null>(null),
     [palette, setPalette] = useState(false),
-    [importing, setImporting] = useState(false),
-    [cells, setCells] = useState<
-      { id: string; name: string; area: string }[] | null
-    >(null);
+    [importing, setImporting] = useState(false);
   const sequence = useRef(0),
     mounted = useRef(true),
     replay = useRef<{ body: string; id: string } | null>(null),
@@ -459,11 +458,6 @@ export default function JourneyDesk({
     setFormError("");
     replay.current = null;
     setModal(name);
-    if (name === "join" && cells === null)
-      void fetch("/api/journey/cells", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : { cells: [] }))
-        .then((d) => setCells(Array.isArray(d.cells) ? d.cells : []))
-        .catch(() => setCells([]));
   }
   function theme() {
     const value = dark ? "light" : "dark";
@@ -495,7 +489,6 @@ export default function JourneyDesk({
       data.smsOptIn = values.smsOptIn === "true";
     }
     if (modal === "role") data.enabled = values.enabled === "true";
-    if (modal === "join" && !data.cellId) delete data.cellId;
     for (const key of ["occurredAt", "nextDue"]) {
       if (data[key]) data[key] = new Date(String(data[key])).toISOString();
     }
@@ -521,16 +514,14 @@ export default function JourneyDesk({
       if (modal === "direct" && response.memberId)
         openPerson(response.memberId);
       setToast(
-        modal === "join" && response.cfc
+        (modal === "join" || modal === "direct_join") && response.cfc
           ? [
               "Joining saved.",
-              response.homeCell === "added"
-                ? "Added to their Home Cell."
-                : response.homeCell === "kept"
-                  ? `They already belong to ${response.keptCell || "a Home Cell"}, so that cell was kept.`
-                  : response.homeCell === "already"
-                    ? "Already in that Home Cell."
-                    : "",
+              response.homeCell === "existing"
+                ? `They already belong to ${response.keptCell || "a Home Cell"}; that cell is kept.`
+                : response.homeCell === "queued"
+                  ? "Sent to the Home Cell Coordinator, who will choose their cell."
+                  : "",
               response.cfc === "waiting"
                 ? "Now on the CFC waiting list."
                 : "Already in a CFC class.",
@@ -943,6 +934,28 @@ export default function JourneyDesk({
             </p>
           </>
         );
+      case "direct_join":
+        return (
+          <>
+            {field("date", "Actual official membership date", "date", true, today())}
+            <label className="vj-wide">
+              Why did they join without a recorded visit?
+              <textarea
+                name="reason"
+                rows={3}
+                maxLength={1000}
+                required
+                minLength={10}
+                placeholder="For example: transferred membership from a sister church"
+              />
+            </label>
+            <p className="vj-hint vj-wide">
+              Only the Follow Through Coordinator can do this. No visit is invented. The person is
+              labelled “Direct joining” everywhere, then goes to the Home Cell Coordinator and the CFC
+              waiting list like any new member.
+            </p>
+          </>
+        );
       case "join":
       case "legacy_date":
         return (
@@ -954,26 +967,6 @@ export default function JourneyDesk({
               true,
               today(),
             )}
-            {modal === "join" && (
-              <label>
-                Home Cell
-                <select
-                  aria-label="Home Cell"
-                  name="cellId"
-                  defaultValue=""
-                  disabled={cells === null}
-                >
-                  <option value="">
-                    {cells === null ? "Loading Home Cells…" : "Not decided yet — choose later"}
-                  </option>
-                  {(cells || []).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} · {c.area}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
             {notes(
               true,
               modal === "legacy_date"
@@ -982,7 +975,7 @@ export default function JourneyDesk({
             )}
             <p className="vj-hint vj-wide">
               {modal === "join"
-                ? "This explicitly confirms official membership after one recorded previous VBC church visit. They go on the CFC waiting list, and into the Home Cell you choose. If they already belong to a Home Cell, that cell is kept."
+                ? "This explicitly confirms official membership after one recorded previous VBC church visit. Their name and address then go to the Home Cell Coordinator, who chooses their cell, and they join the CFC waiting list. Someone already in a Home Cell keeps it."
                 : "For a pre-existing official member only: confirm the actual date from reliable records; never guess it."}{" "}
               The same person ID, guest history and friend are retained. Six
               calendar months of care start on this date. No login account is
@@ -1666,6 +1659,10 @@ export default function JourneyDesk({
                       (!person.first_visit_on ||
                         person.first_visit_on >= today()),
                   )}
+                {caps?.coordinator &&
+                  !joined &&
+                  !person.legacy_member &&
+                  button("direct_join", "Direct joining (no recorded visit)")}
                 {caps?.administrator &&
                   person.membership_review &&
                   button("review_membership", "Review corrected evidence")}
@@ -1680,6 +1677,14 @@ export default function JourneyDesk({
               </p>
             </div>
           </section>
+        )}
+        {tab === "membership" && (
+          <IhfProfile
+            key={person.member_id}
+            memberId={person.member_id}
+            joined={!!joined || !!person.legacy_member}
+            canEdit={!!caps?.coordinator || !!own}
+          />
         )}
         {(tab === "membership" || tab === "community") && (
           <div className="vj-track-grid">
@@ -1919,7 +1924,7 @@ export default function JourneyDesk({
   if (!caps && staff.role === "followup_worker")
     return (
       <main className="fm-app fm-main">
-        <h1 className="fm-title">FOLLOW THROUGH</h1>
+        <h1 className="fm-title">Follow Through</h1>
         <p role={error ? "alert" : "status"}>
           {error || "Verifying your dashboard access…"}
         </p>
@@ -1998,6 +2003,18 @@ export default function JourneyDesk({
                 Journey policy
               </button>
             </>
+          )}
+          {(caps?.coordinator || caps?.friend) && (
+            <a href="/converts">
+              <Icon name="visitors" />
+              Recent converts
+            </a>
+          )}
+          {caps?.coordinator && (
+            <a href="/care-teams">
+              <Icon name="visitors" />
+              Care teams
+            </a>
           )}
           {staff.role !== "followup_worker" && (
             <a href="/guests">
@@ -2627,7 +2644,7 @@ export default function JourneyDesk({
               <button type="submit" className="vj-primary" disabled={busy}>
                 {busy
                   ? "Saving…"
-                  : modal === "join"
+                  : modal === "join" || modal === "direct_join"
                     ? "Confirm official joining"
                     : "Save changes"}
               </button>

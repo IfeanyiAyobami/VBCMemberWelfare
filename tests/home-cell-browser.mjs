@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {programmeMock,runV41Browser} from "./v41-browser.mjs";
 import {whatsappMock,runWhatsAppBrowser} from "./whatsapp-browser.mjs";
 import {journeyMock,runJourneyBrowser} from "./journey-browser.mjs";
+import {careV417Mock,runCareV417Browser,finishCareV417Browser} from "./care-v417-browser.mjs";
 import {runFriendModeBrowser} from "./friend-mode-browser.mjs";
 import {greetingsMock,runGreetingsBrowser} from "./greetings-browser.mjs";
 import { createServer } from "node:http";
@@ -181,6 +182,7 @@ const mock = createServer(async (req, res) => {
   if (url.pathname === "/rest/v1/rpc/care_journey_restricted") return json(res, 200, false);
   if (await programmeMock(req,res,url,auth,json)) return;
   if (await whatsappMock(req,res,url,auth,json)) return;
+  if (await careV417Mock(req,res,url,auth,json)) return;
   if (await journeyMock(req,res,url,auth,json)) return;
   if (await greetingsMock(req,res,url,auth,json)) return;
   if (
@@ -1266,6 +1268,7 @@ try {
     await shot("21-cfc-person",[[390,844]]);
   }
   await runJourneyBrowser(page,origin);
+  { const st = await runCareV417Browser(page,origin); await finishCareV417Browser(page,origin,st); }
   await runWhatsAppBrowser(page,origin);
   await runFriendModeBrowser(page,origin);
   await runGreetingsBrowser(page,origin);
@@ -1475,11 +1478,11 @@ try {
       const absent = page.getByRole("radio", { name: "Absent" }).first();
       await centre(absent);
       await absent.check({ force: true });
-      await page.getByText("0 present · 0 late · 1 absent").waitFor();
+      await page.getByText("0 present · 1 absent").waitFor();
       const markAll = page.getByRole("button", { name: "Mark all present", exact: true });
       await centre(markAll);
       await markAll.click();
-      await page.getByText("1 present · 0 late · 0 absent").waitFor();
+      await page.getByText("1 present · 0 absent").waitFor();
       assert(await page.getByRole("radio", { name: "Present" }).first().isChecked());
       await page.goto(origin + "/home-cell/members?full=1");
       const card = page.locator(".hc-member-cards li").filter({ hasText: "Test Member" });
@@ -1574,8 +1577,8 @@ try {
     // ---- Cell Leader: any order, visitor reuse, send ----
     reset([{ role: "cell_leader", cell_id: cell.id }]);
     await page.goto(origin + "/home-cell");
-    await page.getByRole("heading", { name: "THIS WEEK", exact: true }).waitFor();
-    assert(await page.getByRole("button", { name: /Check and send/ }).isDisabled(), "Send waits for attendance");
+    await page.locator(".lx-hello-h").first().waitFor();
+    assert(await page.getByRole("button", { name: /Send to Area Leader|Check and send/ }).isDisabled(), "Send waits for attendance");
     await noOverflow("This week");
     await shot("02-cl-week");
     await page.getByRole("button", { name: /^Offering/ }).click();
@@ -1586,7 +1589,7 @@ try {
     await page.getByRole("button", { name: /^Attendance/ }).click();
     await page.getByRole("button", { name: "Everyone came" }).click();
     await page.getByRole("radiogroup", { name: "Chika Fixture" }).getByRole("radio", { name: "Absent" }).click();
-    await page.getByText("2 came · 0 late · 1 absent", { exact: false }).waitFor().catch(() => {});
+    await page.getByText("2 came · 1 absent", { exact: false }).waitFor().catch(() => {});
     await shot("03-cl-attendance");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: /^Attendance.*2 came · 1 absent/ }).waitFor();
@@ -1603,7 +1606,7 @@ try {
     await page.getByText("Added so far:").waitFor();
     await page.getByRole("button", { name: /No visitors this time/ }).click();
     await page.getByRole("button", { name: /^Visitors.*Temitope Akande/ }).waitFor();
-    await page.getByRole("button", { name: /Check and send/ }).click();
+    await page.getByRole("button", { name: /Send to Area Leader|Check and send/ }).click();
     await page.getByText("₦4,500").first().waitFor();
     await shot("08-cl-send");
     await page.getByRole("button", { name: /Send for approval/ }).click();
@@ -1650,6 +1653,7 @@ try {
 
     // ---- v4.15: record or fix an earlier week; history of sent reports ----
     await page.getByRole("button", { name: "This week", exact: true }).click();
+    await page.getByRole("button", { name: "Past weeks" }).click();
     const weekSel = page.getByLabel("Which week?");
     await weekSel.waitFor();
     const weekOptions = await weekSel.locator("option").allTextContents();
@@ -1666,8 +1670,8 @@ try {
     await page.getByRole("button", { name: "This week", exact: false }).first().click();
     await page.getByRole("button", { name: "Back to this week" }).click();
     assert.equal(await page.getByText(/filling in a past week/).count(), 0, "Back to this week clears the past-week banner");
-    await page.getByRole("button", { name: /My sent reports/ }).click();
-    await page.getByRole("heading", { name: "MY SENT REPORTS" }).waitFor();
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await page.getByRole("heading", { name: "My sent reports" }).waitFor();
     assert.equal(await page.getByLabel("Month").locator("option").count(), 12, "History offers the last 12 months");
     await page.waitForFunction(() => !document.body.innerText.includes("Loading "));
     await shot("12f-history");
@@ -1678,13 +1682,58 @@ try {
     await page.getByRole("button", { name: "Back" }).click();
     console.log("PASS v4.15 weeks: picker covers 9 weeks, past-week banner and wording, screens follow the chosen week, history by month");
 
+    // ---- v4.17: church services recorded by the Cell Leader ----
+    {
+      const svcPosts = [];
+      const lastSun = (() => { const t = new Date(today + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() - t.getUTCDay()); return t.toISOString().slice(0, 10); })();
+      const lastTue = (() => { const t = new Date(today + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() - 2 + 7) % 7)); return t.toISOString().slice(0, 10); })();
+      const svc = { access: "cell", today, dates: [{ kind: "sunday", date: lastSun }, { kind: "tuesday", date: lastTue }], sessions: [{ id: uid(940), kind: "tuesday", date: lastTue, status: "held", note: null, version: 3, marks: { [people[0].id]: "present" } }], members: people.map((p) => ({ id: p.id, name: p.other_names + " " + p.surname, current: true })) };
+      await page.route("**/api/home-cell/services**", async (route) => {
+        if (route.request().method() === "POST") {
+          const b = route.request().postDataJSON();
+          svcPosts.push(b);
+          const ex = svc.sessions.find((x) => x.kind === b.kind && x.date === b.date);
+          if (ex && ex.version !== b.version) return route.fulfill({ status: 409, json: { message: "Someone else saved this service a moment ago. Refresh, check, then save again." } });
+          const sess = ex || { id: uid(941 + svc.sessions.length), kind: b.kind, date: b.date, status: "held", note: null, version: 0, marks: {} };
+          for (const [k, v] of Object.entries(b.marks)) { if (v === null) delete sess.marks[k]; else sess.marks[k] = v; }
+          sess.version++; sess.status = b.status;
+          if (!ex) svc.sessions.push(sess);
+          return route.fulfill({ json: { ok: true, session: sess } });
+        }
+        return route.fulfill({ json: svc });
+      });
+      await page.getByRole("button", { name: /Church services/ }).click();
+      await page.getByRole("heading", { name: "Church services" }).waitFor();
+      assert.equal(await page.getByRole("radio", { name: "Late" }).count(), 0, "Late is not offered");
+      await page.locator(".lx-count").waitFor();
+      assert((await page.locator(".lx-count").innerText()).includes("3 not recorded"), "Unmarked people are Not recorded, not absent");
+      await page.getByRole("button", { name: "Everyone came" }).click();
+      await page.getByRole("radiogroup", { name: people[1].other_names + " " + people[1].surname }).getByRole("radio", { name: "Came" }).click();
+      assert((await page.locator(".lx-count").innerText()).includes("1 not recorded"), "Tapping again clears back to Not recorded");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByText(/Sunday service on .* saved/).waitFor();
+      const sp = svcPosts.at(-1);
+      assert(sp.kind === "sunday" && sp.date === lastSun && sp.version === 0 && Object.keys(sp.marks).length === 2 && !(people[1].id in sp.marks), "Only marked people are sent; the cleared one stays unrecorded");
+      await page.getByLabel("Which service?").selectOption("tuesday");
+      await page.waitForFunction(() => document.querySelector(".lx-count")?.textContent.includes("1 came · 0 absent · 2 not recorded"));
+      assert.equal(await page.getByRole("radiogroup", { name: people[0].other_names + " " + people[0].surname }).getByRole("radio", { name: "Came" }).getAttribute("aria-checked"), "true", "Tuesday shows its own saved marks, separate from Sunday");
+      await shot("17f-church-services");
+      await page.getByRole("radiogroup", { name: people[2].other_names + " " + people[2].surname }).getByRole("radio", { name: "Absent" }).click();
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await page.getByText(/Tuesday midweek service on .* saved/).waitFor();
+      assert.equal(svcPosts.at(-1).version, 3, "Correction sends the saved version");
+      await page.unroute("**/api/home-cell/services**");
+      await page.getByRole("button", { name: "Back" }).click();
+      console.log("PASS v4.17 church services: no Late, not-recorded kept apart from absent, everyone came, clear a mark, Sunday and Tuesday separate, correction with version");
+    }
+
     // ---- v4.15: a PIN leader changes their own PIN; forgotten PIN reset by email code ----
     assert.equal(await page.getByRole("button", { name: "Change my PIN" }).count(), 0, "Change my PIN hidden for password accounts");
     lf.pinLogin = true;
     await page.reload();
     await page.getByRole("button", { name: "Help" }).click();
     await page.getByRole("button", { name: "Change my PIN" }).click();
-    await page.getByRole("heading", { name: "CHANGE MY PIN" }).waitFor();
+    await page.getByRole("heading", { name: "Change my PIN" }).waitFor();
     const pinCalls = [];
     await page.route("**/api/home-cell/pin/change", async (route) => {
       const body = route.request().postDataJSON();
@@ -1720,7 +1769,7 @@ try {
     await page.route("**/api/home-cell/pin/reset", (route) => { resetCalls.push(["reset", route.request().postDataJSON()]); return route.fulfill({ json: { message: "PIN reset. Sign in with your new PIN.", next: "/home-cell/login" } }); });
     await page.goto(origin + "/home-cell/login");
     await page.getByRole("link", { name: "Forgot PIN?" }).click();
-    await page.getByRole("heading", { name: "RESET YOUR PIN" }).waitFor();
+    await page.getByRole("heading", { name: "Reset your PIN" }).waitFor();
     await shot("12c-forgot-pin");
     await page.getByLabel("Email or phone number you sign in with").fill("08031234567");
     await page.getByRole("button", { name: "Email me a code" }).click();
@@ -1752,7 +1801,7 @@ try {
       await page.getByRole("button", {name:"This week",exact:true}).click();
     }
     await page.getByRole("button", { name: /Review 1 report/ }).click();
-    await page.getByRole("heading", { name: "BODIJA NORTH" }).waitFor();
+    await page.getByRole("heading", { name: "Check the report" }).waitFor();
     await shot("14-al-review");
     await page.getByRole("button", { name: /Approve/ }).click();
     await page.getByRole("heading", { name: "APPROVED" }).waitFor();
@@ -1770,7 +1819,7 @@ try {
     await page.getByLabel("What should Grace fix?").fill("Please add the dues");
     await shot("15-al-sendback");
     await page.getByRole("button", { name: /Send back to Grace/ }).click();
-    await page.getByRole("heading", { name: "THIS WEEK", exact: true }).waitFor();
+    await page.locator(".lx-hello-h").first().waitFor();
     assert.deepEqual([writes[0].action, writes[0].reason], ["correction", "Please add the dues"]);
     console.log("PASS leader app: Area Leader reviews, approves, and sends back with a reason");
 
@@ -1782,7 +1831,7 @@ try {
     await page.getByText("Your own cell’s report goes to").waitFor();
     await shot("18-al-both");
     await page.getByRole("button", { name: /Open my cell’s week/ }).click();
-    await page.getByRole("heading", { name: "MY CELL" }).waitFor();
+    await page.getByRole("heading", { name: "My cell" }).waitFor();
     await noOverflow("Both roles");
     await shot("dual-cell");
     await page.goto(origin + "/home-cell?full=1");
@@ -1831,7 +1880,7 @@ try {
       await page.getByText("White gate with a mango tree").waitFor();
       assert((await page.getByRole("link", { name: "Directions" }).getAttribute("href")).includes("google.com/maps"), "Directions open Google Maps");
       await page.getByRole("button", { name: /^Photos/ }).click();
-      await page.getByRole("heading", { name: "PHOTOS" }).waitFor();
+      await page.getByRole("heading", { name: "Photos" }).waitFor();
       const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGP8z8DwnwEJMDGgAQYGBgB1NgL+0kG5zAAAAABJRU5ErkJggg==", "base64");
       await page.locator('input[type="file"]').setInputFiles({ name: "meeting.png", mimeType: "image/png", buffer: png });
       await page.getByText("Photo saved").waitFor();
@@ -1846,12 +1895,11 @@ try {
       await page.goto(origin + "/home-cell");
       await page.getByRole("link", { name: /Share with my Cell Leaders/ }).waitFor();
       assert((await page.getByRole("link", { name: /Share with my Cell Leaders/ }).getAttribute("href")).startsWith("https://wa.me/?text="), "Announcement shares to WhatsApp");
-      await page.getByText("Remind cells that haven’t sent").waitFor();
-      assert((await page.getByRole("link", { name: "Remind" }).first().getAttribute("href")).startsWith("https://wa.me/2348035550001?text="), "Area Leader reminds the Cell Leader on WhatsApp");
       await page.getByRole("button", { name: "Open quick actions", exact: true }).click();
       await page.getByRole("button", { name: "Area overview", exact: true }).click();
-      await page.getByRole("heading", { name: "OVERVIEW" }).waitFor();
+      await page.getByRole("heading", { name: "Area overview" }).waitFor();
       await page.getByText("Needs your attention").waitFor();
+      assert((await page.getByRole("link", { name: "Remind" }).first().getAttribute("href")).startsWith("https://wa.me/2348035550001?text="), "Area Leader reminds the Cell Leader on WhatsApp");
       await noOverflow("Area overview");
       await shot("v414-al-overview", [[390, 844]]);
       await page.getByRole("button", { name: "Open quick actions", exact: true }).click();
@@ -1884,12 +1932,12 @@ try {
       console.log("PASS v4.14.1 monthly navigation fetches complete month and retains historical approved notes");
 
       await page.locator(".lx-back").click();
-      await page.getByRole("heading", { name: "THIS WEEK" }).waitFor();
+      await page.locator(".lx-hello-h").first().waitFor();
       await page.getByRole("button", { name: "Cells", exact: true }).click();
       await page.getByRole("button", { name: "Edit directions for Bodija North" }).click();
       await page.getByLabel("How to find it").fill("Opposite the police station, blue house");
       await page.getByRole("button", { name: "Save" }).click();
-      await page.getByRole("heading", { name: "CELLS" }).waitFor();
+      await page.getByRole("heading", { name: "Cells" }).waitFor();
       assert(posts.some((x) => x.path === "directions" && x.landmark.includes("blue house")), "Area Leader saves directions");
       console.log("PASS v4.14 area leader: WhatsApp share and reminders, Overview, monthly report to Coordinator, directions");
 
@@ -1954,6 +2002,175 @@ try {
       await page.goto(origin + "/home-cell?full=1");
       await page.locator(".hc-app").waitFor();
       console.log("PASS v4.14 coordinator app: dashboard, monthly report approval, announcement + WhatsApp, directions, all sections, phone layout, classic office kept");
+      // v4.17 new members to place (official joining -> coordinator queue)
+      {
+        lf.scope = "all";
+        const qItems = [
+          { id: uid(951), member_id: uid(961), name: "Fictional Newcomer", address: null, phone: "+2348015550961", contact_paused: false, joined_on: today, source: "official_joining", status: "awaiting", version: 1, note: null, friend: "Fictional Friend", assigned_cell: null, decided_at: null, current_cells: [], transfer_pending: false },
+          { id: uid(952), member_id: uid(962), name: "Fictional Settled", address: "4 Fixture Lane, Mokola", phone: null, contact_paused: true, joined_on: today, source: "official_joining", status: "awaiting", version: 2, note: null, friend: null, assigned_cell: null, decided_at: null, current_cells: [{ id: cellB.id, name: "Bodija North", area: "Fixture Area" }], transfer_pending: false },
+        ];
+        const qPosts = [];
+        await page.route("**/api/home-cell/assignment-queue**", async (route) => {
+          if (route.request().method() === "POST") {
+            const b = route.request().postDataJSON();
+            qPosts.push(b);
+            const it = qItems.find((x) => x.id === b.id);
+            if (b.decision === "address") { it.address = b.text; it.version++; return route.fulfill({ json: { ok: true, item: { ...it, status: "awaiting" } } }); }
+            if (b.decision === "assign" && !b.cellId) return route.fulfill({ status: 400, json: { message: "Choose a Home Cell." } });
+            it.status = b.decision === "keep" ? "kept_existing" : "assigned";
+            return route.fulfill({ json: { ok: true, item: { ...it } } });
+          }
+          const done = route.request().url().includes("status=done");
+          return route.fulfill({ json: { items: qItems.filter((x) => (x.status === "awaiting") !== done), cells: [{ id: cell.id, name: cell.name, area: "Fixture Area", landmark: "Mango tree" }, { id: cellB.id, name: "Bodija North", area: "Fixture Area" }], status: done ? "done" : "open" } });
+        });
+        await page.setViewportSize({ width: 1440, height: 1000 });
+        await page.goto(origin + "/home-cell");
+        await page.locator(".cx-side").getByRole("button", { name: "New members to place" }).click();
+        await page.getByRole("heading", { name: /New members to place/i }).waitFor();
+        await page.getByText("Address needed").waitFor();
+        assert(await page.getByText("Contact paused").count(), "Paused contact shown, phone hidden");
+        await page.getByText(/Already in Bodija North/).waitFor();
+        await shot("17a-placing-queue", [[390, 844], [360, 780], [834, 1112], [1440, 900]]);
+        const newcomer = page.locator(".aq-item").filter({ hasText: "Fictional Newcomer" });
+        assert(await newcomer.getByRole("button", { name: "Place in this Home Cell" }).isDisabled(), "Cannot place without choosing a cell");
+        await newcomer.getByLabel("Where do they live?").fill("9 Fixture Road, near the market");
+        await newcomer.getByLabel("Choose their Home Cell").selectOption(cell.id);
+        await newcomer.getByRole("button", { name: "Save address" }).click();
+        await page.getByText(/Address saved for Fictional Newcomer/).waitFor();
+        assert.equal(await page.locator(".aq-item").filter({ hasText: "Fictional Newcomer" }).getByLabel("Choose their Home Cell").inputValue(), cell.id, "Chosen cell kept after saving the address");
+        await page.locator(".aq-item").filter({ hasText: "Fictional Newcomer" }).getByRole("button", { name: "Place in this Home Cell" }).click();
+        await page.getByText(new RegExp("Fictional Newcomer placed in " + cell.name)).waitFor();
+        assert(qPosts.some((x) => x.decision === "assign" && x.cellId === cell.id && x.version === 2), "Assignment sends the chosen cell and current version");
+        const settled = page.locator(".aq-item").filter({ hasText: "Fictional Settled" });
+        assert(await settled.getByRole("button", { name: "Send move for review" }).isDisabled(), "A move needs a cell and a reason");
+        await settled.getByRole("button", { name: "Keep Bodija North" }).click();
+        await page.getByText("Fictional Settled stays in their current Home Cell.").waitFor();
+        await page.getByText("Nobody is waiting for a Home Cell right now.").waitFor();
+        await page.getByRole("tab", { name: "Already decided" }).click();
+        await page.getByText("Kept in existing cell").waitFor();
+        // Manual WhatsApp to the Cell Leader and Area Leader
+        const notices = [
+          { id: uid(980), queue_id: uid(951), role: "cell_leader", status: "to_send", created_at: today, decided_at: null, skip_reason: null, recipient: "Grace Ojo", recipient_phone: "+2348035550001", still_leader: true, member: "Fictional Newcomer", member_phone: "+2348015550961", address: "9 Fixture Road", joined_on: today, cell: cell.name, area: area.name },
+          { id: uid(981), queue_id: uid(951), role: "area_leader", status: "to_send", created_at: today, decided_at: null, skip_reason: null, recipient: "Ngozi Area", recipient_phone: "+2348035550002", still_leader: false, member: "Fictional Newcomer", member_phone: "+2348015550961", address: "9 Fixture Road", joined_on: today, cell: cell.name, area: area.name },
+        ];
+        const nPosts = [];
+        await page.route("**/api/home-cell/assignment-notices**", async (route) => {
+          if (route.request().method() === "POST") { const b = route.request().postDataJSON(); nPosts.push(b); notices.find((x) => x.id === b.id).status = b.status; return route.fulfill({ json: { ok: true } }); }
+          const done = route.request().url().includes("status=done");
+          return route.fulfill({ json: { items: notices.filter((x) => (x.status === "to_send") !== done), status: done ? "done" : "to_send" } });
+        });
+        await page.getByRole("tab", { name: "Tell the leaders" }).click();
+        const wa = page.getByRole("link", { name: "Open WhatsApp (you send it)" });
+        await wa.waitFor();
+        const href = await wa.getAttribute("href");
+        assert(href.startsWith("https://wa.me/2348035550001?text=") && decodeURIComponent(href).includes("Fictional Newcomer") && decodeURIComponent(href).includes("Please welcome them"), "Message prepared for the Cell Leader as a wa.me link");
+        assert.equal(await wa.count(), 1, "No WhatsApp link for a leader who lost the role");
+        await page.getByText("They no longer lead this cell or area").waitFor();
+        await shot("17k-tell-leaders", [[390, 844], [1440, 900]]);
+        await page.getByRole("button", { name: "I sent it" }).first().click();
+        await page.getByText("Marked as sent to Grace Ojo.").waitFor();
+        assert(nPosts.some((x) => x.id === uid(980) && x.status === "sent_manually"), "Coordinator marks the manual message as sent");
+        await page.unroute("**/api/home-cell/assignment-notices**");
+        await page.setViewportSize({ width: 360, height: 780 });
+        await noOverflow("New members to place");
+        await page.unroute("**/api/home-cell/assignment-queue**");
+        // Church services: door-to-door date set by the Coordinator
+        const datePosts = [];
+        await page.route("**/api/home-cell/service-dates**", async (route) => {
+          if (route.request().method() === "POST") { datePosts.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true } }); }
+          return route.fulfill({ json: { overrides: datePosts.filter((x) => x.action !== "remove").map((x) => ({ kind: x.kind, service_date: x.date, cancelled: x.action === "cancel", replaces_date: null, note: x.note || null })), calendar: [] } });
+        });
+        await page.setViewportSize({ width: 1440, height: 1000 });
+        await page.locator(".cx-side").getByRole("button", { name: "Church services" }).click();
+        await page.getByRole("heading", { name: /Church services/i }).waitFor();
+        await page.getByText("No door-to-door or one-off dates yet.").waitFor();
+        await page.getByLabel("Date", { exact: true }).fill("2026-12-12");
+        await page.getByLabel(/^Note/).fill("Bodija estate");
+        await page.getByRole("button", { name: "Save date" }).click();
+        await page.getByText(/Door-to-door evangelism set for/).first().waitFor();
+        assert(datePosts.some((x) => x.action === "add" && x.kind === "door_to_door" && x.date === "2026-12-12"), "Coordinator sets the door-to-door date");
+        await shot("17g-service-dates", [[390, 844], [1440, 900]]);
+        await page.unroute("**/api/home-cell/service-dates**");
+        // Attendance sheets and Top Attendants
+        {
+          const S = (id, kind, date, status = "held") => ({ id: uid(id), source: kind === "home_cell" ? "meeting" : "service", cell_id: cell.id, kind, date, status, report_status: status });
+          const sess = [S(960, "home_cell", "2026-11-01"), S(961, "sunday", "2026-11-01"), S(962, "tuesday", "2026-11-03"), S(963, "thursday", "2026-11-05"), S(964, "home_cell", "2026-11-08", "not_held")];
+          const mem = people.map((p) => ({ id: p.id, name: p.other_names + " " + p.surname, cell_id: cell.id, phone: p.phone, joined_at: "2026-01-01T00:00:00Z", left_at: null, active: true }));
+          const marks = [[uid(960), people[0].id, "present"], [uid(961), people[0].id, "present"], [uid(962), people[0].id, "absent"], [uid(963), people[0].id, "present"], [uid(961), people[1].id, "present"]];
+          const repUrls = [];
+          await page.route("**/api/home-cell/attendance-report**", (route) => { repUrls.push(route.request().url()); return route.fulfill({ json: { scope: "all", from: "2026-11-01", to: "2026-11-30", cells: [{ id: cell.id, name: cell.name, area_id: area.id, area: area.name }], sessions: sess, marks, members: mem } }); });
+          await page.setViewportSize({ width: 1440, height: 1000 });
+          await page.locator(".cx-side").getByRole("button", { name: "Attendance sheets" }).click();
+          await page.getByRole("heading", { name: /Attendance sheets/i }).waitFor();
+          const top = page.locator(".ar-rank li").first();
+          await top.waitFor();
+          assert((await top.innerText()).includes(people[0].other_names), "Top attendant is the person with most recorded attendance");
+          assert((await top.innerText()).includes("75%"), "Attendance % is came ÷ recorded");
+          await page.getByText(/Not enough records to rank \(2\)/).waitFor();
+          assert((await page.locator(".ar-print-head").innerText()).includes("1 not held"), "Not-held week listed but not counted");
+          await shot("17h-top-attendants", [[390, 844], [1440, 900]]);
+          await page.getByRole("tab", { name: "Attendance sheet" }).click();
+          await page.getByRole("region", { name: "Attendance sheet" }).waitFor();
+          assert.equal(await page.locator(".ar-table td.nr").count() > 0, true, "Unrecorded cells shown as not recorded");
+          await shot("17i-attendance-sheet", [[390, 844], [1440, 900]]);
+          await page.getByLabel("Tuesday midweek service").uncheck();
+          await page.getByRole("button", { name: "Show", exact: true }).click();
+          await page.waitForFunction(() => true);
+          await page.waitForTimeout(300);
+          assert(repUrls.at(-1).includes("kinds=") && !repUrls.at(-1).includes("tuesday"), "Service filter is sent to the server");
+          const xl = await page.getByRole("link", { name: "Download Excel" }).getAttribute("href");
+          assert(xl.includes("format=xlsx") && !xl.includes("tuesday"), "Excel download uses the same filters");
+          await page.setViewportSize({ width: 360, height: 780 });
+          await noOverflow("Attendance sheets");
+          await page.unroute("**/api/home-cell/attendance-report**");
+          console.log("PASS v4.17 attendance sheets: Top Attendants with minimum records, % = came ÷ recorded, not-held excluded, not recorded shown, service filter and Excel link share filters, 360px fit");
+        }
+        // Balances, remittances and the ₦20,000 alert
+        {
+          const led = { access: "coordinator", threshold: 20000, can_confirm: true, can_approve_expenses: true,
+            balance: { opening: 0, offerings: 30000, dues: 2000, expenses_approved: 1000, expenses_pending: 500, remitted: 0, remittances_pending: 5000, adjustments: 0, balance: 31000 },
+            entries: [{ id: uid(970), kind: "remittance", amount: 5000, direction: -1, entry_date: today, status: "submitted", method: "cash", reference: null, receiving_officer: "Fictional Treasurer", note: null, reverses: null, created_at: today + "T10:00:00Z", decided_at: null, decision_note: null, reversed: false }],
+            expenses: [{ id: uid(971), amount: 500, description: "Fixture refreshments", date: today, state: "pending", review_note: null }], alerts: [{ id: uid(972), opened_at: today + "T09:00:00Z", closed_at: null, max_balance: 31000, last_balance: 31000 }] };
+          const ledPosts = [];
+          await page.route("**/api/home-cell/balances", (route) => route.fulfill({ json: { threshold: 20000, cells: [{ cell_id: cell.id, name: cell.name, area: area.name, balance: led.balance.balance, over: led.balance.balance > 20000 ? led.balance.balance - 20000 : null, alert_since: today, pending_remittances: led.entries.filter((e) => e.status === "submitted").length, pending_expenses: 1 }] } }));
+          await page.route("**/api/home-cell/ledger**", async (route) => {
+            if (route.request().method() === "POST") {
+              const b = route.request().postDataJSON(); ledPosts.push(b);
+              if (b.action === "remittance_confirm") { const e = led.entries.find((x) => x.id === b.id); e.status = "confirmed"; led.balance.remitted += e.amount; led.balance.remittances_pending -= e.amount; led.balance.balance -= e.amount; }
+              if (b.action === "remittance_submit") { led.entries.unshift({ id: uid(973), kind: "remittance", amount: Number(b.amount), direction: -1, entry_date: b.date, status: "submitted", method: b.method, reference: b.reference || null, receiving_officer: b.receiving_officer, note: null, reverses: null, created_at: today + "T11:00:00Z", decided_at: null, decision_note: null, reversed: false }); led.balance.remittances_pending += Number(b.amount); }
+              return route.fulfill({ json: { ok: true, result: {} } });
+            }
+            return route.fulfill({ json: led });
+          });
+          await page.setViewportSize({ width: 1440, height: 1000 });
+          await page.locator(".cx-side").getByRole("button", { name: "Overview" }).click();
+          await page.getByRole("button", { name: /1 Home Cell holds over ₦20,000/ }).click();
+          await page.getByRole("heading", { name: /Balances & remittances/i }).waitFor();
+          await page.getByRole("button", { name: new RegExp(cell.name + ".*₦11,000 over") }).click();
+          await page.getByText("Money the cell is holding").waitFor();
+          await page.getByText(/Above ₦20,000 by ₦11,000/).waitFor();
+          await shot("17j-cell-balance", [[390, 844], [1440, 900]]);
+          await page.getByRole("button", { name: "Money received — confirm" }).click();
+          await page.getByText("Remittance of ₦5,000 confirmed.").waitFor();
+          assert(ledPosts.some((x) => x.action === "remittance_confirm" && x.id === uid(970)), "Coordinator confirms a remittance");
+          const rf = page.getByRole("form", { name: "Record a remittance" });
+          assert(await rf.getByRole("button", { name: "Send for confirmation" }).isDisabled(), "Remittance needs amount, method and receiver");
+          await rf.getByLabel(/Amount/).fill("25000");
+          await rf.getByLabel("How").selectOption("bank_transfer");
+          await rf.getByLabel("Received by").fill("Fictional Treasurer");
+          await rf.getByRole("button", { name: "Send for confirmation" }).click();
+          await page.getByText(/Remittance of ₦25,000 sent for confirmation/).waitFor();
+          const sub = ledPosts.find((x) => x.action === "remittance_submit");
+          assert(sub && /^[0-9a-f-]{36}$/.test(sub.request_id) && sub.amount === "25000", "Remittance carries a request key for safe retries");
+          await page.setViewportSize({ width: 360, height: 780 });
+          await noOverflow("Cell balance");
+          await page.unroute("**/api/home-cell/balances");
+          await page.unroute("**/api/home-cell/ledger**");
+          console.log("PASS v4.17 balances: ₦20,000 alert on Overview, amount over shown, confirm remittance, submit with request key, 360px fit");
+        }
+        lf.scope = "";
+        console.log("PASS v4.17 new members to place: address needed, contact paused, address kept with chosen cell, assign with version, keep existing cell, move needs reason, history tab, 360px fit");
+      }
       await page.unroute("**/api/home-cell/extras?*");
       await page.unroute("**/api/home-cell/area-reports");
       await page.unroute("**/api/home-cell/directions");

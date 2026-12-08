@@ -48,6 +48,22 @@ export async function POST(req: NextRequest) {
     )
       return authJSON({ message: "Invalid CFC request." }, 400);
     const c = await createClient();
+    // v4.17: add an existing (including legacy) member to the CFC waiting list (migration 043).
+    if (b.action === "waitlist_add") {
+      const d = b.data as Record<string, unknown>;
+      if (typeof d.member !== "string" || !/^[0-9a-f-]{36}$/i.test(d.member))
+        return authJSON({ message: "Choose a person from the list." }, 400);
+      const r = await c.rpc("care_cfc_waitlist_add", {
+        p_member: d.member,
+        p_note: typeof d.note === "string" ? d.note.slice(0, 500) : null,
+      });
+      if (r.error?.code === "PGRST202")
+        return authJSON(
+          { message: "Run migration 043 to add people to the waiting list." },
+          503,
+        );
+      return r.error ? failure(r.error) : authJSON({ ok: true, ...r.data });
+    }
     const { data, error } = await c.rpc("care_cfc_write", {
       p_action: b.action,
       p_data: b.data,

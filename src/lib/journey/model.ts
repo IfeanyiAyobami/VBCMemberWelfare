@@ -149,6 +149,7 @@ export const outcomes = {
   no_further_contact: "Requested no further contact",
 };
 export const actions = [
+  "direct_join",
   "previous_visit",
   "void_previous_visit",
   "direct",

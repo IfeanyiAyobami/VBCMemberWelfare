@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { parseCsv, parseDate, previewRows, normalisePhone } from "../src/lib/journey/care-import.ts";
+let n = 0; const ok = (c, m) => { assert(c, m); console.log("PASS IMPORT", ++n, m); };
+const csv = '﻿Date converted,Surname,Other names,Gender,Age,Phone,Address,FTF full name,Remarks\r\n29/11/2026,Fixture,"Ada, Jr",F,16,0801 555 0201,"12 Road, Bodija",Fictional FTF,Prayed\r\n03/11/2026,Fixture,Bola,M,abc,+2348015550201,,Unknown FTF,Needs follow up...\r\n,,NoSurname,,,,,,\r\n';
+const rows = parseCsv(csv);
+ok(rows.length === 4 && rows[1][2] === "Ada, Jr" && rows[1][6] === "12 Road, Bodija", "CSV with BOM, quotes and commas parsed");
+const p = previewRows("convert", rows, true, "2026-12-08");
+ok(p.rows[0].data.convertedOn === "2026-11-29" && p.rows[0].data.convertedOnExact === true && p.rows[0].data.phone === "08015550201", "day-first date and phone normalised");
+ok(p.rows[1].warnings.some((w) => /two ways/.test(w)) && p.rows[1].data.convertedOn === "2026-11-03" && p.rows[1].data.convertedOnExact === false, "ambiguous date flagged and marked not exact");
+ok(p.rows[1].warnings.some((w) => /Same phone as row 2/.test(w)) && p.rows[1].decision === "shared_phone", "shared phone in the file is not merged");
+ok(p.rows[1].warnings.some((w) => /Age/.test(w)) && p.rows[1].data.age === "", "bad age left as not recorded");
+ok(p.rows[1].warnings.some((w) => /cut off/.test(w)), "truncated remarks flagged");
+ok(p.rows[2].errors.includes("Surname missing") && p.rows[2].decision === "skip", "missing surname blocks the row");
+ok(p.rows.every((r) => r.data.contactConsent === false), "consent not assumed");
+ok(parseDate("31/02/2026", true).bad && parseDate("2026-13-01", true).bad, "impossible dates rejected");
+ok(normalisePhone("12345").bad && !normalisePhone("").bad, "invalid phone flagged; missing phone allowed");
+const ihf = previewRows("ihf", parseCsv("Surname,Other names,Officially joined,CFC,Born again,Still in church\nFixture,Ihf,Yes,No,yes,\n"), true, "2026-12-08");
+ok(ihf.rows[0].data.bornAgain === "yes" && ihf.rows[0].data.stillInChurch === "not_recorded" && /Sheet says \(not confirmed\): Officially joined: Yes; CFC: No/.test(ihf.rows[0].data.remarks), "IHF sheet facts kept as notes, not records");

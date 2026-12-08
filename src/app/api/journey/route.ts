@@ -85,32 +85,41 @@ export async function POST(request: NextRequest) {
       Array.isArray(body.data)
     )
       return authJSON({ message: "Invalid journey request." }, 400);
-    const { data, error } =
+    const rpc = (name: string, args: Record<string, unknown>) =>
+      client.rpc(name, args);
+    let { data, error } =
       body.action === "direct"
-        ? await client.rpc("care_journey_direct", {
+        ? await rpc("care_journey_direct", {
             p_data: body.data,
             p_request: body.requestId,
           })
-        : body.action === "join" &&
-            typeof (body.data as Record<string, unknown>).cellId === "string" &&
-            (body.data as Record<string, unknown>).cellId
-          ? await client.rpc("care_journey_join", {
+        : body.action === "direct_join"
+          ? // v4.17: Follow Through Coordinator only, with a reason (migration 044).
+            await rpc("care_journey_direct_join", {
               p_data: body.data,
               p_request: body.requestId,
             })
-          : await client.rpc("care_journey_write", {
-            p_action: body.action,
-            p_data: body.data,
-            p_request: body.requestId,
-          });
-    if (error?.code === "PGRST202")
-      return authJSON(
-        {
-          message:
-            "Home Cell on joining is not switched on yet. Run migration 042, or save without choosing a Home Cell.",
-        },
-        503,
-      );
+          : body.action === "join"
+          ? // v4.17: joining queues the person for the Home Cell Coordinator (migration 043).
+            await rpc("care_journey_join", {
+              p_data: body.data,
+              p_request: body.requestId,
+            })
+          : await rpc("care_journey_write", {
+              p_action: body.action,
+              p_data: body.data,
+              p_request: body.requestId,
+            });
+    // Before 042/043 is run the wrapper does not exist: save the joining the original way.
+    if (body.action === "join" && error?.code === "PGRST202") {
+      const rest = { ...(body.data as Record<string, unknown>) };
+      delete rest.cellId;
+      ({ data, error } = await rpc("care_journey_write", {
+        p_action: "join",
+        p_data: rest,
+        p_request: body.requestId,
+      }));
+    }
     return error ? failure(error) : authJSON(data);
   } catch (error) {
     return authJSON(

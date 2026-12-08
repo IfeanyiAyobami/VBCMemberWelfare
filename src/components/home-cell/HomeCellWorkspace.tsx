@@ -1116,7 +1116,7 @@ export default function HomeCellWorkspace({
                   <div className="hc-overview-grid">
                     <Panel title="Home Cell Attendance">
                       <p className="hc-muted">
-                        Present and late as a proportion of recorded attendance
+                        People who came, as a share of recorded attendance
                       </p>
                       {scopedCells.slice(0, 8).map((c) => {
                         const mids = new Set(
@@ -1656,7 +1656,6 @@ export default function HomeCellWorkspace({
                             <div className="hc-attendance-bar">
                               <span aria-live="polite">
                                 <b>{attCount.present}</b> present ·{" "}
-                                <b>{attCount.late}</b> late ·{" "}
                                 <b>{attCount.absent}</b> absent
                               </span>
                               <button
@@ -2677,7 +2676,8 @@ export default function HomeCellWorkspace({
     URL.revokeObjectURL(url);
   }
 }
-/** One-tap Present / Late / Absent. Plain radio inputs, so FormData and drafts work. */
+/** One-tap Present / Absent (v4.17: Late removed). Plain radio inputs, so FormData and drafts work.
+ * An older "late" mark shows as Present and is submitted unchanged unless someone picks again. */
 function AttendanceChoice({
   name,
   label,
@@ -2691,12 +2691,11 @@ function AttendanceChoice({
     <span className="hc-pla" role="radiogroup" aria-label={"Attendance for " + label}>
       {(
         [
-          ["present", "P", "Present"],
-          ["late", "L", "Late"],
+          [defaultValue === "late" ? "late" : "present", "P", "Present"],
           ["absent", "A", "Absent"],
         ] as const
       ).map(([value, short, long]) => (
-        <label key={value} className={"hc-pla-" + value} title={long}>
+        <label key={long} className={"hc-pla-" + (value === "late" ? "present" : value)} title={long}>
           <input
             type="radio"
             name={name}
@@ -2716,7 +2715,8 @@ function countAttendance(form: HTMLFormElement | null) {
   for (const el of Array.from(
     form.querySelectorAll<HTMLInputElement>('.hc-pla input[type="radio"]:checked'),
   ))
-    if (el.value in out) out[el.value as keyof typeof out]++;
+    if (el.value === "late") out.present++;
+    else if (el.value in out) out[el.value as keyof typeof out]++;
   return out;
 }
 function Report({
@@ -2733,7 +2733,7 @@ function Report({
       <Stats
         items={[
           {
-            label: "Present / Late",
+            label: "Came",
             value: a.filter((a) => a.status !== "absent").length,
             note: a.filter((a) => a.status === "absent").length + " absent",
             icon: "people",

@@ -2,6 +2,8 @@ import AccountSwitch from "@/components/AccountSwitch";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import JourneyDesk from "@/components/JourneyDesk";
+import ConvertCare from "@/components/journey/ConvertCare";
+import CareTeams from "@/components/journey/CareTeams";
 import CareApp from "@/components/CareApp";
 import MemberDesk from "@/components/MemberDesk";
 import StaffAccess from "@/components/StaffAccess";
@@ -29,6 +31,9 @@ export default async function CarePage({
   if (session.status === "forbidden") redirect("/access?reason=staff");
   if (session.status === "unauthenticated")
     redirect("/access?next=" + encodeURIComponent("/" + (path || "overview")));
+  // v4.17: Friends (Follow Through counsellors) may open recent-convert care; the database limits them to their own people.
+  if (path === "converts") return <ConvertCare />;
+  if (path === "care-teams") return <CareTeams />;
   if (session.staff.role === "followup_worker" && path !== "followups")
     return (
       <AccountSwitch

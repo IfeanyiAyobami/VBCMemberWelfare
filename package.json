@@ -1,9 +1,9 @@
 {
   "name": "vbc-member-care-frontend",
-  "version": "0.26.0",
+  "version": "0.28.0",
   "private": true,
   "type": "module",
-  "description": "VBC Member Care v4.16.0 \u2014 approved mobile glass design and floating navigation",
+  "description": "VBC Member Care v4.16.0 — approved mobile glass design and floating navigation",
   "engines": {
     "node": ">=22.14.0"
   },
@@ -46,6 +46,13 @@
     "test:home-cell:attendance-corrections": "node tests/home-cell-attendance-corrections-database.mjs",
     "test:home-cell:pin-self-service": "node tests/home-cell-pin-self-service-database.mjs",
     "test:join-home-cell-cfc": "node tests/join-home-cell-cfc-database.mjs",
+    "test:joining-queue": "node tests/joining-home-cell-queue-database.mjs",
+    "test:care-journeys": "node tests/care-journeys-teams-database.mjs",
+    "test:service-attendance": "node tests/service-attendance-database.mjs",
+    "test:cell-ledger": "node tests/cell-ledger-database.mjs",
+    "test:assignment-notices": "node tests/assignment-notices-database.mjs",
+    "test:attendance-report": "node tests/attendance-report-helper.mjs",
+    "test:care-import": "node tests/care-import-helper.mjs",
     "test:home-cell:attendance-preservation": "node tests/home-cell-attendance-preservation-database.mjs && node --experimental-strip-types tests/home-cell-attendance-register.mjs",
     "test:mobile-dock": "node tests/mobile-dock.mjs",
     "test:mobile-leader-navigation": "node --loader ./tests/resolve-ui.mjs tests/mobile-leader-navigation.mjs"

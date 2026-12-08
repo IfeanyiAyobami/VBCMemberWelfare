@@ -49,6 +49,8 @@ import {
 } from "@/lib/home-cell/extras";
 import { numbersFor } from "@/lib/home-cell/stats";
 import { fetchMonth } from "@/lib/home-cell/month-data";
+import ServiceAttendance from "./ServiceAttendance";
+import CellMoney from "./CellMoney";
 import "./leader-app.css";
 import MobileDock from "../mobile/MobileDock";
 import { registerMembers } from "@/lib/home-cell/attendance-register";
@@ -76,6 +78,8 @@ type Screen =
   | { name: "help" }
   | { name: "pin" }
   | { name: "history"; area?: boolean }
+  | { name: "services" }
+  | { name: "cellMoney" }
   | { name: "photos"; cellId: string }
   | { name: "overview" }
   | { name: "areaReport"; month: string }
@@ -146,7 +150,9 @@ export default function LeaderApp() {
       "week" | "people" | "help" | "overview" | "report"
     >("week"),
     [extras, setExtras] = useState<Extras>(EMPTY_EXTRAS),
-    [dark, setDark] = useState(false);
+    [dark, setDark] = useState(false),
+    /* v4.18: the week list opens from "Past weeks", as in the approved design. */
+    [pickerOpen, setPickerOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -340,32 +346,59 @@ export default function LeaderApp() {
     data?.areas.find((a) => a.id === id)?.name || "Your area";
 
   /* ----- shared pieces ----- */
+  /* v4.18: the greeting name. Falls back to the sign-in name, as the Coordinator app does. */
+  const myName = (() => {
+    const n = data?.roles?.find((r) => r.user_id === userId && r.name)?.name?.trim();
+    if (n) return n;
+    const e = (data?.email || "").replace(/@.*/, "").split(/[\s._-]+/)[0] || "";
+    return /^\d+$/.test(e) ? "" : e.charAt(0).toUpperCase() + e.slice(1);
+  })();
   const Header = ({
     sub,
     back,
     onBack,
+    hello,
+    title,
   }: {
     sub: string;
     back?: string;
     onBack?: () => void;
+    hello?: boolean;
+    title?: string;
   }) => (
-    <header className="lx-top">
+    <header className={"lx-top" + (hello && !back ? " lx-top-hello" : "")}>
       {back && (
         <button
           className="lx-back"
           onClick={onBack || (() => go({ name: "home" }))}
         >
           <Icon n="back" />
-          <span>{back}</span>
+          <span className="lx-back-label">{back}</span>
         </button>
       )}
-      <div className="lx-brand">
-        {!back && <img src="/assets/image-7d4e31b34082.png" alt="" />}
-        <span>
-          <small>{sub}</small>
-          <b>Vine Branch Church</b>
-        </span>
-      </div>
+      {hello && !back ? (
+        <div className="lx-brand lx-hello">
+          <span>
+            <small>{sub}</small>
+            <h1 className="lx-hello-h">
+              {greeting()}
+              {myName ? `, ${myName.split(/\s+/)[0]}` : ""}
+            </h1>
+          </span>
+        </div>
+      ) : (
+        <div className="lx-brand">
+          {!back && <img src="/assets/image-7d4e31b34082.png" alt="" />}
+          <span>
+            <small>{sub}</small>
+            {title ? (
+              <h1 className="lx-title lx-title-in">{title}</h1>
+            ) : (
+              <b>Vine Branch Church</b>
+            )}
+          </span>
+        </div>
+      )}
       <button
         className="lx-theme"
         onClick={toggleTheme}
@@ -419,7 +452,7 @@ export default function LeaderApp() {
     return (
       <div className={"lx-app" + (dark ? " lx-dark" : "")}>
         <main className="lx-screen">
-          <h1 className="lx-title">THIS WEEK</h1>
+          <h1 className="lx-title">This week</h1>
           <p className="lx-alert" role="alert">
             {error || "Couldn't load your week."}
           </p>
@@ -449,8 +482,23 @@ export default function LeaderApp() {
       return `${i === 0 ? "This week · " : i === 1 ? "Last week · " : ""}${shortDate(d)} · ${st}`;
     };
     const dates = Array.from({ length: 9 }, (_, i) => addDays(last, -7 * i));
+    const showPicker = pickerOpen || chosen !== last;
     return (
       <>
+        <WeekStrip date={chosen} today={today} />
+        {!showPicker && finished(weekView(data!, cell, chosen).meeting) && (
+          <div className="lx-sechead lx-pastrow">
+            <span />
+            <button
+              className="lx-inline-link"
+              aria-expanded={false}
+              onClick={() => setPickerOpen(true)}
+            >
+              Past weeks
+            </button>
+          </div>
+        )}
+        {showPicker && (
         <label className="lx-field lx-weekpick">
           <span>Which week?</span>
           <select value={chosen} onChange={(e) => pickWeek(cell, e.target.value)}>
@@ -461,6 +509,7 @@ export default function LeaderApp() {
             ))}
           </select>
         </label>
+        )}
         {chosen !== last && (
           <p className="lx-notice lx-warn" role="status">
             <Icon n="cal" s={18} />
@@ -481,14 +530,32 @@ export default function LeaderApp() {
         {!compact && <WeekPicker cell={cell} />}
         <HubBody cell={cell} compact={compact} />
         {!compact && (
-          <button className="lx-rowlink" onClick={() => go({ name: "history" })}>
-            <Icon n="report" />
-            <span>
-              <b>My sent reports</b>
-              <small>Every week you&rsquo;ve recorded, and its status</small>
-            </span>
-            <Icon n="next" s={20} />
-          </button>
+          <section className="lx-tasks lx-tasklist lx-tasklist-more" aria-label="More for your cell">
+            <button className="lx-task opt" onClick={() => go({ name: "services" })}>
+                <span className="lx-dot opt" aria-hidden="true" />
+                <span className="lx-tico opt">
+                  <Icon n="check" s={20} />
+                </span>
+                <span className="lx-tt">
+                  <b>Church services</b>
+                  <small>Sunday, Tue, Thu…</small>
+                </span>
+                <span className="lx-st opt">Open</span>
+                <Icon n="next" s={18} />
+              </button>
+              <button className="lx-task opt" onClick={() => go({ name: "cellMoney" })}>
+                <span className="lx-dot opt" aria-hidden="true" />
+                <span className="lx-tico opt">
+                  <Icon n="money" s={20} />
+                </span>
+                <span className="lx-tt">
+                  <b>Cell money &amp; remittance</b>
+                  <small>Balance, hand money to church</small>
+                </span>
+                <span className="lx-st opt">Open</span>
+                <Icon n="next" s={18} />
+              </button>
+          </section>
         )}
       </>
     );
@@ -586,10 +653,14 @@ export default function LeaderApp() {
       to: Screen,
     ) => (
       <button
+        key={title}
         className={"lx-task " + cls}
         onClick={() => go(to)}
         disabled={!editable(m)}
       >
+        <span className={"lx-dot " + cls} aria-hidden="true">
+          {cls === "ok" && <Icon n="check" s={14} />}
+        </span>
         <span className={"lx-tico " + cls}>
           <Icon n={icon} s={20} />
         </span>
@@ -602,12 +673,63 @@ export default function LeaderApp() {
       </button>
     );
     const att = w.attendance.length;
+    const photoCount =
+      extras.ready && m
+        ? extras.photos.filter((p) => p.meeting_id === m.id).length
+        : 0;
+    const steps = [
+      att > 0,
+      w.visits.length > 0,
+      w.money.offering.length > 0,
+      w.money.dues.length > 0,
+      w.money.expense.length > 0,
+      ...(extras.ready ? [photoCount > 0] : []),
+    ];
+    const doneSteps = steps.filter(Boolean).length;
+    const sendButton = (
+      <button
+        className={"lx-btn lx-primary" + (compact ? "" : " lx-send-pill")}
+        disabled={!att || !editable(m)}
+        onClick={() => go({ name: "send", cellId: cell.id })}
+      >
+        {compact ? (
+          <>
+            <Icon n="send" s={20} /> Check and send
+          </>
+        ) : (
+          "Send to Area Leader"
+        )}
+      </button>
+    );
+    const sendHint = att
+      ? "Anything left empty is sent as “none”."
+      : "Take attendance first, then you can send.";
     return (
       <>
         {compact ? null : (
-          <p className="lx-lead">
-            Your cell meets <b>{when}</b>.
-          </p>
+          <section className="lx-progress" aria-label="This week’s report">
+            <div className="lx-progress-top">
+              <span>
+                {longDate(w.date)} · {timeRange(cell.meeting_start, cell.meeting_end)}
+              </span>
+              <span className="lx-progress-chip">
+                {doneSteps} of {steps.length} done
+              </span>
+            </div>
+            <h2>{past ? `Report for ${shortDate(w.date)}` : "This week’s report"}</h2>
+            <div
+              className="lx-progress-bar"
+              role="progressbar"
+              aria-label="Items recorded"
+              aria-valuemin={0}
+              aria-valuemax={steps.length}
+              aria-valuenow={doneSteps}
+            >
+              <span style={{ width: `${Math.round((doneSteps / steps.length) * 100)}%` }} />
+            </div>
+            {sendButton}
+            {!att && <small>{sendHint}</small>}
+          </section>
         )}
         {w.correction && (
           <p className="lx-notice lx-warn">
@@ -618,29 +740,19 @@ export default function LeaderApp() {
           </p>
         )}
         {!compact && (
-          <p className="lx-small lx-muted lx-intro" style={{ margin: "-4px 0 0" }}>
-            Tap any item, in any order.
-            {(!m ||
-              (m.status === "draft" &&
-                !att &&
-                !w.visits.length &&
-                !Object.values(w.money).some((x) => x.length))) && (
-              <>
-                {" "}
-                <button
-                  className="lx-inline-link"
-                  onClick={() =>
-                    go({ name: "noMeeting", cellId: cell.id, date: w.date })
-                  }
-                >
-                  {past ? "We didn’t meet that week?" : "Not meeting this week?"}
-                </button>
-              </>
-            )}
-          </p>
+          <div className="lx-sechead">
+            <h2>Tap any item</h2>
+            <button
+              className="lx-inline-link"
+              aria-expanded={pickerOpen}
+              onClick={() => setPickerOpen((o) => !o)}
+            >
+              Past weeks
+            </button>
+          </div>
         )}
         <section
-          className="lx-card lx-tasks"
+          className={"lx-tasks" + (compact ? " lx-card" : " lx-tasklist")}
           aria-label={`${cell.name} this week`}
         >
           {task(
@@ -694,21 +806,35 @@ export default function LeaderApp() {
               );
             })()}
         </section>
-        <button
-          className="lx-btn lx-primary"
-          disabled={!att || !editable(m)}
-          onClick={() => go({ name: "send", cellId: cell.id })}
-        >
-          <Icon n="send" s={20} /> Check and send
-        </button>
-        <p
-          className="lx-small lx-muted lx-center"
-          style={{ margin: "-6px 0 0" }}
-        >
-          {att
-            ? "Anything left empty is sent as “none”."
-            : "Take attendance first, then you can send."}
-        </p>
+        {!compact &&
+          (!m ||
+            (m.status === "draft" &&
+              !att &&
+              !w.visits.length &&
+              !Object.values(w.money).some((x) => x.length))) && (
+            <p className="lx-small lx-muted lx-intro lx-center">
+              <button
+                className="lx-inline-link"
+                onClick={() =>
+                  go({ name: "noMeeting", cellId: cell.id, date: w.date })
+                }
+              >
+                {past ? "We didn’t meet that week?" : "Not meeting this week?"}
+              </button>
+            </p>
+          )}
+
+        {compact && (
+          <>
+            {sendButton}
+            <p
+              className="lx-small lx-muted lx-center"
+              style={{ margin: "-6px 0 0" }}
+            >
+              {sendHint}
+            </p>
+          </>
+        )}
         {!compact && <WhereWeMeet cell={cell} />}
       </>
     );
@@ -858,47 +984,97 @@ export default function LeaderApp() {
   function AreaList() {
     const rows = areaCells.map((c) => ({ c, w: thisWeek(c) }));
     const s = rows.map((r) => areaStatus(data!, r.w));
-    const count = (k: string) => s.filter((x) => x.key === k).length;
+    const count = (label: string) => s.filter((x) => x.label === label).length;
+    const sentIn = s.filter((x) => x.key !== "warn").length;
+    const weekDate = rows.map((r) => r.w.date).sort().pop();
+    const tints = ["t1", "t2", "t3", "t4"];
     return (
       <>
-        <p className="lx-count">
-          <b>{reviewQueue.length}</b> waiting for you · <b>{count("ok")}</b>{" "}
-          approved · <b>{s.filter((x) => x.label === "No meeting").length}</b>{" "}
-          no meeting · <b>{count("warn")}</b> not sent
-        </p>
-        <button
-          className="lx-btn lx-primary"
-          disabled={!reviewQueue.length}
-          onClick={() => go({ name: "review", meetingId: reviewQueue[0].id })}
-        >
-          <Icon n="check" s={20} />{" "}
-          {reviewQueue.length
-            ? `Review ${reviewQueue.length} report${reviewQueue.length === 1 ? "" : "s"}`
-            : "Nothing to review"}
-        </button>
-        <section className="lx-card lx-tasks" aria-label="Cells this week">
+        <section className="lx-progress" aria-label="This week’s cell reports">
+          <div className="lx-progress-top">
+            <span>
+              {weekDate ? `Week of ${longDate(weekDate)}` : "This week"} · {rows.length}{" "}
+              {rows.length === 1 ? "cell" : "cells"}
+            </span>
+            <span className="lx-progress-chip">
+              {sentIn} of {rows.length} in
+            </span>
+          </div>
+          <h2>This week&rsquo;s cell reports</h2>
+          <div
+            className="lx-progress-bar"
+            role="progressbar"
+            aria-label="Cell reports in"
+            aria-valuemin={0}
+            aria-valuemax={rows.length}
+            aria-valuenow={sentIn}
+          >
+            <span style={{ width: `${rows.length ? Math.round((sentIn / rows.length) * 100) : 0}%` }} />
+          </div>
+          <button
+            className="lx-btn lx-primary lx-send-pill"
+            disabled={!reviewQueue.length}
+            onClick={() => go({ name: "review", meetingId: reviewQueue[0].id })}
+          >
+            {reviewQueue.length
+              ? `Review ${reviewQueue.length} report${reviewQueue.length === 1 ? "" : "s"}`
+              : "Nothing to review"}
+          </button>
+        </section>
+        <div className="lx-atiles" aria-label="Report status">
+          <div className="t1">
+            <b>{reviewQueue.length}</b>
+            <span>Waiting for you</span>
+          </div>
+          <div className="t3">
+            <b>{count("Approved")}</b>
+            <span>Approved</span>
+          </div>
+          <div className="t2">
+            <b>{count("Sent back")}</b>
+            <span>Sent back</span>
+          </div>
+          <div className="t4">
+            <b>{count("Not sent yet")}</b>
+            <span>Not sent</span>
+          </div>
+        </div>
+        <div className="lx-sechead">
+          <h2>Your cells</h2>
+          <button className="lx-inline-link" onClick={() => go({ name: "cells" })}>
+            See all
+          </button>
+        </div>
+        <section className="lx-acells" aria-label="Cells this week">
           {rows.map(({ c, w }, i) => {
             const st = s[i];
             const leader = leaderOf(c.id);
             const own = myCells.some((x) => x.id === c.id);
-            const sub =
-              (own ? "Your cell" : leader?.name || "") +
-              (w.meeting && w.attendance.length
-                ? ` · ${came(w.attendance)} came`
-                : "");
+            const sub = [
+              own ? "Your cell" : leader?.name || "",
+              w.meeting && w.attendance.length
+                ? `${came(w.attendance)} came`
+                : st.label === "Not sent yet"
+                  ? "not sent"
+                  : "",
+            ]
+              .filter(Boolean)
+              .join(" · ");
             const phone = leader?.phone || "";
             const open =
               st.key === "wait" && w.meeting
                 ? () => go({ name: "review", meetingId: w.meeting!.id })
                 : undefined;
-            return (
-              <div
-                className="lx-task lx-cell"
-                key={c.id}
-                onClick={open}
-                role={open ? "button" : undefined}
-                tabIndex={open ? 0 : undefined}
-              >
+            const inner = (
+              <>
+                <span className={"lx-ainit " + tints[i % 4]} aria-hidden="true">
+                  {c.name
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((x) => x[0]!.toUpperCase())
+                    .join("")}
+                </span>
                 <span className="lx-pt">
                   <b>{c.name}</b>
                   <small>{sub || " "}</small>
@@ -908,69 +1084,34 @@ export default function LeaderApp() {
                     ? "With Coordinator"
                     : st.label}
                 </span>
-                {st.key === "warn" && phone && !own ? (
+              </>
+            );
+            return (
+              <div className="lx-acell" key={c.id}>
+                {open ? (
+                  <button className="lx-acell-open" onClick={open}>
+                    {inner}
+                  </button>
+                ) : (
+                  <div className="lx-acell-open">{inner}</div>
+                )}
+                {phone && !own && (
                   <a
-                    className="lx-sq"
+                    className="lx-acall"
                     href={"tel:" + phone}
                     aria-label={"Call " + (leader?.name || "leader")}
-                    onClick={(e) => e.stopPropagation()}
                   >
-                    <Icon n="phone" />
+                    <Icon n="phone" s={20} />
                   </a>
-                ) : open ? (
-                  <Icon n="next" s={18} />
-                ) : null}
+                )}
               </div>
             );
           })}
         </section>
-        {(() => {
-          const late = rows.filter(
-            ({ c }, i) =>
-              s[i].key === "warn" &&
-              !myCells.some((x) => x.id === c.id) &&
-              leaderOf(c.id)?.phone,
-          );
-          if (!late.length) return null;
-          const me =
-            holders(data!, "area_leader", (r) => r.user_id === userId)[0]
-              ?.name || "your Area Leader";
-          return (
-            <section className="lx-card">
-              <h2>Remind cells that haven&rsquo;t sent</h2>
-              <p className="lx-small lx-muted" style={{ marginTop: 0 }}>
-                Opens WhatsApp with the message ready. You just press Send.
-              </p>
-              <div className="lx-plain">
-                {late.map(({ c }) => {
-                  const l = leaderOf(c.id)!;
-                  const first = (l.name || "there").split(" ")[0];
-                  return (
-                    <div className="lx-row" key={c.id}>
-                      <span>
-                        <b>{c.name}</b>
-                        <small>{l.name}</small>
-                      </span>
-                      <a
-                        className="lx-wa-sm"
-                        href={waShare(
-                          `Hello ${first}, please send this week's Home Cell report for ${c.name} when you can. Open the app and tap Check and send. Thank you!\n\n– ${me}, Area Leader`,
-                          l.phone,
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <Icon n="wa" s={18} /> Remind
-                      </a>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })()}
-        <button className="lx-rowlink" onClick={() => go({ name: "checkOn" })}>
-          <Icon n="people" />
+        <button className="lx-rowlink lx-checkon" onClick={() => go({ name: "checkOn" })}>
+          <span className="lx-checkon-ico" aria-hidden="true">
+            <Icon n="people" />
+          </span>
           <span>
             <b>People to check on</b>
             <small>Members who missed the last 2 meetings</small>
@@ -1053,8 +1194,7 @@ export default function LeaderApp() {
           : `${myCells[0]?.name || "Your cell"} · Cell Leader`;
     body = (
       <>
-        <Header sub={subtitle} />
-        <h1 className="lx-title">THIS WEEK</h1>
+        <Header sub={subtitle} hello />
         <Alert />
         <Announcement share={isArea} />
         {isCell && !isArea && myCells.length === 1 && (
@@ -1132,7 +1272,7 @@ export default function LeaderApp() {
     body = (
       <>
         <Header sub={`${cell.name} · Cell Leader`} back="This week" />
-        <h1 className="lx-title">MY CELL</h1>
+        <h1 className="lx-title">My cell</h1>
         <Alert />
         <Hub cell={cell} />
         <CheckOn cells={[cell]} />
@@ -1154,7 +1294,7 @@ export default function LeaderApp() {
           back="This week"
           onBack={() => back(cell)}
         />
-        <h1 className="lx-title">ANY VISITORS?</h1>
+        <h1 className="lx-title">Any visitors?</h1>
         <Alert />
         <p className="lx-lead">Did anyone new come to the meeting?</p>
         <button
@@ -1203,6 +1343,24 @@ export default function LeaderApp() {
   } else if (s.name === "send") {
     body = <SendScreen key={s.cellId} cell={cellById(s.cellId)} ctx={ctx} />;
     showTabs = false;
+  } else if (s.name === "services") {
+    showTabs = false;
+    body = (
+      <ServiceAttendance
+        cells={isArea ? [...areaCells, ...myCells.filter((c) => !areaCells.some((x) => x.id === c.id))] : myCells}
+        Header={Header}
+        onBack={() => go({ name: "home" })}
+      />
+    );
+  } else if (s.name === "cellMoney") {
+    showTabs = false;
+    body = (
+      <>
+        <Header sub="Cell money" back="Back" onBack={() => go({ name: "home" })} />
+        <h1 className="lx-title">Cell money</h1>
+        <CellMoney cells={isArea ? [...areaCells, ...myCells.filter((c) => !areaCells.some((x) => x.id === c.id))] : myCells} coordinator={false} />
+      </>
+    );
   } else if (s.name === "history") {
     showTabs = false;
     body = (
@@ -1233,7 +1391,7 @@ export default function LeaderApp() {
           back="This week"
           onBack={() => back(cell)}
         />
-        <h1 className="lx-title">NO MEETING?</h1>
+        <h1 className="lx-title">No meeting?</h1>
         <Alert />
         <p className="lx-lead">
           Your cell won&rsquo;t meet on {longDate(s.date)}?
@@ -1306,7 +1464,7 @@ export default function LeaderApp() {
         <Header
           sub={`${myCells.map((c) => c.name).join(", ")} · ${list.length} people`}
         />
-        <h1 className="lx-title">MY PEOPLE</h1>
+        <h1 className="lx-title">My people</h1>
         <PeopleList list={list} ctx={ctx} />
         <a className="lx-btn" href="/home-cell/members">
           <Icon n="plus" s={20} /> Add someone to my cell
@@ -1348,7 +1506,7 @@ export default function LeaderApp() {
           back={isCell ? "My people" : undefined}
           onBack={() => go({ name: "people" })}
         />
-        <h1 className="lx-title">CELLS</h1>
+        <h1 className="lx-title">Cells</h1>
         <div className="lx-card lx-list">
           {areaCells.map((c) => {
             const leader = leaderOf(c.id);
@@ -1427,7 +1585,7 @@ export default function LeaderApp() {
     body = (
       <>
         <Header sub={areaName(myAreas[0])} back="This week" />
-        <h1 className="lx-title">CHECK ON</h1>
+        <h1 className="lx-title">Check on</h1>
         <CheckOn cells={areaCells} />
       </>
     );
@@ -1482,53 +1640,46 @@ export default function LeaderApp() {
       .slice(0, 9);
     body = (
       <>
-        <Header sub={`${areaName(myAreas[0])} · ${areaCells.length} cells`} />
-        <h1 className="lx-title">OVERVIEW</h1>
-        <p className="lx-small lx-muted" style={{ margin: "-6px 0 0" }}>
-          {monthLabel(month)} so far
-        </p>
-        <div className="lx-mini">
-          <div className="lx-card">
-            <small>Meetings held</small>
+        <Header
+          sub={`${areaName(myAreas[0])} · ${areaCells.length} cells`}
+          back="This week"
+          title="Area overview"
+        />
+        <div className="lx-sechead">
+          <h2>{monthLabel(month).split(" ")[0]} so far</h2>
+          <span className="lx-monthpill">This month</span>
+        </div>
+        <div className="lx-mtiles">
+          <div className="t1">
             <b>
-              {n.held}
-              <span className="lx-muted" style={{ fontSize: 16 }}>
-                /{n.possible}
-              </span>
+              {n.held} / {n.possible}
             </b>
+            <span>Meetings held</span>
           </div>
-          <div className="lx-card">
-            <small>People each meeting</small>
+          <div className="t4">
             <b>{n.avg}</b>
+            <span>People each meeting</span>
           </div>
-          <div className="lx-card">
-            <small>Visitors</small>
+          <div className="t3">
             <b>{n.visitors}</b>
+            <span>Visitors</span>
           </div>
-          <div className="lx-card">
-            <small>Offering</small>
-            <b style={{ fontSize: 20 }}>{naira(n.offering)}</b>
+          <div className="t2">
+            <b>{naira(n.offering)}</b>
+            <span>Offering</span>
           </div>
         </div>
-        <section className="lx-card">
+        <section className="lx-card lx-barcard">
           <h2>People each meeting, by cell</h2>
-          <p className="lx-small lx-muted" style={{ marginTop: 0 }}>
-            This month&rsquo;s average, and the change from last month
-          </p>
           <div className="lx-bars">
             {per.map(({ c, now, before }) => {
               const d = now - before;
               return (
                 <div className="lx-bar" key={c.id}>
                   <b>{c.name}</b>
-                  <span>
-                    <b>{now}</b>{" "}
-                    {before ? (
-                      <span className={d >= 0 ? "lx-up" : "lx-down"}>
-                        {d >= 0 ? "▲" : "▼"}
-                        {Math.abs(d)}
-                      </span>
-                    ) : null}
+                  <span className="lx-bar-n">
+                    {now}
+                    {before ? ` · ${d >= 0 ? "▲" : "▼"} ${Math.abs(d)}` : ""}
                   </span>
                   <div className="lx-track">
                     <div
@@ -1541,23 +1692,23 @@ export default function LeaderApp() {
             })}
           </div>
         </section>
-        <section className="lx-card">
+        <div className="lx-sechead">
           <h2>Needs your attention</h2>
+        </div>
+        <section className="lx-attn">
           {attention.length ? (
-            <div className="lx-plain">
+            <>
               {attention.map((c) => {
                 const l = leaderOf(c.id);
                 const notSent = areaStatus(data, thisWeek(c)).key === "warn";
                 const first = (l?.name || "there").split(" ")[0];
                 return (
-                  <div className="lx-row" key={c.id}>
+                  <div className="lx-attn-row" key={c.id}>
                     <span>
                       <b>{c.name}</b>
-                      <small>
-                        {notSent
-                          ? "This week's report not sent"
-                          : "Fewer people than last month"}
-                      </small>
+                      <em className={notSent ? "bad" : "warn"}>
+                        {notSent ? "Report not sent" : "Fewer people than last month"}
+                      </em>
                     </span>
                     {l?.phone && (
                       <a
@@ -1571,17 +1722,15 @@ export default function LeaderApp() {
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        <Icon n="wa" s={18} /> Message
+                        <Icon n="wa" s={18} /> {notSent ? "Remind" : "Message"}
                       </a>
                     )}
                   </div>
                 );
               })}
-            </div>
+            </>
           ) : (
-            <p className="lx-small lx-muted" style={{ margin: 0 }}>
-              All cells are on track.
-            </p>
+            <p className="lx-small lx-muted lx-attn-none">All cells are on track.</p>
           )}
         </section>
         <button className="lx-rowlink" onClick={() => go({ name: "checkOn" })}>
@@ -1674,7 +1823,7 @@ export default function LeaderApp() {
                 : "Cell Leader"
           }
         />
-        <h1 className="lx-title">HELP</h1>
+        <h1 className="lx-title">Help</h1>
         <section className="lx-card">
           <h2>Your Coordinator</h2>
           {helpers.length ? (
@@ -1826,6 +1975,7 @@ type Ctx = {
     sub: string;
     back?: string;
     onBack?: () => void;
+    title?: string;
   }) => React.JSX.Element;
   Alert: () => React.JSX.Element | null;
   PersonRow: (p: {
@@ -1978,16 +2128,18 @@ function AttendanceScreen({ cell, ctx }: { cell: Cell; ctx: Ctx }) {
       initial["v:" + a.visitor_name.slice(6)] = a.status;
   }
   const [marks, setMarks] = useState<Record<string, string>>(initial);
-  const n = (st: string) => people.filter((p) => marks[p.key] === st).length;
+  // v4.17: Late is no longer offered. An older "late" mark counts and shows as Came, and is kept unless changed.
+  const n = (st: string) =>
+    people.filter((p) => marks[p.key] === st || (st === "present" && marks[p.key] === "late")).length;
   const unmarked = people.filter((p) => !marks[p.key]).length;
   return (
     <>
       <Header
-        sub={longDate(w.date)}
+        sub={`${longDate(w.date)} · ${cell.name}`}
         back="This week"
         onBack={() => back(cell)}
+        title="Who came?"
       />
-      <h1 className="lx-title">WHO CAME?</h1>
       <Alert />
       {!people.length ? (
         <p className="lx-notice">
@@ -1996,26 +2148,29 @@ function AttendanceScreen({ cell, ctx }: { cell: Cell; ctx: Ctx }) {
         </p>
       ) : (
         <>
-          <button
-            className="lx-btn"
-            onClick={() =>
-              setMarks(
-                Object.fromEntries(people.map((p) => [p.key, "present"])),
-              )
-            }
-          >
-            <Icon n="check" s={20} /> Everyone came
-          </button>
-          <p className="lx-count">
-            <b>{n("present")}</b> came · <b>{n("late")}</b> late ·{" "}
-            <b>{n("absent")}</b> absent
-            {unmarked ? (
-              <>
-                {" "}
-                · <b>{unmarked}</b> not marked
-              </>
-            ) : null}
-          </p>
+          <div className="lx-attbar">
+            <button
+              className="lx-btn"
+              onClick={() =>
+                setMarks(
+                  Object.fromEntries(people.map((p) => [p.key, "present"])),
+                )
+              }
+            >
+              <Icon n="check" s={20} /> Everyone came
+            </button>
+            <p className="lx-count">
+              <b className="c">{n("present")}</b> came ·{" "}
+              <b className="a">{n("absent")}</b> absent
+              {unmarked ? (
+                <>
+                  {" "}
+                  · <b>{unmarked}</b> not marked
+                </>
+              ) : null}
+            </p>
+          </div>
+          <p className="lx-att-hint">Came · Absent · Not marked.</p>
           <div className="lx-card lx-list">
             {people.map((p) => (
               <div className="lx-att" key={p.key}>
@@ -2024,19 +2179,21 @@ function AttendanceScreen({ cell, ctx }: { cell: Cell; ctx: Ctx }) {
                 <div className="lx-seg" role="radiogroup" aria-label={p.name}>
                   {[
                     ["present", "Came", "c"],
-                    ["late", "Late", "l"],
                     ["absent", "Absent", "a"],
-                  ].map(([v, label, cls]) => (
+                  ].map(([v, label, cls]) => {
+                    const on = marks[p.key] === v || (v === "present" && marks[p.key] === "late");
+                    return (
                     <button
                       key={v}
                       role="radio"
-                      aria-checked={marks[p.key] === v}
-                      className={marks[p.key] === v ? "on " + cls : ""}
+                      aria-checked={on}
+                      className={on ? "on " + cls : ""}
                       onClick={() => setMarks((x) => ({ ...x, [p.key]: v }))}
                     >
                       {label}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))}
@@ -2188,7 +2345,7 @@ function VisitorForm({ cell, ctx }: { cell: Cell; ctx: Ctx }) {
         back="Back"
         onBack={() => go({ name: "visitors", cellId: cell.id })}
       />
-      <h1 className="lx-title">ADD A VISITOR</h1>
+      <h1 className="lx-title">Add a visitor</h1>
       <Alert />
       <label className="lx-field">
         <span>First name</span>
@@ -2385,7 +2542,7 @@ function MoneyScreen({
         back="This week"
         onBack={() => back(cell)}
       />
-      <h1 className="lx-title">{KIND_LABEL[kind].toUpperCase()}</h1>
+      <h1 className="lx-title">{KIND_LABEL[kind]}</h1>
       <Alert />
       {rows.length > 0 && (
         <div className="lx-card lx-list">
@@ -2582,7 +2739,7 @@ function HistoryScreen({
   return (
     <>
       <Header sub="Your records" back="Back" onBack={() => go({ name: "home" })} />
-      <h1 className="lx-title">MY SENT REPORTS</h1>
+      <h1 className="lx-title">My sent reports</h1>
       <label className="lx-field lx-weekpick">
         <span>Month</span>
         <select value={month} onChange={(e) => setMonth(e.target.value)}>
@@ -2707,7 +2864,7 @@ function PinScreen({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <Header sub="Your sign-in" back="Help" onBack={() => go({ name: "help" })} />
-      <h1 className="lx-title">CHANGE MY PIN</h1>
+      <h1 className="lx-title">Change my PIN</h1>
       <p className="lx-small lx-muted" style={{ margin: 0 }}>
         Choose four digits only you know. Avoid 0000, 1234 or your birthday.
       </p>
@@ -2785,7 +2942,7 @@ function SendScreen({ cell, ctx }: { cell: Cell; ctx: Ctx }) {
         back="This week"
         onBack={() => back(cell)}
       />
-      <h1 className="lx-title">CHECK AND SEND</h1>
+      <h1 className="lx-title">Check and send</h1>
       <Alert />
       {w.correction && (
         <p className="lx-notice lx-warn">
@@ -2890,25 +3047,68 @@ function ReviewScreen({ meetingId, ctx }: { meetingId: string; ctx: Ctx }) {
   return (
     <>
       <Header
-        sub={`${pos || 1} of ${reviewQueue.length || 1} · ${shortDate(m.meeting_date)}`}
+        sub={`${cell.name} · ${longDate(m.meeting_date)}`}
         back="This week"
+        title="Check the report"
       />
-      <h1 className="lx-title">{cell.name.toUpperCase()}</h1>
       <Alert />
-      <p className="lx-lead">
-        Sent by <b>{leader?.name || "the cell leader"}</b>
-        {m.submitted_at
-          ? ` · ${new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(m.submitted_at))}`
-          : ""}
-      </p>
-      {summary(w)}
-      {m.notes && (
-        <div className="lx-card lx-soft">
-          <p className="lx-small" style={{ margin: 0 }}>
-            <b>Leader&rsquo;s note:</b> {m.notes}
-          </p>
+      <div className="lx-who">
+        <span className="lx-ainit t1" aria-hidden="true">
+          {(leader?.name || cell.name)
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((x) => x[0]!.toUpperCase())
+            .join("")}
+        </span>
+        <span className="lx-pt">
+          <b>{leader?.name || "The cell leader"}</b>
+          <small>
+            Cell Leader
+            {m.submitted_at
+              ? ` · sent ${new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(m.submitted_at))}`
+              : ""}
+            {reviewQueue.length > 1 ? ` · ${pos || 1} of ${reviewQueue.length}` : ""}
+          </small>
+        </span>
+        <span className="lx-chip wait">{canApprove ? "Waiting for you" : "Waiting"}</span>
+      </div>
+      <div className="lx-mtiles">
+        <div className="t3">
+          <b>{came(w.attendance)}</b>
+          <span>Came</span>
         </div>
-      )}
+        <div className="t2">
+          <b>{absent(w.attendance)}</b>
+          <span>Absent</span>
+        </div>
+        <div className="t4">
+          <b>{w.visits.length}</b>
+          <span>{w.visits.length === 1 ? "Visitor" : "Visitors"}</span>
+        </div>
+        <div className="t1">
+          <b>{ctx.extras.photos.filter((p) => p.meeting_id === m.id && p.url).length}</b>
+          <span>Photos</span>
+        </div>
+      </div>
+      <div className="lx-card lx-kv">
+        {w.visits.length > 0 && (
+          <div>
+            <span>Visitors</span>
+            <b>{w.visits.map(visitName).join(", ")}</b>
+          </div>
+        )}
+        {(["offering", "dues", "expense"] as Kind[]).map((k) => (
+          <div key={k}>
+            <span>{k === "expense" ? "Expenses" : KIND_LABEL[k]}</span>
+            <b>{w.money[k].length ? naira(total(w.money[k])) : "None"}</b>
+          </div>
+        ))}
+        <div>
+          <span>Notes</span>
+          <b>{m.notes || "None"}</b>
+        </div>
+      </div>
       {ctx.extras.photos.some((p) => p.meeting_id === m.id && p.url) && (
         <section className="lx-card">
           <h2>Photos</h2>
@@ -2943,11 +3143,11 @@ function ReviewScreen({ meetingId, ctx }: { meetingId: string; ctx: Ctx }) {
       <div className="lx-stick">
         <div className="lx-two">
           <button
-            className="lx-btn"
+            className="lx-btn lx-sendback"
             disabled={busy}
             onClick={() => go({ name: "sendBack", meetingId: m.id })}
           >
-            <Icon n="ret" s={20} /> Send back
+            Send back
           </button>
           <button
             className="lx-btn lx-primary"
@@ -2963,7 +3163,7 @@ function ReviewScreen({ meetingId, ctx }: { meetingId: string; ctx: Ctx }) {
               })
             }
           >
-            <Icon n="check" s={20} /> Approve
+            Approve
           </button>
         </div>
       </div>
@@ -3018,7 +3218,7 @@ function SendBackScreen({ meetingId, ctx }: { meetingId: string; ctx: Ctx }) {
         back="Report"
         onBack={() => go({ name: "review", meetingId })}
       />
-      <h1 className="lx-title">SEND BACK</h1>
+      <h1 className="lx-title">Send back</h1>
       <Alert />
       <label className="lx-field">
         <span>What should {first} fix?</span>
@@ -3134,7 +3334,7 @@ function PhotosScreen({ cell, ctx }: { cell: Cell; ctx: Ctx }) {
         back="This week"
         onBack={() => back(cell)}
       />
-      <h1 className="lx-title">PHOTOS</h1>
+      <h1 className="lx-title">Photos</h1>
       <Alert />
       <p className="lx-lead">
         Up to 3 photos from the meeting. Your Area Leader and the Coordinator
@@ -3246,7 +3446,7 @@ function EditCellScreen({ cell, ctx }: { cell: Cell; ctx: Ctx }) {
         back="Cells"
         onBack={() => go({ name: "cells" })}
       />
-      <h1 className="lx-title">WHERE IT MEETS</h1>
+      <h1 className="lx-title">Where it meets</h1>
       <Alert />
       <label className="lx-field">
         <span>Street address</span>
@@ -3330,7 +3530,7 @@ function AreaReportScreen({
           back="This week"
           onBack={() => ctx.go({ name: "home" })}
         />
-        <h1 className="lx-title">{monthLabel(month).toUpperCase()}</h1>
+        <h1 className="lx-title">{monthLabel(month)}</h1>
         {monthly.error ? (
           <>
             <p role="alert">{monthly.error}</p>
@@ -3424,7 +3624,7 @@ function AreaReportForm({
         back="This week"
         onBack={() => go({ name: "home" })}
       />
-      <h1 className="lx-title">{monthLabel(month).toUpperCase()}</h1>
+      <h1 className="lx-title">{monthLabel(month)}</h1>
       <Alert />
       <div className="lx-two">
         <button
@@ -3544,5 +3744,40 @@ function AreaReportForm({
         </div>
       )}
     </>
+  );
+}
+
+/* v4.18: greeting, initials and the week strip for the redesigned home screen. */
+function greeting() {
+  const h = Number(
+    new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Africa/Lagos" }).format(new Date()),
+  );
+  return h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening";
+}
+function initialsOf(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((x) => x[0]!.toUpperCase())
+    .join("");
+}
+function WeekStrip({ date, today }: { date: string; today: string }) {
+  const dow = (new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7;
+  const monday = addDays(date, -dow);
+  const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  return (
+    <ol className="lx-strip" aria-label="Meeting day this week">
+      {names.map((n, i) => {
+        const d = addDays(monday, i);
+        const on = d === date;
+        return (
+          <li key={d} className={(on ? "on" : "") + (d === today ? " today" : "")} aria-current={on ? "date" : undefined}>
+            <span>{n}</span>
+            <b>{Number(d.slice(8))}</b>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

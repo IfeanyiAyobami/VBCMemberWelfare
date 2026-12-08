@@ -9,11 +9,29 @@ export async function runFriendModeBrowser(page, origin) {
   try {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(origin + "/followups");
-    await page.getByRole("heading", { name: "TODAY", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Today’s care", exact: true }).waitFor();
+    const fmShot = async (nm) => {
+      if (!process.env.HCO_SCREENSHOT_DIR) return;
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+        await page.waitForTimeout(150);
+        await page.screenshot({ path: `${process.env.HCO_SCREENSHOT_DIR}/${nm}-${theme}-390.png` });
+      }
+      await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+    };
+    await fmShot("fm-today");
     await page.getByRole("button", { name: "My people", exact: true }).click();
     await page
-      .getByRole("heading", { name: "MY PEOPLE", exact: true })
+      .getByRole("heading", { name: "My people", exact: true })
       .waitFor();
+    if (process.env.HCO_SCREENSHOT_DIR) {
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+        await page.waitForTimeout(150);
+        await page.screenshot({ path: `${process.env.HCO_SCREENSHOT_DIR}/fm-my-people-${theme}-390.png`, fullPage: false });
+      }
+      await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+    }
     assert.equal(
       await page.getByRole("button", { name: "Import CSV" }).count(),
       0,
@@ -40,6 +58,8 @@ export async function runFriendModeBrowser(page, origin) {
     // Conversation in three choices.
     await card.locator(".fm-card-open").click();
     await page.getByRole("heading", { name, exact: true }).waitFor();
+    await fmShot("fm-person");
+    await page.getByRole("button", { name: "More options" }).click();
     await page.getByRole("button", { name: /We talked in person/ }).click();
     await page
       .getByRole("heading", { name: `How did it go with ${first}?` })
@@ -76,13 +96,14 @@ export async function runFriendModeBrowser(page, origin) {
     // Offline: the save is kept on the phone, survives a reload, then sends.
     await page.getByRole("button", { name: "Back to my people" }).click();
     await page
-      .getByRole("heading", { name: "MY PEOPLE", exact: true })
+      .getByRole("heading", { name: "My people", exact: true })
       .waitFor();
     await page
       .locator(".fm-card-open")
       .filter({ hasText: name })
       .first()
       .click();
+    await page.getByRole("button", { name: "More options" }).click();
     await page
       .getByRole("button", { name: new RegExp(`${first} came to church`) })
       .click();
@@ -107,7 +128,7 @@ export async function runFriendModeBrowser(page, origin) {
     );
     assert.deepEqual(stored, [1], "The update is stored on the phone");
     await page.reload();
-    await page.getByRole("heading", { name: "TODAY", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Today’s care", exact: true }).waitFor();
     await page
       .getByText("1 update is waiting to send.", { exact: false })
       .waitFor();

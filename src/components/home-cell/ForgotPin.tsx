@@ -55,7 +55,7 @@ export default function ForgotPin() {
     <main className={`lx-app pin-login ${dark ? "lx-dark" : ""}`}>
       <section className="lx-screen pin-screen" aria-label="Reset your PIN">
         <header className="pin-header">
-          <h1 className="lx-title">RESET YOUR PIN</h1>
+          <h1 className="lx-title">Reset your PIN</h1>
           <p className="lx-small lx-muted" style={{ margin: 0 }}>
             {step === "ask" && "We'll email a code to the address on your account."}
             {step === "code" && "Enter the code from the email, then choose a new PIN."}

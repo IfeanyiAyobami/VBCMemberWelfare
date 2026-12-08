@@ -55,7 +55,10 @@ export type CfcData = {
   waiting?: {
     id: string;
     name: string;
-    joined_on: string;
+    joined_on: string | null;
+    added_on?: string;
+    legacy?: boolean;
+    source?: string;
     phone?: string | null;
     cell?: string | null;
   }[];
@@ -92,6 +95,7 @@ export default function CfcDashboard({
     [dark, setDark] = useState(false),
     [search, setSearch] = useState(""),
     [adding, setAdding] = useState(false),
+    [waitAdding, setWaitAdding] = useState(false),
     [memberSearch, setMemberSearch] = useState(""),
     [matches, setMatches] = useState<CfcData["candidates"]>([]),
     [lookupBusy, setLookupBusy] = useState(false),
@@ -162,6 +166,7 @@ export default function CfcDashboard({
           {(
             {
               enrol: "Enrol participant",
+              waitlist_add: "Add to waiting list",
               baptism_register: "Register member",
               baptism_schedule: "Save schedule",
               baptism_complete: "Confirm baptism",
@@ -186,7 +191,7 @@ export default function CfcDashboard({
         !!p.phone?.replace(/\D/g, "").includes(digits))
     );
   }
-  function memberLookup(action: "enrol" | "baptism_register") {
+  function memberLookup(action: "enrol" | "baptism_register" | "waitlist_add") {
     return (
       <section className="cfc-card">
         <p>
@@ -251,6 +256,12 @@ export default function CfcDashboard({
                   ))}
                 </select>
               </label>
+              {action === "waitlist_add" && (
+                  <label>
+                    Note (optional)
+                    <input name="note" maxLength={500} placeholder="For example: delayed CFC because of work" />
+                  </label>
+              )}
               {action === "enrol" && (
                 <label>
                   Cohort
@@ -828,12 +839,21 @@ export default function CfcDashboard({
                   {adding ? "Close enrolment" : "Add participant"}
                 </button>
                 {adding && memberLookup("enrol")}
+                <button
+                  className="cfc-secondary"
+                  onClick={() => setWaitAdding(!waitAdding)}
+                  aria-expanded={waitAdding}
+                >
+                  {waitAdding ? "Close" : "Add an existing member to the waiting list"}
+                </button>
+                {waitAdding && memberLookup("waitlist_add")}
                 {!!data?.waiting?.length && (
                   <section className="cfc-card cfc-waiting" aria-label="Waiting for a class">
                     <h3>Waiting for a class ({data.waiting.length})</h3>
                     <p>
-                      These people have officially joined but are not in a CFC
-                      class yet. Choose a cohort for each one.
+                      Official members not in a CFC class yet, including
+                      long-standing members added by staff. Choose a cohort for
+                      each one.
                     </p>
                     {data.waiting.map((w) => (
                       <form
@@ -850,7 +870,9 @@ export default function CfcDashboard({
                         <span>
                           <strong>{w.name}</strong>
                           <small>
-                            Joined {labelDate(w.joined_on)}
+                            {w.joined_on
+                              ? "Joined " + labelDate(w.joined_on)
+                              : "Long-standing member · joining date not recorded"}
                             {w.cell ? " · " + w.cell + " Home Cell" : " · No Home Cell yet"}
                           </small>
                         </span>

@@ -45,6 +45,10 @@ import {
 import { numbersFor, weeklySplit, weeklyTotals } from "@/lib/home-cell/stats";
 import HomeCellWorkspace from "./HomeCellWorkspace";
 import LeadershipAccounts from "./LeadershipAccounts";
+import { AssignmentQueue, PlacingPreview } from "./AssignmentQueue";
+import CoordinatorServices from "./CoordinatorServices";
+import AttendanceReports from "./AttendanceReports";
+import CellMoney, { BalanceAlerts } from "./CellMoney";
 import LeaderContacts from "./LeaderContacts";
 import MemberOnboarding from "./MemberOnboarding";
 import MemberTransfers from "./MemberTransfers";
@@ -66,7 +70,11 @@ export type View =
   | "settings"
   | "attendance"
   | "finances"
-  | "visitors";
+  | "visitors"
+  | "placing"
+  | "services"
+  | "sheets"
+  | "balances";
 /** v4.14.3 — screens that reuse the tested classic forms inside this layout. */
 const RECORD: View[] = ["attendance", "finances", "visitors"];
 type Sheet =
@@ -141,7 +149,10 @@ const NAV: { group: string; items: [View, string, string][] }[] = [
       ["reports", "Reports", "report"],
       ["cells", "Home cells", "cells"],
       ["people", "People", "people"],
+      ["placing", "New members to place", "plus"],
+      ["sheets", "Attendance sheets", "report"],
       ["money", "Money", "money"],
+      ["balances", "Balances & remittances", "money"],
     ],
   },
   {
@@ -155,6 +166,7 @@ const NAV: { group: string; items: [View, string, string][] }[] = [
   {
     group: "Manage",
     items: [
+      ["services", "Church services", "check"],
       ["leaders", "Leaders & access", "shield"],
       ["announce", "Announcements", "mega"],
       ["photos", "Photos", "photo"],
@@ -731,8 +743,17 @@ export default function CoordinatorApp({
       <div className="cx-ov">
         <div className="cx-ov-main">
           <div className="cx-head">
+            <span className="cx-hello-av" aria-hidden="true">
+              {(me || first || "HC")
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((x) => x[0]!.toUpperCase())
+                .join("")}
+            </span>
             <div>
               <div className="cx-label">Dashboard</div>
+              <div className="cx-mrole">Home Cell Coordinator</div>
               <h1 className="cx-title">{hello}</h1>
               <p className="cx-sub">Follow up, review and care for every home cell. {longDate(today)}.</p>
             </div>
@@ -746,6 +767,40 @@ export default function CoordinatorApp({
             </div>
           </div>
 
+          <BalanceAlerts onOpen={() => go("balances")} />
+          <div className="cx-mob" aria-label="Overview on phone">
+            <div className="cx-mhead">
+              <h2>Overview</h2>
+              <button className="cx-mpill" onClick={() => go("reports")}>
+                This week
+                <Icon n="next" s={16} />
+              </button>
+            </div>
+            <div className="cx-mtiles">
+              {(
+                [
+                  [met, "Cells met", "t1", "#5B4CF0", "M2 14 C8 4 12 18 18 10 S28 2 34 12 44 16 54 6", "reports"],
+                  [waiting, "Reports waiting", "t2", "#d06a2b", "M2 10 C10 18 14 4 22 12 S34 18 40 8 50 6 54 12", "reports"],
+                  [ppl, "People came", "t4", "#2f6fd6", spark(totals), "cells"],
+                  [nowN.visitors, "New visitors", "t3", "#22995a", spark(split.map((w) => w.visitors)), "people"],
+                ] as [number, string, string, string, string, View][]
+              ).map(([n, label, t, ink, path, to]) => (
+                <button key={label} className={"cx-mtile " + t} onClick={() => go(to)}>
+                  <span className="r">
+                    <span className="n cx-num">{n}</span>
+                    <svg aria-hidden="true" width="56" height="20" viewBox="0 0 56 20" fill="none" stroke={ink} strokeWidth="2" strokeLinecap="round">
+                      <path d={path} />
+                    </svg>
+                  </span>
+                  <span className="r l">
+                    {label}
+                    <Icon n="next" s={16} />
+                  </span>
+                </button>
+              ))}
+            </div>
+            <PlacingPreview onOpen={() => go("placing")} />
+          </div>
           <section className="cx-bento" aria-label="This week at a glance">
             <div className="cx-card b4 cx-sum" style={{ ["--i" as string]: 0 }}>
               <div className="cx-row">
@@ -2049,18 +2104,10 @@ export default function CoordinatorApp({
                         <span
                           className={
                             "cx-chip " +
-                            (a.status === "absent"
-                              ? "bad"
-                              : a.status === "late"
-                                ? "warn"
-                                : "ok")
+                            (a.status === "absent" ? "bad" : "ok")
                           }
                         >
-                          {a.status === "absent"
-                            ? "Absent"
-                            : a.status === "late"
-                              ? "Late"
-                              : "Came"}
+                          {a.status === "absent" ? "Absent" : "Came"}
                         </span>
                       </div>
                     );
@@ -2785,7 +2832,11 @@ export default function CoordinatorApp({
             })),
         ];
 
-  const nav = NAV.filter((g) => g.group !== "Record" || admin);
+  // New members to place: only church-wide scope (Coordinator / Church Admin); the server enforces it too.
+  const nav = NAV.filter((g) => g.group !== "Record" || admin).map((g) => ({
+    ...g,
+    items: g.items.filter(([v]) => v !== "placing" || data?.scope === "all"),
+  }));
   let body: React.ReactNode;
   const recordTitles: Record<string, [string, string]> = {
     attendance: ["Take attendance", "Start a cell's meeting, then mark who came"],
@@ -2810,7 +2861,21 @@ export default function CoordinatorApp({
         </section>
       </>
     );
-  else if (view === "home") body = Overview();
+  else if (view === "home")
+    body = (
+      <>
+        {Overview()}
+      </>
+    );
+  else if (view === "balances")
+    body = (
+      <>
+        <Head label="Running balance, remittances and expense approval" title="Balances & remittances" />
+        <section className="cx-embed">
+          <CellMoney cells={cells} coordinator={data?.scope === "all"} />
+        </section>
+      </>
+    );
   else if (view === "reports") body = Reports();
   else if (view === "cells") body = Cells();
   else if (view === "people") body = People();
@@ -2843,6 +2908,33 @@ export default function CoordinatorApp({
             No photos yet. Cell Leaders add them with their weekly reports.
           </p>
         )}
+      </>
+    );
+  else if (view === "placing")
+    body = (
+      <>
+        <Head label="From Follow Through, after official joining" title="New members to place" />
+        <section className="cx-embed">
+          <AssignmentQueue onChanged={load} />
+        </section>
+      </>
+    );
+  else if (view === "sheets")
+    body = (
+      <>
+        <Head label="Home Cell meetings and church services" title="Attendance sheets" />
+        <section className="cx-embed">
+          <AttendanceReports areas={areas} cells={cells} />
+        </section>
+      </>
+    );
+  else if (view === "services")
+    body = (
+      <>
+        <Head label="Sunday, midweek, training and evangelism" title="Church services" />
+        <section className="cx-embed">
+          <CoordinatorServices cells={cells} dark={dark} />
+        </section>
       </>
     );
   else if (view === "leaders")
@@ -3447,4 +3539,14 @@ function Countdown({ until }: { until: string }) {
       {p(s % 60)}
     </div>
   );
+}
+
+/* v4.18: a small line for the phone overview tiles, from real weekly numbers. */
+function spark(vals: number[]) {
+  if (!vals.length) return "M2 10 L54 10";
+  const max = Math.max(1, ...vals);
+  const step = 52 / Math.max(1, vals.length - 1);
+  return vals
+    .map((v, i) => `${i ? "L" : "M"}${(2 + i * step).toFixed(1)} ${(17 - (v / max) * 14).toFixed(1)}`)
+    .join(" ");
 }

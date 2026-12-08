@@ -298,7 +298,8 @@ export default function FriendDesk({
       Array<{ memberId: string; name: string; kind: string }>
     >([]),
     [celebrationError, setCelebrationError] = useState(""),
-    [profileTab, setProfileTab] = useState<"overview" | "history">("overview"),
+    [profileTab, setProfileTab] = useState<"overview" | "history" | "cfc">("overview"),
+    [personMore, setPersonMore] = useState(false),
     [logoutError, setLogoutError] = useState(""),
     [loggingOut, setLoggingOut] = useState(false),
     [registering, setRegistering] = useState(false),
@@ -397,6 +398,21 @@ export default function FriendDesk({
     refreshLocal();
     if (result.sent) void loadPeople();
   }, [uid, refreshLocal, loadPeople]);
+
+  /* v4.18: Recent converts tile (approved design). Counsellors see their own; others see 0. */
+  const [convertCount, setConvertCount] = useState(0);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/journey/converts?filter=mine&search=", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (live && d && Array.isArray(d.items)) setConvertCount(d.items.length);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     refreshLocal();
@@ -689,9 +705,30 @@ export default function FriendDesk({
       </div>
     ) : null;
 
-  const card = (p: JourneyPerson) => {
+  const card = (p: JourneyPerson, compact = false) => {
     const d = due(p, today),
       g = guidance(p);
+    if (compact)
+      return (
+        <article key={p.member_id} className="fm-card fm-row">
+          <button
+            className="fm-card-open"
+            onClick={() => void openPerson(p.member_id)}
+          >
+            <span className="fm-avatar fm-avatar-sq" aria-hidden="true">
+              {initials(p.name)}
+            </span>
+            <span className="fm-card-text">
+              <strong>{p.name}</strong>
+              <span>{g.reason}</span>
+              {pending.has(p.member_id) && (
+                <span className="fm-wait">Update waiting to send</span>
+              )}
+            </span>
+            {d && <span className={"fm-pill fm-" + d.tone}>{d.text}</span>}
+          </button>
+        </article>
+      );
     return (
       <article key={p.member_id} className="fm-card">
         <button
@@ -880,41 +917,67 @@ export default function FriendDesk({
       });
     screen = (
       <main className="fm-main fm-person" aria-labelledby="fm-person-h">
-        <button
-          className="fm-back"
-          onClick={() => {
-            setOpenId(null);
-            setDetail(null);
-          }}
-        >
-          ‹ My people
-        </button>
-        <header className="fm-person-head">
-          <span className="fm-avatar fm-avatar-lg" aria-hidden="true">
-            {initials(person.name)}
-          </span>
-          <div>
-            <h1 id="fm-person-h">{person.name}</h1>
-            <span className={"fm-pill fm-" + s.tone}>{s.text}</span>
-          </div>
-        </header>
-        <div className="fm-profile-actions">
-          {actionButtons(person)}
+        <div className="fm-person-bar">
           <button
-            className="fm-secondary"
-            onClick={() => begin(person, "in_person")}
+            className="fm-back"
+            onClick={() => {
+              setOpenId(null);
+              setDetail(null);
+            }}
           >
-            Log outcome
+            <span aria-hidden="true">‹</span>
+            <span className="fm-sr"> My people</span>
+          </button>
+          <span className="fm-person-bar-title" aria-hidden="true">
+            Person
+          </span>
+          <button
+            className="fm-more"
+            aria-label="More options"
+            onClick={() => setPersonMore(true)}
+          >
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="5" cy="12" r="1.8" />
+              <circle cx="12" cy="12" r="1.8" />
+              <circle cx="19" cy="12" r="1.8" />
+            </svg>
           </button>
         </div>
-        <p className="fm-muted">
-          {person.contact_consent && person.followup_state === "active"
-            ? "✓ Contact permitted"
-            : "Contact paused · speak to your Coordinator"}
-        </p>
-        <section className="fm-todo">
-          <span className="fm-label">NEXT STEP</span>
-          <p>{g.todo}</p>
+        <section className="fm-profile-card">
+          <header className="fm-person-head">
+            <span className="fm-avatar fm-avatar-lg" aria-hidden="true">
+              {initials(person.name)}
+            </span>
+            <h1 id="fm-person-h">{person.name}</h1>
+            <span className="fm-person-chips">
+              <span className="fm-chip-navy">
+                {person.status === "member" ? "IHF · Member" : "Visitor"}
+              </span>
+              <span className={"fm-pill fm-" + s.tone}>{s.text}</span>
+            </span>
+            <span className="fm-muted fm-person-sub">
+              {[
+                person.home_cell_name,
+                person.official_joined_on
+                  ? `Joined ${shortDate(person.official_joined_on)}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ") ||
+                (person.contact_consent && person.followup_state === "active"
+                  ? "✓ Contact permitted"
+                  : "Contact paused · speak to your Coordinator")}
+            </span>
+          </header>
+          <div className="fm-profile-actions">
+            {actionButtons(person)}
+            <button
+              className="fm-secondary fm-log"
+              onClick={() => begin(person, "in_person")}
+            >
+              Log contact
+            </button>
+          </div>
         </section>
         {pending.has(person.member_id) && (
           <p className="fm-wait fm-wait-block">
@@ -937,10 +1000,71 @@ export default function FriendDesk({
             aria-pressed={profileTab === "history"}
             onClick={() => setProfileTab("history")}
           >
-            History
+            Contacts
+          </button>
+          <button
+            aria-pressed={profileTab === "cfc"}
+            onClick={() => setProfileTab("cfc")}
+          >
+            CFC
           </button>
         </div>
         {profileTab === "overview" && (
+          <>
+            <div className="fm-facts" aria-label="At a glance">
+              <div>
+                <span>Next contact</span>
+                <b>{shortDate(person.next_due) || "Not set"}</b>
+                <small>{g.todo}</small>
+              </div>
+              <div>
+                <span>Church services</span>
+                <b>{person.service_count}</b>
+                <small>recorded visits</small>
+              </div>
+              <div>
+                <span>CFC</span>
+                <b>{(detail?.cfc?.completed_on || person.cfc_completed_on
+                    ? "Completed"
+                    : person.cfc_enrolled_on || detail?.cfc
+                      ? "Enrolled"
+                      : "Waiting")}</b>
+                <small>Foundation classes</small>
+              </div>
+              <div>
+                <span>Home Cell</span>
+                <b>{person.home_cell_name || "Not placed"}</b>
+                <small>{person.contact_count} contacts so far</small>
+              </div>
+            </div>
+            <section className="fm-recent">
+              <h2>Recent care</h2>
+              {!detail && <p className="fm-muted">Loading their story…</p>}
+              {detail && !story.some((x) => x.done) && (
+                <p className="fm-muted">Nothing recorded yet. Your first call starts the story.</p>
+              )}
+              <ol>
+                {story
+                  .filter((x) => x.done)
+                  .slice(-2)
+                  .reverse()
+                  .map((x, i) => (
+                    <li key={i} className={i ? "old" : ""}>
+                      <span aria-hidden="true" />
+                      <div>
+                        <strong>{x.title}</strong>
+                        <small>
+                          {shortDate(x.at)}
+                          {x.text ? ` · ${x.text}` : ""}
+                        </small>
+                      </div>
+                    </li>
+                  ))}
+              </ol>
+            </section>
+          </>
+        )}
+        {profileTab === "cfc" && (
           <>
             <section className="fm-story">
               <h2>Journey</h2>
@@ -972,37 +1096,6 @@ export default function FriendDesk({
                 ))}
               </ol>
             </section>
-            <section className="fm-card">
-              <h2>Contact details</h2>
-              <span>Home Cell: {person.home_cell_name || "Not recorded"}</span>
-              <span>Official joining: {shortDate(person.official_joined_on) || "Not recorded"}</span>
-              <span>{person.phone || "Phone not provided"}</span>
-              <span>{person.email || "Email not provided"}</span>
-            </section>
-            <button
-              className="fm-big fm-big-church"
-              onClick={() => begin(person, "in_person", "church")}
-            >
-              <span className="fm-ic" aria-hidden="true">
-                ⛪
-              </span>
-              <span>
-                {firstName(person.name)} came to church
-                <small>Sunday or midweek · counts straight away</small>
-              </span>
-            </button>
-            <button
-              className="fm-big"
-              onClick={() => begin(person, "in_person")}
-            >
-              <span className="fm-ic" aria-hidden="true">
-                💬
-              </span>
-              <span>
-                We talked in person
-                <small>Record a conversation without calling</small>
-              </span>
-            </button>
           </>
         )}
         {profileTab === "history" && (
@@ -1060,23 +1153,50 @@ export default function FriendDesk({
                 </button>
               )}
             </section>
+            <section className="fm-card">
+              <h2>Contact details</h2>
+              <span>Home Cell: {person.home_cell_name || "Not recorded"}</span>
+              <span>Official joining: {shortDate(person.official_joined_on) || "Not recorded"}</span>
+              <span>{person.phone || "Phone not provided"}</span>
+              <span>{person.email || "Email not provided"}</span>
+            </section>
           </>
         )}
-        <div className="fm-pinned">
-          <button
-            className="fm-save"
-            onClick={() => begin(person, "in_person")}
-          >
-            Log contact outcome
-          </button>
-        </div>
+        <ActionSheet open={personMore} onClose={() => setPersonMore(false)} title="More options">
+          <div className="fm-more-list" onClick={() => setPersonMore(false)}>
+            <button
+              className="fm-big fm-big-church"
+              onClick={() => begin(person, "in_person", "church")}
+            >
+              <span className="fm-ic" aria-hidden="true">
+                ⛪
+              </span>
+              <span>
+                {firstName(person.name)} came to church
+                <small>Sunday or midweek · counts straight away</small>
+              </span>
+            </button>
+            <button
+              className="fm-big"
+              onClick={() => begin(person, "in_person")}
+            >
+              <span className="fm-ic" aria-hidden="true">
+                💬
+              </span>
+              <span>
+                We talked in person
+                <small>Record a conversation without calling</small>
+              </span>
+            </button>
+          </div>
+        </ActionSheet>
       </main>
     );
   } else if (tab === "done") {
     screen = (
       <main className="fm-main" aria-labelledby="fm-done-h">
         <h1 id="fm-done-h" className="fm-title">
-          HISTORY
+          History
         </h1>
         <section className="fm-card"><h2>A person’s care history</h2><p className="fm-muted">Open their recorded visits, conversations and journey.</p><div className="care-action-list">{people.map(p=><button type="button" key={p.member_id} onClick={()=>void openPerson(p.member_id).then(()=>setProfileTab("history"))}>{p.name}</button>)}</div>{!people.length&&<p>No assigned people yet.</p>}</section>
         <h2 className="fm-label">MY UPDATES TODAY</h2>
@@ -1119,7 +1239,7 @@ export default function FriendDesk({
     screen = (
       <main className="fm-main fm-help" aria-labelledby="fm-help-h">
         <h1 id="fm-help-h" className="fm-title">
-          MY ACCOUNT
+          My account
         </h1>
         <div className="fm-card">
           <strong>{staff.display_name}</strong>
@@ -1208,9 +1328,8 @@ export default function FriendDesk({
     );
     screen = (
       <main className="fm-main" aria-labelledby="fm-home-h">
-        <p className="fm-greeting">Hello, {firstName(staff.display_name)}</p>
         <h1 id="fm-home-h" className="fm-title">
-          {tab === "today" ? "TODAY" : "MY PEOPLE"}
+          {tab === "today" ? "Today’s care" : "My people"}
         </h1>
         {tab === "people" && (
           <button
@@ -1220,11 +1339,9 @@ export default function FriendDesk({
             + Register
           </button>
         )}
-        <p className="fm-lead">
-          {tab === "today"
-            ? nice(today, { weekday: "long", day: "numeric", month: "long" })
-            : `${people.length} people in your care`}
-        </p>
+        {tab !== "today" && (
+          <p className="fm-lead">{`${people.length} people in your care`}</p>
+        )}
         {!online && (
           <p className="fm-offline" role="status">
             No network. You can still record updates — they will send later.
@@ -1249,7 +1366,6 @@ export default function FriendDesk({
           <p role="status">Loading your people…</p>
         ) : tab === "today" ? (
           <>
-            <section className="care-summary" aria-label="People in your care"><small>PEOPLE IN YOUR CARE</small><strong>{people.length}</strong><p>{people.filter(p=>p.status==="member").length} In-house Friends · {people.filter(p=>p.status!=="member").length} visitors</p><p>{outstanding.length} need contact today</p><button type="button" onClick={()=>setTab("people")}>View my people</button></section>
             <div className="fm-metrics" aria-label="Your care summary">
               <button
                 onClick={() =>
@@ -1258,7 +1374,6 @@ export default function FriendDesk({
                     ?.scrollIntoView({ behavior: "smooth" })
                 }
               >
-                <MobileIcon kind="done" />
                 <strong>{outstanding.length - overdue.length}</strong>
                 <span>Due today</span>
               </button>
@@ -1269,20 +1384,29 @@ export default function FriendDesk({
                     ?.scrollIntoView({ behavior: "smooth" })
                 }
               >
-                <MobileIcon kind="today" />
                 <strong>{overdue.length}</strong>
                 <span>Overdue</span>
               </button>
               <button onClick={() => setTab("people")}>
-                <MobileIcon kind="people" />
                 <strong>{people.length}</strong>
                 <span>My people</span>
               </button>
+              <button
+                onClick={() => {
+                  location.href = "/converts";
+                }}
+              >
+                <strong>{convertCount}</strong>
+                <span>Recent converts</span>
+              </button>
             </div>
-            <h2 id="fm-attention" className="fm-label">
-              NEEDS YOUR ATTENTION
-            </h2>
-            {outstanding.map(card)}
+            <div className="fm-sechead">
+              <h2 id="fm-attention">Who to contact</h2>
+              <button className="fm-link" onClick={() => setTab("people")}>
+                See all
+              </button>
+            </div>
+            {outstanding.map((p) => card(p, true))}
             {!outstanding.length && (
               <div className="fm-card">
                 <strong>No contacts due right now</strong>
@@ -1299,17 +1423,17 @@ export default function FriendDesk({
             )}
             {!!firstContacts.length && (
               <>
-                <h2 className="fm-label">FIRST CONTACT · NO DATE SET</h2>
-                {firstContacts.map(card)}
+                <h2 className="fm-subhead">First contact · no date set</h2>
+                {firstContacts.map((p) => card(p, true))}
               </>
             )}
             {!!groups.later.length && (
               <>
-                <h2 className="fm-label">COMING UP</h2>
-                {groups.later.slice(0, 3).map(card)}
+                <h2 id="fm-coming" className="fm-subhead">Coming up</h2>
+                {groups.later.slice(0, 3).map((p) => card(p, true))}
               </>
             )}
-            <h2 className="fm-label">CELEBRATE TODAY</h2>
+            <h2 className="fm-subhead">Celebrate today</h2>
             {celebrationError ? (
               <p className="fm-muted" role="status">
                 {celebrationError}
@@ -1390,7 +1514,7 @@ export default function FriendDesk({
                 </button>
               ))}
             </div>
-            {filtered.map(card)}
+            {filtered.map((p) => card(p))}
             {!filtered.length && (
               <div className="fm-card">
                 <p className="fm-muted">
@@ -1454,11 +1578,13 @@ export default function FriendDesk({
 
   return (
     <div className="fm-app">
-      <header className="fm-top">
-        <img src="/assets/image-7d4e31b34082.png" alt="Vine Branch Church" />
+      <header className="fm-top fm-top-hello">
+        <span className="fm-avatar" aria-hidden="true">
+          {initials(staff.display_name)}
+        </span>
         <div>
-          <span>VINE BRANCH CHURCH</span>
-          <strong>{staff.display_name}</strong>
+          <span>{friendGreeting()}</span>
+          <strong>{firstName(staff.display_name)}</strong>
         </div>
         <button
           className="fm-theme"
@@ -1467,9 +1593,6 @@ export default function FriendDesk({
         >
           {dark ? "☀" : "☾"}
         </button>
-        <span className="fm-avatar" aria-hidden="true">
-          {initials(staff.display_name)}
-        </span>
       </header>
 
       {screen}
@@ -1892,4 +2015,12 @@ export default function FriendDesk({
       </Sheet>
     </div>
   );
+}
+
+/* v4.18: greeting in the redesigned Friend header, in church time. */
+function friendGreeting() {
+  const h = Number(
+    new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Africa/Lagos" }).format(new Date()),
+  );
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }

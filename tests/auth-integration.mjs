@@ -432,6 +432,9 @@ const mock = createServer(async (req, res) => {
     });
     return json(res, 200, g);
   }
+  // Staff sessions ask whether the account is restricted to Follow-up work (added after this fixture).
+  if (url.pathname === "/rest/v1/rpc/care_journey_restricted")
+    return auth?.user.active ? json(res, 200, false) : json(res, 401, {});
   if (url.pathname.startsWith("/rest/v1/rpc/")) {
     if (
       !auth?.user.active ||
