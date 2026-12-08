@@ -10,7 +10,7 @@ let mode = "ok",
   links = 0;
 const db = {
   rpc: async (name) => ({
-    error: null,
+    error: mode === "rpc-error" ? {code:"PGRST202",message:"DO_NOT_LOG_PRIVATE_ERROR"} : null,
     data:
       name === "hco_leader_pin_attempt"
         ? mode === "locked"
@@ -80,6 +80,9 @@ code =
   code;
 const temp = new URL("../.home-cell-pin-route-test.mjs", import.meta.url);
 await writeFile(temp, code);
+const logged=[];
+const priorError=console.error;
+console.error=(line)=>logged.push(line);
 try {
   const { POST } = await import(temp.href);
   const request = (pin, origin = "https://care.test") =>
@@ -106,12 +109,19 @@ try {
   mode = "provider-error";
   assert.equal((await POST(request("0004"))).status, 503);
   assert.equal(sessions, 1);
+  assert.equal(JSON.parse(logged.at(-1)).stage,"session_link");
+  mode = "rpc-error";
+  assert.equal((await POST(request("0004"))).status,503);
+  const diagnostic=JSON.parse(logged.at(-1));
+  assert.equal(diagnostic.stage,"pin_lookup");assert.equal(diagnostic.provider_code,"PGRST202");
+  for(const privateValue of ["DO_NOT_LOG_PRIVATE_ERROR","fixture@example.test","server-only-token",hash,secret,"0004"])assert(!logged.join(" ").includes(privateValue),"Logs must not include private values");
   mode = "ip-limit";
   assert.equal((await POST(request("0004"))).status, 429);
   console.log(
     "PASS PIN route origin/input guards, real hash verification, locked/revoked denial, session-token handoff, provider failure and IP throttling",
   );
 } finally {
+  console.error=priorError;
   await unlink(temp);
   delete globalThis.__route;
 }
