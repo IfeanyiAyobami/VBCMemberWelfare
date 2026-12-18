@@ -6,11 +6,14 @@ type Event = {
   created_at: string;
   details: {
     reason?: string;
+    assisted?: boolean;
     before?: {
       meeting?: { version: number; status: string; notes: string };
       attendance?: { status: string }[];
     };
     after?: {
+      sunday?: string;
+      expires_at?: string;
       version?: number;
       status?: string;
       notes?: string;
@@ -100,6 +103,7 @@ export default function AuditHistory({
             </small>
           </summary>
           <div>
+            {e.details.assisted && <b>Assisted by Area Leader</b>}
             {e.details.reason && <p>{e.details.reason}</p>}
             {e.details.before?.meeting && (
               <p>
@@ -113,6 +117,8 @@ export default function AuditHistory({
               <p>
                 <b>Saved:</b>{" "}
                 {[
+                  e.details.after.sunday && "Week ending "+e.details.after.sunday,
+                  e.details.after.expires_at && "Open until "+new Date(e.details.after.expires_at).toLocaleString("en-GB",{timeZone:"Africa/Lagos"})+" Lagos time",
                   e.details.after.version
                     ? "version " + e.details.after.version
                     : "",

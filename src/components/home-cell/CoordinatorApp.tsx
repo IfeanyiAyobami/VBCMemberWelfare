@@ -140,6 +140,7 @@ const Icon = ({ n, s = 22 }: { n: string; s?: number }) => (
     <path d={P[n]} />
   </svg>
 );
+const LOGIN = "https://welfarevbc.netlify.app/home-cell/login";
 const SIGN = "\n\n– Home Cell Coordinator, Vine Branch Church";
 const NAV: { group: string; items: [View, string, string][] }[] = [
   {
@@ -234,6 +235,8 @@ export default function CoordinatorApp({
     [q, setQ] = useState(""),
     [revision, setRevision] = useState(0),
     [reportTab, setReportTab] = useState<"weekly" | "monthly">("weekly"),
+    [reportFilter, filterReports] = useState("all"),
+    [leaderSearch, findLeader] = useState(""),
     [weekPick, setWeekPick] = useState(""),
     [monthPick, setMonthPick] = useState(() => previousMonth(todayIso())),
     [areaFilter, setAreaFilter] = useState("all"),
@@ -290,7 +293,7 @@ export default function CoordinatorApp({
     });
 
   const load = useCallback(async () => {
-    const from = [addDays(today, -63), prevMonth].sort()[0];
+    const from = [addDays(today, -70), prevMonth].sort()[0];
     const params = new URLSearchParams({ from, to: today });
     try {
       const r = await fetch("/api/home-cell/workspace?" + params, {
@@ -395,11 +398,15 @@ export default function CoordinatorApp({
   const weeks = useMemo(
     () =>
       Array.from({ length: 8 }, (_, i) =>
-        addDays(weekStart(today), -7 * (7 - i)),
+        addDays(weekStart(lastMeetingDate({meeting_day:0}, today)), -7 * (7 - i)),
       ),
     [today],
   );
-  const thisWeek = (c: Cell) => weekView(data!, c, lastMeetingDate(c, today));
+  const reportDate = (c: Cell) => addDays(weeks[7], (c.meeting_day + 6) % 7);
+  const thisWeek = (c: Cell) => weekView(data!, c, reportDate(c));
+  function openReports(filter: string) {
+    setWeekPick(""); setAreaFilter("all"); setReportTab("weekly"); filterReports(filter); go("reports");
+  }
   const cellStatus = (c: Cell, date?: string): [string, string, string] => {
     const w = date ? weekView(data!, c, date) : thisWeek(c);
     const m = w.meeting;
@@ -479,15 +486,15 @@ export default function CoordinatorApp({
   function sameWeekAsCell(m: Meeting) {
     const c = cellOf(m.cell_id);
     return (
-      !!c && weekStart(m.meeting_date) === weekStart(lastMeetingDate(c, today))
+      !!c && weekStart(m.meeting_date) === weekStart(reportDate(c))
     );
   }
   const badge = (v: View) => (v === "reports" ? waitingAreas.length : 0);
   /* Things that need the Coordinator — shared by the right-hand column and the bell sheet. */
   const quiet = cells.filter(
     (c) =>
-      !weekView(data, c, lastMeetingDate(c, today)).meeting &&
-      !weekView(data, c, addDays(lastMeetingDate(c, today), -7)).meeting,
+      !weekView(data, c, reportDate(c)).meeting &&
+      !weekView(data, c, addDays(reportDate(c), -7)).meeting,
   );
   const needs: { k: string; t: string; s: string; icon: string; tone: string; on: () => void }[] = [
     ...waitingAreas.map((a) => ({
@@ -502,7 +509,7 @@ export default function CoordinatorApp({
       ? [
           {
             k: "quiet",
-            t: `${quiet.length} cells haven't met for 2 weeks`,
+            t: `${quiet.length} cells have no report for 2 weeks`,
             s: "Open Home cells to check in",
             icon: "cells",
             tone: "bad",
@@ -511,7 +518,7 @@ export default function CoordinatorApp({
         ]
       : quiet.map((c) => ({
           k: c.id,
-          t: `${c.name} hasn't met for 2 weeks`,
+          t: `${c.name} has no report for 2 weeks`,
           s: areaOf(c.area_id)?.name || "",
           icon: "cells",
           tone: "bad",
@@ -683,16 +690,14 @@ export default function CoordinatorApp({
   /* ----- views ----- */
   function Overview() {
     const status = (c: Cell) => cellStatus(c)[0];
-    const counted = cells.filter((c) => status(c) !== "none");
+    const counted = cells;
     const approved = cells.filter((c) => status(c) === "ok").length;
     const waiting = cells.filter((c) => status(c) === "wait").length;
     const back = cells.filter((c) => status(c) === "back").length;
     const notSentN = cells.filter((c) => status(c) === "notsent").length;
-    const sentNow = approved + waiting;
-    const met = cells.filter((c) => {
-      const w = thisWeek(c);
-      return w.meeting && w.meeting.status !== "no_meeting" && w.attendance.length;
-    }).length;
+    const sentNow = cells.length - notSentN;
+    
+    const noMeeting = sentNow - approved - waiting - back;
     const totals = weeklyTotals(data!, cells, weeks);
     const split = weeklySplit(data!, cells, weeks);
     const ppl = totals[7],
@@ -714,7 +719,7 @@ export default function CoordinatorApp({
     const areaList = [...areas].sort((x, y) => areaOrder(x) - areaOrder(y));
     const rank: Record<string, number> = { wait: 0, back: 1, notsent: 2, ok: 3, none: 4 };
     const rows = cells
-      .filter((c) => ovFilter === "all" || (ovFilter === "wait" ? status(c) === "wait" : ["notsent", "back"].includes(status(c))))
+      .filter((c) => ovFilter === "all" || (ovFilter === "wait" ? status(c) === "wait" : status(c) === "notsent"))
       .sort((x, y) => rank[status(x)] - rank[status(y)] || x.name.localeCompare(y.name));
     const max = Math.max(1, ...totals);
     const step = max <= 10 ? 2 : max <= 50 ? 10 : max <= 100 ? 20 : Math.ceil(max / 5 / 50) * 50;
@@ -731,7 +736,7 @@ export default function CoordinatorApp({
     const segs: [number, string][] = [
       [approved, "var(--d1)"],
       [waiting, "var(--d2)"],
-      [back, "var(--d3)"],
+      [back, "var(--d3)"], [noMeeting, "#7185b0"],
     ];
     let offset = 0;
     const arrow = (
@@ -772,20 +777,22 @@ export default function CoordinatorApp({
             <div className="cx-mhead">
               <h2>Overview</h2>
               <button className="cx-mpill" onClick={() => go("reports")}>
-                This week
+                Week ending {shortDate(addDays(weeks[7],6))}
                 <Icon n="next" s={16} />
               </button>
             </div>
             <div className="cx-mtiles">
               {(
                 [
-                  [met, "Cells met", "t1", "#5B4CF0", "M2 14 C8 4 12 18 18 10 S28 2 34 12 44 16 54 6", "reports"],
-                  [waiting, "Reports waiting", "t2", "#d06a2b", "M2 10 C10 18 14 4 22 12 S34 18 40 8 50 6 54 12", "reports"],
-                  [ppl, "People came", "t4", "#2f6fd6", spark(totals), "cells"],
-                  [nowN.visitors, "New visitors", "t3", "#22995a", spark(split.map((w) => w.visitors)), "people"],
+                  [sentNow, "Reports received", "t1", "#5B4CF0", "M2 14 C8 4 12 18 18 10 S28 2 34 12 44 16 54 6", "reports"],
+                  [waiting, "Awaiting review", "t2", "#d06a2b", "M2 10 C10 18 14 4 22 12 S34 18 40 8 50 6 54 12", "reports"],
+                  [notSentN, "Reports outstanding", "t3", "#b53346", spark(weeks.map(w => cells.filter(c => cellStatus(c,w)[0] === "notsent").length)), "reports"],
+                  [noMeeting,"No meeting","t4","#6378ad",spark(weeks.map(w=>cells.filter(c=>cellStatus(c,w)[0]==="none").length)),"reports"],
+                  [ppl, "Total attendance", "t4", "#2f6fd6", spark(totals), "cells"],
+                  [split[7].visitors, "Visitors present", "t3", "#22995a", spark(split.map((w) => w.visitors)), "people"],
                 ] as [number, string, string, string, string, View][]
               ).map(([n, label, t, ink, path, to]) => (
-                <button key={label} className={"cx-mtile " + t} onClick={() => go(to)}>
+                <button key={label} className={"cx-mtile " + t} onClick={() => to === "reports" ? openReports(label === "Reports received" ? "received" : label === "Awaiting review" ? "wait" : label==="No meeting" ? "none" : "notsent") : go(to)}>
                   <span className="r">
                     <span className="n cx-num">{n}</span>
                     <svg aria-hidden="true" width="56" height="20" viewBox="0 0 56 20" fill="none" stroke={ink} strokeWidth="2" strokeLinecap="round">
@@ -804,7 +811,7 @@ export default function CoordinatorApp({
           <section className="cx-bento" aria-label="This week at a glance">
             <div className="cx-card b4 cx-sum" style={{ ["--i" as string]: 0 }}>
               <div className="cx-row">
-                <h2 className="cx-bt" style={{ flex: 1 }}>This week&rsquo;s reports</h2>
+                <h2 className="cx-bt" style={{ flex: 1 }}>Reports · {shortDate(addDays(weeks[7],6))}</h2>
                 <span className="cx-chip plain">{counted.length} {counted.length === 1 ? "cell" : "cells"}</span>
               </div>
               <div className="cx-donutrow">
@@ -823,25 +830,25 @@ export default function CoordinatorApp({
                 </svg>
                 <div className="cx-minis">
                   <span className="cx-mini"><i style={{ background: "var(--d1)" }} />Approved<b className="cx-num">{approved}</b></span>
-                  <span className="cx-mini"><i style={{ background: "var(--d2)" }} />Waiting<b className="cx-num">{waiting}</b></span>
+                  <span className="cx-mini"><i style={{ background: "var(--d2)" }} />Awaiting review<b className="cx-num">{waiting}</b></span><span className="cx-mini">No meeting<b className="cx-num">{noMeeting}</b></span>
                   <span className="cx-mini"><i style={{ background: "var(--d3)" }} />Sent back<b className="cx-num">{back}</b></span>
                   <span className="cx-mini"><i className="hatch" />Not sent<b className="cx-num">{notSentN}</b></span>
                 </div>
               </div>
               <div className="cx-row cx-sumbtns">
-                <button className="cx-btn navy" onClick={() => go("reports")}>
+                <button className="cx-btn navy" onClick={() => openReports("wait")}>
                   <Icon n="report" s={18} /> Review
                 </button>
-                <button className="cx-btn" onClick={() => setOvFilter("notsent")}>
-                  <Icon n="send" s={18} /> Who hasn&rsquo;t sent
+                <button className="cx-btn" onClick={() => openReports("notsent")}>
+                  <Icon n="send" s={18} /> Outstanding ({notSentN})
                 </button>
               </div>
             </div>
 
             <div className="cx-kpis b4" style={{ ["--i" as string]: 1 }}>
-              <button className="cx-card cx-kpi hero" onClick={() => go("reports")}>
-                <span className="r"><span className="t">Cells that met</span>{arrow}</span>
-                <span className="v cx-num"><Count value={met} /></span>
+              <button className="cx-card cx-kpi hero" onClick={() => openReports("received")}>
+                <span className="r"><span className="t">Reports received</span>{arrow}</span>
+                <span className="v cx-num"><Count value={sentNow} /></span>
                 <span className="s">{sentNow} of {counted.length} reports in</span>
               </button>
               <button className="cx-card cx-kpi" onClick={() => go("cells")}>
@@ -975,7 +982,7 @@ export default function CoordinatorApp({
             <div className="cx-areas">
               {areas.map((a, i) => {
                 const cs = cells.filter((c) => c.area_id === a.id);
-                const done = cs.filter((c) => ["wait", "ok"].includes(status(c))).length;
+                const done = cs.filter((c) => status(c) !== "notsent").length;
                 const vals = weeklyTotals(data!, cs, weeks);
                 return (
                   <button key={a.id} className="cx-card cx-area" style={{ ["--i" as string]: i }} onClick={() => { setAreaFilter(a.id); go("cells"); }}>
@@ -1098,16 +1105,19 @@ export default function CoordinatorApp({
   /* Reports */
   const [tab, setTab] = [reportTab, setReportTab];
   function Reports() {
-    const wk = weeks.slice(-4);
+    const wk = [addDays(weeks[0],-7),...weeks];
     const chosenWeek = weekPick || wk[wk.length - 1];
-    const list = cells.filter(
-      (c) => areaFilter === "all" || c.area_id === areaFilter,
-    );
+    const scoped = cells.filter(c => areaFilter === "all" || c.area_id === areaFilter);
     const dateFor = (c: Cell) => {
       for (let d = chosenWeek, i = 0; i < 7; i++, d = addDays(d, 1))
         if (new Date(d + "T12:00:00Z").getUTCDay() === c.meeting_day) return d;
       return chosenWeek;
     };
+    const matches = (c: Cell, f: string) => {
+      const key = cellStatus(c,dateFor(c))[0];
+      return f === "all" || (f === "received" ? key !== "notsent" : key === f);
+    };
+    const list = scoped.filter(c => matches(c,reportFilter));
     function exportCsv() {
       const rows = [
         [
@@ -1193,7 +1203,10 @@ export default function CoordinatorApp({
         </div>
         {tab === "weekly" ? (
           <>
-            <div className="cx-filters">
+            <select aria-label="Report week" className="cx-input cx-phone-select" value={chosenWeek} onChange={e=>setWeekPick(e.target.value)}>
+              {wk.map(w=><option key={w} value={w}>Week ending {longDate(addDays(w,6))}</option>)}
+            </select>
+            <div className="cx-filters cx-filter-options">
               {wk.map((w) => (
                 <button
                   key={w}
@@ -1206,12 +1219,17 @@ export default function CoordinatorApp({
               ))}
             </div>
             {AreaChips()}
+            <div className="cx-filters">
+              {Object.entries({all:"All",received:"Reports received",notsent:"Outstanding",wait:"Awaiting review",back:"Sent back",none:"No meeting"}).map(([f,label]) =>
+                <button key={f} className="cx-f" style={{minHeight:48}} aria-pressed={reportFilter===f} onClick={()=>filterReports(f)}>{label} · {scoped.filter(c=>matches(c,f)).length}</button>)}
+            </div>
+            <p className="cx-note">No meeting counts as received. Outstanding means no submission yet. Drafts are not submissions. Open a cell to contact its leader.</p>
             <div className="cx-row" style={{ flexWrap: "wrap" }}>
               <span style={{ flex: 1, color: "var(--muted)", fontSize: 14 }}>
                 {list.length} cells ·{" "}
                 {
                   list.filter((c) =>
-                    ["notsent", "back"].includes(cellStatus(c, dateFor(c))[0]),
+                    cellStatus(c, dateFor(c))[0] === "notsent",
                   ).length
                 }{" "}
                 without a report
@@ -1326,8 +1344,11 @@ export default function CoordinatorApp({
     );
   }
   function AreaChips() {
-    return (
-      <div className="cx-filters">
+    return (<>
+      <select aria-label="Choose area" className="cx-input cx-phone-select" value={areaFilter} onChange={e=>setAreaFilter(e.target.value)}>
+              <option value="all">All areas</option>{areas.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+            <div className="cx-filters cx-filter-options">
         {[{ id: "all", name: "All areas" }, ...areas].map((a) => (
           <button
             key={a.id}
@@ -1338,7 +1359,7 @@ export default function CoordinatorApp({
             {a.name}
           </button>
         ))}
-      </div>
+      </div></>
     );
   }
 
@@ -1528,7 +1549,7 @@ export default function CoordinatorApp({
         </div>
         {peopleTab === "members" && (
           <>
-            <div className="cx-row" style={{ flexWrap: "wrap" }}>
+            <div className="cx-row cx-member-tools" style={{ flexWrap: "wrap" }}>
               <input
                 className="cx-input"
                 style={{ flex: 1, minWidth: 220 }}
@@ -1544,7 +1565,10 @@ export default function CoordinatorApp({
                 <Icon n="plus" s={20} /> Add, assign or import
               </button>
             </div>
-            <div className="cx-filters">
+            <select aria-label="Filter members by area or attendance" className="cx-input cx-phone-select" value={memberFilter} onChange={e=>setMemberFilter(e.target.value)}>
+              <option value="all">Everyone · All areas</option><option value="check">Missed 2 meetings</option>{areas.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+            <div className="cx-filters cx-filter-options">
               {[
                 ["all", "Everyone"],
                 ["check", "Missed 2 meetings"],
@@ -2013,6 +2037,32 @@ export default function CoordinatorApp({
             </div>
             <Chip s={st} />
           </div>
+          {["notsent","back","wait"].includes(st[0]) && (() => {
+            const review = st[0] === "wait";
+            const leader = review ? areaLeader(c.area_id) : leaderOf(c.id);
+            const task = review ? "review" : st[0] === "back" ? "correct and resend" : "submit";
+            return leader?.phone ? <div className="cx-row" style={{flexWrap:"wrap"}}>
+              <Wa label={review ? "Remind Area Leader" : "Remind Cell Leader"} phone={leader.phone}
+                text={`Hello ${leader.name}, please ${task} the ${c.name} report for ${longDate(w.date)}. Sign in: ${LOGIN}${SIGN}`} />
+              <a className="cx-btn" href={"tel:"+leader.phone}>Call {leader.name}</a>
+            </div> : <p className="cx-note">No {review ? "Area" : "Cell"} Leader phone saved. Check Leaders &amp; access.</p>;
+          })()}
+          {data!.assignments.some(a=>a.role==="coordinator") && ["notsent","back","none"].includes(st[0]) &&
+            today >= addDays(weekStart(w.date),9) &&
+            <form className="cx-card cx-pad" onSubmit={e=>{
+              e.preventDefault();
+              const reason=String(new FormData(e.currentTarget).get("reason")||"").trim();
+              if(reason.length<5){setError("Please give a reason of at least 5 characters.");return}
+              void run(async()=>{
+                const result=await call("/api/home-cell/workspace",{action:"reopen_week",cell_id:c.id,meeting_date:w.date,reason});
+                setSheet(null);
+                setNotice(c.name+" · "+shortDate(w.date)+" open until "+new Date(result.expires_at).toLocaleString("en-GB",{timeZone:"Africa/Lagos"})+" Lagos time.");
+              });
+            }}>
+              <label className="cx-field">Why does this week need another 24 hours?
+              <input required minLength={5} maxLength={500} name="reason" placeholder="Reason for the activity history" /></label>
+              <button className="cx-btn navy" disabled={busy}>Reopen this week for 24 hours</button>
+            </form>}
           {!m || !w.attendance.length ? (
             <p style={{ margin: 0 }}>
               {m?.status === "no_meeting"
@@ -2374,7 +2424,7 @@ export default function CoordinatorApp({
             r.status !== "approved" &&
             l?.phone && (
               <Wa
-                text={`Hello ${(l.name || "").split(" ")[0]}, a reminder that ${a.name}'s ${monthLabel(sheet.month)} area report is due by ${longDate(reportDue(sheet.month))}. You can send it from the Report tab in the Home Cell app. Thank you!${SIGN}`}
+                text={`Hello ${(l.name || "").split(" ")[0]}, a reminder that ${a.name}'s ${monthLabel(sheet.month)} area report is due by ${longDate(reportDue(sheet.month))}. You can send it from the Report tab: ${LOGIN} Thank you!${SIGN}`}
                 phone={l.phone}
                 label={"Remind " + (l.name || "").split(" ")[0]}
                 cls="block"
@@ -2405,6 +2455,7 @@ export default function CoordinatorApp({
           <Addr c={c} />
           <div className="cx-row" style={{ flexWrap: "wrap" }}>
             <Directions c={c} />
+            <button className="cx-btn" onClick={()=>{findLeader(c.name);go("leaders")}}>Change leader</button>
             {leaderOf(c.id)?.phone && (
               <a className="cx-btn sm" href={"tel:" + leaderOf(c.id)!.phone}>
                 <Icon n="phone" s={18} /> {leaderOf(c.id)!.phone}
@@ -2580,8 +2631,8 @@ export default function CoordinatorApp({
                 r = reportFor(a.id, prevMonth);
               const msg =
                 r?.status === "correction_requested"
-                  ? `Hello ${(l?.name || "").split(" ")[0]}, I sent ${a.name}'s ${monthLabel(prevMonth)} report back with a note: "${r.review_reason}". Please fix it and send again by ${longDate(reportDue(prevMonth))}. Thank you!`
-                  : `Hello ${(l?.name || "").split(" ")[0]}, a reminder that ${a.name}'s ${monthLabel(prevMonth)} area report is due by ${longDate(reportDue(prevMonth))}. You can send it from the Report tab in the Home Cell app. Thank you!`;
+                  ? `Hello ${(l?.name || "").split(" ")[0]}, I sent ${a.name}'s ${monthLabel(prevMonth)} report back with a note: "${r.review_reason}". Please fix it and send again by ${longDate(reportDue(prevMonth))}. Sign in: ${LOGIN}`
+                  : `Hello ${(l?.name || "").split(" ")[0]}, a reminder that ${a.name}'s ${monthLabel(prevMonth)} area report is due by ${longDate(reportDue(prevMonth))}. You can send it from the Report tab: ${LOGIN} Thank you!`;
               return (
                 <div key={a.id} className="cx-item static">
                   <span className="cx-av">{initials(l?.name || a.name)}</span>
@@ -2623,7 +2674,7 @@ export default function CoordinatorApp({
               ...needs.filter((x) => x.k !== "quiet"),
               ...quiet.map((c) => ({
                 k: c.id,
-                t: `${c.name} hasn't met for 2 weeks`,
+                t: `${c.name} has no report for 2 weeks`,
                 s: areaOf(c.area_id)?.name || "",
                 on: () => setSheet({ kind: "cell", cellId: c.id }),
               })),
@@ -2849,7 +2900,7 @@ export default function CoordinatorApp({
         <Head label={recordTitles[view][1]} title={recordTitles[view][0]} />
         {!admin && (
           <p className="cx-note">
-            Only Cell Leaders and Church Admins can save these. You can look, but not change anything.
+            Cell Leaders record their meetings. Area Leaders can help from Cells in their own dashboard.
           </p>
         )}
         <section className="cx-embed cx-classic">
@@ -2913,8 +2964,9 @@ export default function CoordinatorApp({
   else if (view === "placing")
     body = (
       <>
-        <Head label="From Follow Through, after official joining" title="New members to place" />
+        <Head label="Official joinings · Church Office and Follow Through" title="New members to place" />
         <section className="cx-embed">
+          <button className="cx-btn" onClick={()=>setSheet({kind:"onboard"})}>Find, add or import members</button>
           <AssignmentQueue onChanged={load} />
         </section>
       </>
@@ -2942,7 +2994,8 @@ export default function CoordinatorApp({
       <>
         <Head label="People, roles and sign-in" title="Leaders & access" />
         <section className="cx-embed">
-          <LeadershipAccounts />
+          {leaderSearch && <p className="cx-note">For {leaderSearch}, add the new leader’s Cell Leader role, then remove only the outgoing leader’s assignment for this cell. Keep both accounts and their history.</p>}
+          <LeadershipAccounts initialSearch={leaderSearch} />
         </section>
       </>
     );

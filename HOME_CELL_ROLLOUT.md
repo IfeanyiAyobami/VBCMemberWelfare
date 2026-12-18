@@ -1,0 +1,20 @@
+# Home Cell Office | weekly reporting update
+Source: VBC v4.18.1. This is the full source, including the optional WhatsApp reminder worker. No credentials or real member imports are needed.
+
+## Install
+1. Verify the database already has the v4.18.1 migrations through 050. Back it up. Test the release in staging first. If your site has a custom hco_workspace_write after 040, compare it before installing: 053 replaces that function using the supplied 040 as its base.
+2. Supabase → SQL Editor → New query. Run supabase/052_home_cell_report_reminders.sql, then supabase/053_weekly_reporting.sql in separate queries. No 051 is required for this build. Reapplying 052 preserves the existing switch and opt-ins. A new installation starts off.
+3. Copy the contents of vbc-member-care into your checkout. Keep .git and .env.local. Stop npm run dev first. Run npm ci, npm run build and node tests/weekly-reporting.mjs. Review git status and stage only intended files. Deploy to Netlify as usual. The Git push does not run SQL.
+4. Confirm an Area Leader can assist in their own area and cannot approve their own report. Check the Coordinator's report filters on Sunday, Monday and Wednesday. Test with fictional records in staging.
+5. For WhatsApp setup and a one-leader pilot, follow REPORT_REMINDERS.md. Do not enable campaign automation. No public send button; manual links open WhatsApp for review. Calls are for leaders without WhatsApp.
+
+## Weekly work
+- Cell Leader: choose the meeting week, record attendance, visitors and money, check and send. The reporting week runs Monday–Sunday. Submit from Sunday to Tuesday 23:59 Lagos time. The Wednesday 00:00 cutoff applies to submissions, resubmissions, No meeting and undo; it does not discard drafts or prevent reviews. Nothing is auto-marked No meeting.
+- Area Leader: Cells → Help record a report → enter reason → choose week. Use this only for a leader who needs help. The same deadline applies. Photos stay with existing permitted roles. Assisted submissions use the actual Area Leader's account. A different eligible reviewer must approve; when the only Area Leader submitted, ask a separate Church Admin. A returned report goes back to its original submitter.
+- Coordinator: open Reports received, Outstanding or Awaiting review. The default week ends on the most recent Sunday. Received includes submitted, approved, sent back and explicit No meeting. Outstanding means missing or draft. Awaiting review is a subset of received. Total attendance includes visitors marked present; Visitors present is that visitor subset. Historical lists use the current active directory.
+- Reports → Weekly → choose week and area → open a cell. Call or manually remind the relevant leader. Once the deadline has passed, a Coordinator can reopen a pending, returned or No meeting week with a reason. Repeating while active does not extend the 24 hours. Opening one cell does not unlock other cells or approved reports. Activity history records the reason and expiry.
+- New members to place → choose a cell → Tell the leaders. Use WhatsApp or Call leader. Do not mark a call as a sent WhatsApp message. Search, add one or import CSV with preview from the same page. A transfer request is not a completed placement.
+- Home cells → open a cell → Change leader. The existing directory opens filtered to that cell. Clear the search to find the incoming leader, add their role and remove only the former leader's cell assignment. Do not delete either account. No actual appointments, meeting times, passwords or membership data are changed by installation.
+
+## If you need to roll back
+Pause sending as described in REPORT_REMINDERS.md. Restore the previous application build and, for this exact 040 baseline, restore the previous hco_workspace_write definition from 040 under a maintenance window. That removes the new submission deadline and assisted permissions; preserve the private audit and reminder tables. Resolve any outstanding assisted corrections before rollback.

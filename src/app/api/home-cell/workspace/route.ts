@@ -206,6 +206,7 @@ async function handleGET(req: NextRequest) {
       if (m.status !== "submitted") continue;
       const area = cellArea(m.cell_id);
       const own =
+        leadsCell(identity(a.user.id),m.cell_id) ||
         mine("cell_leader", "cell_id", m.cell_id) ||
         identity(m.submitted_by) === identity(a.user.id);
       if (own) continue;
@@ -331,6 +332,7 @@ async function handlePOST(req: NextRequest) {
       "cell",
       "no_meeting",
       "undo_no_meeting",
+      "reopen_week",
     ];
     if (!actions.includes(body.action))
       return authJSON({ message: "Unsupported action" }, 400);

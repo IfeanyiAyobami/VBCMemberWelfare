@@ -228,6 +228,11 @@ export const waLink = (phone: string) => {
   return "https://wa.me/" + d;
 };
 export function plainError(message: string) {
+  if (message.includes("HCO_REPORT_WINDOW_CLOSED")) return "The Tuesday deadline has passed. Ask your Coordinator to reopen this cell and week for 24 hours.";
+  if (message.includes("HCO_REPORT_NOT_OPEN")) return "You can submit from Sunday until Tuesday night, Lagos time.";
+  if (message.includes("HCO_ASSIST_REASON_REQUIRED")) return "Open Cells and give a reason for helping this cell.";
+  if (message.includes("HCO_INVALID_EXTENSION")) return "Choose a closed week and give a reason of 5–500 characters.";
+  if (message.includes("HCO_COORDINATOR_REQUIRED")) return "Only a Home Cell Coordinator can reopen a week.";
   const map: Record<string, string> = {
     HCO_ONLY_SUBMITTING_CELL_LEADER_CAN_REVISE:
       "Only the leader who sent this report can change it after it is sent back.",

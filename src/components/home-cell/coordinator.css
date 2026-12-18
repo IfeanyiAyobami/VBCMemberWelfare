@@ -405,3 +405,41 @@
 .aq-msg{margin:0;padding:12px 14px;border-radius:14px;background:var(--soft);color:var(--fg);font:inherit;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
 .cx-app .aq [hidden]{display:none}
 .aq-facts dd a{display:inline-flex;align-items:center;min-height:48px}
+
+/* Keep intrinsic field and tab widths from widening the office on phones. */
+.cx-app .cx-phone-select{display:none}
+@media screen and (max-width:860px){
+  html body .cx-app,html body .cx-app .cx-shell,html body .cx-app .cx-shell .cx-main{
+    min-width:0;width:100%;max-width:100%;box-sizing:border-box;
+  }
+  html body .cx-app .cx-shell{grid-template-columns:minmax(0,1fr)}
+  .cx-app .cx-main>*,.cx-app :is(.cx-row,.cx-head,.cx-filters,.cx-field,.cx-sheet,.cx-item,.cx-embed)>*{min-width:0}
+  .cx-app :is(.cx-row,.cx-head,.cx-filters,.cx-field,.cx-sheet,.cx-item,.cx-embed)>*{max-width:100%}
+  .cx-app .cx-row{flex-wrap:wrap}
+  html body .cx-app .cx-tabs{border-radius:16px;overflow:visible;align-items:stretch}
+  html body .cx-app .cx-tabs button{flex:1 1 0;min-width:0;white-space:normal;overflow-wrap:anywhere;border-radius:16px;padding:7px 4px;line-height:1.25;font-size:13px}
+  html body .cx-app :is(.cx-f,.cx-btn,.cx-chip,.cx-item .g,.cx-item small,.cx-item b){
+    white-space:normal;overflow-wrap:anywhere;max-width:100%;min-width:0;
+  }
+  .cx-app .cx-item>svg,.cx-app .cx-btn>svg{flex:none}
+  .cx-app .cx-main .cx-search input{padding-right:10px;min-width:0}
+  .cx-app .cx-main .cx-search input::placeholder{font-size:13px}
+  .cx-app :is(input,textarea,select){max-width:100%}
+  .cx-app .cx-filter-options{display:none}
+  html body .cx-app select.cx-phone-select{display:block;width:100%;min-width:0;min-height:48px;font-size:16px;padding:0 12px}
+  .cx-app .cx-member-tools>*{width:100%;flex:1 1 100%!important;min-width:0!important}
+  .cx-app .cx-member-tools input{font-size:16px}
+  .cx-app .cx-member-tools input::placeholder{font-size:14px}
+  .cx-app .cx-main .cx-topbar{flex-wrap:wrap}
+}
+@media screen and (max-width:480px){
+  .cx-app .cx-main:not(:has(.cx-mob)) .cx-search{flex:1 0 100%;order:2}
+  .cx-app .cx-main:not(:has(.cx-mob)) .cx-topbar{position:static;justify-content:flex-end;padding-top:0}
+  .cx-app .cx-main:not(:has(.cx-mob)) .cx-search input::placeholder{font-size:14px}
+}
+@media screen and (max-width:860px){
+  html body .cx-app .cx-member-tools .cx-btn{background:var(--ink);color:var(--on-ink)}
+  html body .cx-app .cx-btn.wa{background:#106c40;color:white}
+  html body .cx-app .cx-tabs button{transition:none}
+  html body .cx-app .cx-tabs:has(>button:nth-child(3)) button:nth-child(2){flex-grow:1.24}
+}

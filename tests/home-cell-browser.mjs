@@ -1941,6 +1941,22 @@ try {
       assert(posts.some((x) => x.path === "directions" && x.landmark.includes("blue house")), "Area Leader saves directions");
       console.log("PASS v4.14 area leader: WhatsApp share and reminders, Overview, monthly report to Coordinator, directions");
 
+      await page.getByText("Help record a report",{exact:true}).first().click();
+      await page.getByLabel(/Why are you helping/).first().fill("Paper report received");
+      await page.getByRole("button",{name:"Choose week and record"}).first().click();
+      await page.getByRole("heading",{name:"Assisted report"}).waitFor();
+      await noOverflow("Assisted reporting");
+      const assistStart=writes.length;
+      await page.getByRole("button",{name:/^Attendance/}).click();
+      await page.getByRole("button",{name:"Everyone came"}).click();
+      await page.getByRole("button",{name:"Save",exact:true}).click();
+      await page.getByRole("button",{name:/Check and send for review/}).click();
+      await page.getByRole("button",{name:/Send for approval/}).click();
+      await page.getByRole("heading",{name:"SENT. THANK YOU!"}).waitFor();
+      const assisted=writes.slice(assistStart);
+      assert(assisted.some(x=>x.action==="attendance") && assisted.at(-1).action==="submit");
+      assert(assisted.every(x=>x.assist_reason==="Paper report received"));
+      console.log("PASS Area Leader records attendance and submits with a reason");
       // Coordinator app
       reset([{ role: "coordinator" }]);
       lf.roles.push({ user_id: uid(792), role: "area_leader", area_id: area.id, cell_id: null, name: "Ngozi Area", phone: "+2348035550002" });
@@ -1948,7 +1964,7 @@ try {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(origin + "/home-cell");
       await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }).waitFor();
-      await page.getByText("Cells that met").waitFor();
+      await page.locator(".cx-bento").getByText("Reports received").waitFor();
       await shot("v414-coord-dashboard", [[1440, 1000], [390, 844]]);
       await page.getByRole("button", { name: /Total Garden\/Mokola\s*Waiting for you/ }).first().click();
       await page.getByText("Mokola grew").waitFor();
@@ -1988,12 +2004,36 @@ try {
       console.log("PASS v4.14.1 cell creation keeps form and idempotency key after failed request");
       await page.locator(".cx-side").getByRole("button", { name: "Reports" }).click();
       await page.getByRole("tab", { name: /Weekly cell reports/ }).waitFor();
+      const missing = page.getByRole("button",{name:/^Outstanding ·/});
+      await missing.click();
+      assert.equal(await missing.getAttribute("aria-pressed"),"true");
+      assert.equal(await page.locator(".cx-list .cx-item").count(), await page.locator(".cx-list .cx-item").filter({hasText:"Not sent"}).count());
+      await page.getByRole("button",{name:/^Reports received ·/}).click();
+      assert.equal(await page.locator(".cx-list .cx-item").filter({hasText:"Not sent"}).count(),0);
+      console.log("PASS weekly outstanding and received filters");
       await page.locator(".cx-side").getByRole("button", { name: "Leaders & access" }).click();
       await page.getByRole("heading", { name: "Leaders & access" }).waitFor();
       await page.setViewportSize({ width: 390, height: 844 });
       await page.locator('nav[aria-label="Home Cell Office menu"]').getByRole("button", { name: "Overview" }).click();
       await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }).waitFor();
       await noOverflow("Coordinator dashboard");
+      const officeDock=page.locator('nav[aria-label="Home Cell Office menu"]');
+      await officeDock.getByRole("button",{name:"People",exact:true}).click();
+      await page.getByLabel("Search members",{exact:true}).waitFor();
+      for(const width of [320,369,390,430]){
+        await page.setViewportSize({width,height:592});
+        await noOverflow("Coordinator People at "+width);
+        const clipped=await page.locator(".cx-main .cx-tabs button,.cx-member-tools>*,.cx-phone-select").evaluateAll(nodes=>nodes.filter(e=>{
+          const box=e.getBoundingClientRect();
+          return !box.width || box.left<0 || box.right>innerWidth+1 || (e.tagName==="BUTTON" && e.scrollWidth>e.clientWidth+1);
+        }).length);
+        assert.equal(clipped,0,"All People controls fit at "+width);
+      }
+      await page.getByLabel("Filter members by area or attendance").selectOption(area.id);
+      await page.setViewportSize({width:390,height:844});
+      await officeDock.getByRole("button",{name:"Overview",exact:true}).click();
+      console.log("PASS coordinator People controls at 320, 369, 390 and 430px");
+
       await page.locator('nav[aria-label="Home Cell Office menu"]').getByRole("button", { name: "Open quick actions" }).click();
       await page.getByRole("button", { name: "More tools & account" }).click();
       await page.locator(".cx-sheet").getByRole("button", { name: /Money/ }).click();
@@ -2009,6 +2049,17 @@ try {
           { id: uid(951), member_id: uid(961), name: "Fictional Newcomer", address: null, phone: "+2348015550961", contact_paused: false, joined_on: today, source: "official_joining", status: "awaiting", version: 1, note: null, friend: "Fictional Friend", assigned_cell: null, decided_at: null, current_cells: [], transfer_pending: false },
           { id: uid(952), member_id: uid(962), name: "Fictional Settled", address: "4 Fixture Lane, Mokola", phone: null, contact_paused: true, joined_on: today, source: "official_joining", status: "awaiting", version: 2, note: null, friend: null, assigned_cell: null, decided_at: null, current_cells: [{ id: cellB.id, name: "Bodija North", area: "Fixture Area" }], transfer_pending: false },
         ];
+        // Manual WhatsApp to the Cell Leader and Area Leader
+        const notices = [
+          { id: uid(980), queue_id: uid(951), role: "cell_leader", status: "to_send", created_at: today, decided_at: null, skip_reason: null, recipient: "Grace Ojo", recipient_phone: "+2348035550001", still_leader: true, member: "Fictional Newcomer", member_phone: "+2348015550961", address: "9 Fixture Road", joined_on: today, cell: cell.name, area: area.name },
+          { id: uid(981), queue_id: uid(951), role: "area_leader", status: "to_send", created_at: today, decided_at: null, skip_reason: null, recipient: "Ngozi Area", recipient_phone: "+2348035550002", still_leader: false, member: "Fictional Newcomer", member_phone: "+2348015550961", address: "9 Fixture Road", joined_on: today, cell: cell.name, area: area.name },
+        ];
+        const nPosts = [];
+        await page.route("**/api/home-cell/assignment-notices**", async (route) => {
+          if (route.request().method() === "POST") { const b = route.request().postDataJSON(); nPosts.push(b); notices.find((x) => x.id === b.id).status = b.status; return route.fulfill({ json: { ok: true } }); }
+          const done = route.request().url().includes("status=done");
+          return route.fulfill({ json: { items: notices.filter((x) => (x.status === "to_send") !== done), status: done ? "done" : "to_send" } });
+        });
         const qPosts = [];
         await page.route("**/api/home-cell/assignment-queue**", async (route) => {
           if (route.request().method() === "POST") {
@@ -2041,6 +2092,8 @@ try {
         await page.locator(".aq-item").filter({ hasText: "Fictional Newcomer" }).getByRole("button", { name: "Place in this Home Cell" }).click();
         await page.getByText(new RegExp("Fictional Newcomer placed in " + cell.name)).waitFor();
         assert(qPosts.some((x) => x.decision === "assign" && x.cellId === cell.id && x.version === 2), "Assignment sends the chosen cell and current version");
+        await page.getByRole("link",{name:"Call leader",exact:true}).waitFor();
+        await page.getByRole("tab",{name:/To place/}).click();
         const settled = page.locator(".aq-item").filter({ hasText: "Fictional Settled" });
         assert(await settled.getByRole("button", { name: "Send move for review" }).isDisabled(), "A move needs a cell and a reason");
         await settled.getByRole("button", { name: "Keep Bodija North" }).click();
@@ -2048,17 +2101,6 @@ try {
         await page.getByText("Nobody is waiting for a Home Cell right now.").waitFor();
         await page.getByRole("tab", { name: "Already decided" }).click();
         await page.getByText("Kept in existing cell").waitFor();
-        // Manual WhatsApp to the Cell Leader and Area Leader
-        const notices = [
-          { id: uid(980), queue_id: uid(951), role: "cell_leader", status: "to_send", created_at: today, decided_at: null, skip_reason: null, recipient: "Grace Ojo", recipient_phone: "+2348035550001", still_leader: true, member: "Fictional Newcomer", member_phone: "+2348015550961", address: "9 Fixture Road", joined_on: today, cell: cell.name, area: area.name },
-          { id: uid(981), queue_id: uid(951), role: "area_leader", status: "to_send", created_at: today, decided_at: null, skip_reason: null, recipient: "Ngozi Area", recipient_phone: "+2348035550002", still_leader: false, member: "Fictional Newcomer", member_phone: "+2348015550961", address: "9 Fixture Road", joined_on: today, cell: cell.name, area: area.name },
-        ];
-        const nPosts = [];
-        await page.route("**/api/home-cell/assignment-notices**", async (route) => {
-          if (route.request().method() === "POST") { const b = route.request().postDataJSON(); nPosts.push(b); notices.find((x) => x.id === b.id).status = b.status; return route.fulfill({ json: { ok: true } }); }
-          const done = route.request().url().includes("status=done");
-          return route.fulfill({ json: { items: notices.filter((x) => (x.status === "to_send") !== done), status: done ? "done" : "to_send" } });
-        });
         await page.getByRole("tab", { name: "Tell the leaders" }).click();
         const wa = page.getByRole("link", { name: "Open WhatsApp (you send it)" });
         await wa.waitFor();

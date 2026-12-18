@@ -30,6 +30,7 @@ import {
   shortDate,
   timeRange,
   todayIso,
+  weekStart,
   total,
   visitName,
   waLink,
@@ -139,6 +140,7 @@ const Icon = ({ n, s = 22 }: { n: string; s?: number }) => (
 
 /* ---------- main ---------- */
 export default function LeaderApp() {
+  const [assistance, setAssistance] = useState<{cell:string;reason:string}|null>(null);
   const [data, setData] = useState<WorkspaceData | null>(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
@@ -213,6 +215,7 @@ export default function LeaderApp() {
 
   const go = (s: Screen) => {
     setError("");
+    if (s.name==="home" || s.name==="cells") setAssistance(null);
     setScreen(s);
     window.scrollTo({ top: 0 });
   };
@@ -220,7 +223,7 @@ export default function LeaderApp() {
     const r = await fetch("/api/home-cell/workspace", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify(assistance && (!body.cell_id || body.cell_id===assistance.cell) ? {...body,assist_reason:assistance.reason} : body),
     });
     const x = await r.json().catch(() => ({}));
     if (!r.ok) {
@@ -528,8 +531,17 @@ export default function LeaderApp() {
     return (
       <>
         {!compact && <WeekPicker cell={cell} />}
+        {!finished(currentWeek(cell).meeting) && <p className="lx-small">
+          {today >= addDays(weekStart(currentWeek(cell).date),9)
+            ? "Past deadline. Ask the Coordinator to reopen this week before sending."
+            : "Send Sunday through Tuesday, before midnight in Lagos."}</p>}
         <HubBody cell={cell} compact={compact} />
-        {!compact && (
+        {!compact && currentWeek(cell).meeting?.status==="no_meeting" &&
+          <button className="lx-btn" disabled={busy} onClick={()=>run(async()=>{
+            const m=currentWeek(cell).meeting!;
+            await post({action:"undo_no_meeting", meeting_id:m.id, version:m.version});
+          })}>Undo No meeting</button>}
+        {!compact && myCells.some(c=>c.id===cell.id) && (
           <section className="lx-tasks lx-tasklist lx-tasklist-more" aria-label="More for your cell">
             <button className="lx-task opt" onClick={() => go({ name: "services" })}>
                 <span className="lx-dot opt" aria-hidden="true" />
@@ -626,19 +638,6 @@ export default function LeaderApp() {
               <p className="lx-small lx-muted">
                 Come back after the meeting to record it.
               </p>
-              <button
-                className="lx-rowlink"
-                onClick={() =>
-                  go({ name: "noMeeting", cellId: cell.id, date: nextDate })
-                }
-              >
-                <Icon n="cal" />
-                <span>
-                  <b>No meeting on {longDate(nextDate).split(",")[0]}?</b>
-                  <small>Tell your Coordinator in one tap</small>
-                </span>
-                <Icon n="next" s={20} />
-              </button>
             </section>
           )}
         </>
@@ -683,7 +682,7 @@ export default function LeaderApp() {
       w.money.offering.length > 0,
       w.money.dues.length > 0,
       w.money.expense.length > 0,
-      ...(extras.ready ? [photoCount > 0] : []),
+      ...(extras.ready && assistance?.cell!==cell.id ? [photoCount > 0] : []),
     ];
     const doneSteps = steps.filter(Boolean).length;
     const sendButton = (
@@ -697,7 +696,7 @@ export default function LeaderApp() {
             <Icon n="send" s={20} /> Check and send
           </>
         ) : (
-          "Send to Area Leader"
+          assistance?.cell === cell.id ? "Check and send for review" : "Send to Area Leader"
         )}
       </button>
     );
@@ -791,7 +790,7 @@ export default function LeaderApp() {
               { name: "money", cellId: cell.id, kind: k },
             ),
           )}
-          {extras.ready &&
+          {extras.ready && assistance?.cell!==cell.id &&
             (() => {
               const n = m
                 ? extras.photos.filter((p) => p.meeting_id === m.id).length
@@ -1271,8 +1270,9 @@ export default function LeaderApp() {
     const cell = cellById(s.cellId);
     body = (
       <>
-        <Header sub={`${cell.name} · Cell Leader`} back="This week" />
-        <h1 className="lx-title">My cell</h1>
+        <Header sub={`${cell.name} · ${assistance?.cell===cell.id?"Area Leader":"Cell Leader"}`} back="This week" />
+        <h1 className="lx-title">{assistance?.cell===cell.id ? "Assisted report" : "My cell"}</h1>
+        {assistance?.cell===cell.id && <p className="lx-note">Reporting for {cell.name} as Area Leader. Someone else must review this report.</p>}
         <Alert />
         <Hub cell={cell} />
         <CheckOn cells={[cell]} />
@@ -1394,7 +1394,7 @@ export default function LeaderApp() {
         <h1 className="lx-title">No meeting?</h1>
         <Alert />
         <p className="lx-lead">
-          Your cell won&rsquo;t meet on {longDate(s.date)}?
+          Did your cell miss its meeting on {longDate(s.date)}?
         </p>
         <p className="lx-small lx-muted" style={{ margin: 0 }}>
           Tap the button below. Your Coordinator will see <b>No meeting</b> for
@@ -1403,7 +1403,7 @@ export default function LeaderApp() {
         <div className="lx-card lx-soft">
           <p className="lx-small" style={{ margin: 0 }}>
             This week will show <b>No meeting</b>, not “missing”. You can undo
-            it later if plans change.
+            it before the deadline or during a reopened week.
           </p>
         </div>
         <div className="lx-stick">
@@ -1550,6 +1550,21 @@ export default function LeaderApp() {
                     <Icon n="phone" />
                   </a>
                 )}
+                {!myCells.some(x=>x.id===c.id) && <details style={{width:"100%",gridColumn:"1 / -1",flexBasis:"100%"}}>
+                  <summary style={{padding:"14px 0",cursor:"pointer"}}>Help record a report</summary>
+                  <form onSubmit={e=>{
+                    e.preventDefault();
+                    const reason=String(new FormData(e.currentTarget).get("reason")||"").trim();
+                    if(reason.length<5){setError("Give a reason of at least five characters.");return}
+                    setAssistance({cell:c.id,reason}); setPickerOpen(true);
+                    go({name:"hub",cellId:c.id});
+                  }}>
+                    <label className="lx-field">Why are you helping {c.name}?
+                      <input name="reason" minLength={5} maxLength={500} required />
+                    </label>
+                    <button className="lx-btn lx-primary">Choose week and record</button>
+                  </form>
+                </details>}
                 <span className="lx-last4" aria-label="Last 4 weeks, newest first">
                   <span className="lx-last4-l">Last 4 weeks:</span>
                   {last4.map((x, i) => (
@@ -1715,7 +1730,7 @@ export default function LeaderApp() {
                         className="lx-wa-sm"
                         href={waShare(
                           notSent
-                            ? `Hello ${first}, please send this week's Home Cell report for ${c.name} when you can. Thank you!`
+                            ? `Hello ${first}, please send this week's Home Cell report for ${c.name} by Tuesday night. Sign in: https://welfarevbc.netlify.app/home-cell/login`
                             : `Hello ${first}, how is ${c.name} doing? I noticed fewer people this month. Is there anything I can help with?`,
                           l.phone,
                         )}
@@ -1937,7 +1952,7 @@ export default function LeaderApp() {
 
   function back(cell: Cell) {
     go(
-      isCell && (isArea || myCells.length > 1)
+      isArea || (isCell && myCells.length > 1)
         ? { name: "hub", cellId: cell.id }
         : { name: "home" },
     );

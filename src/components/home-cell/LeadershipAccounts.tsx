@@ -87,7 +87,7 @@ function friendly(text: string) {
     ? "This change could not be saved. Refresh and check your permissions and the selected assignment."
     : text;
 }
-export default function LeadershipAccounts() {
+export default function LeadershipAccounts({initialSearch=""}: {initialSearch?:string} = {}) {
   const [areas, setAreas] = useState<Area[]>([]),
     [cells, setCells] = useState<Cell[]>([]),
     [items, setItems] = useState<Assignment[]>([]),
@@ -96,7 +96,7 @@ export default function LeadershipAccounts() {
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("accounts"),
-    [search, setSearch] = useState(""),
+    [search, setSearch] = useState(initialSearch),
     [roleFilter, setRoleFilter] = useState(""),
     [statusFilter, setStatusFilter] = useState(""),
     [page, setPage] = useState(1),

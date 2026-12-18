@@ -96,11 +96,12 @@ export function AssignmentQueue({ onChanged }: { onChanged?: () => void }) {
             ? `Move for ${item.name} sent for review in Transfers. They stay in their current cell until it is decided.`
             : d.item?.status === "kept_existing"
               ? `${item.name} stays in their current Home Cell.`
-              : `${item.name} placed in ${cell?.name || "the chosen"} Home Cell. Open “Tell the leaders” to send their Cell and Area Leader a WhatsApp message.`,
+              : `${item.name} placed in ${cell?.name || "the chosen"} Home Cell. Call or WhatsApp the leaders below.`,
       );
       if (decision === "address") setText((t) => ({ ...t, [item.id]: "" }));
       else setWhy((t) => ({ ...t, [item.id]: "" }));
       await load(tab);
+      if (decision === "assign" && d.item?.status === "assigned") setTab("tell");
       onChanged?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save.");
@@ -123,7 +124,7 @@ export function AssignmentQueue({ onChanged }: { onChanged?: () => void }) {
           Already decided
         </button>
       </div>
-      {tab === "tell" && <TellLeaders />}
+
       <p className="cx-note">
         People appear here when Follow Through confirms they have officially joined. Read where they live,
         then choose their Home Cell. Nobody is placed automatically.
@@ -136,6 +137,7 @@ export function AssignmentQueue({ onChanged }: { onChanged?: () => void }) {
           {error}
         </p>
       )}
+      {tab === "tell" && <TellLeaders />}
       {tab !== "tell" && items === null && <p className="cx-empty">Loading…</p>}
       {tab !== "tell" && items && !items.length && !error && (
         <p className="cx-empty">
@@ -336,6 +338,7 @@ function TellLeaders() {
               {n.status === "to_send" && (
                 <div className="aq-form">
                   <div className="aq-actions">
+                    {n.still_leader && n.recipient_phone && <a className="cx-btn" href={"tel:"+n.recipient_phone}>Call leader</a>}
                     {link ? (
                       <a className="cx-btn wa" href={link} target="_blank" rel="noopener noreferrer">Open WhatsApp (you send it)</a>
                     ) : (
