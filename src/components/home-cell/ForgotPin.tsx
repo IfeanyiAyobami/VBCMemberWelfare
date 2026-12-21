@@ -76,7 +76,7 @@ export default function ForgotPin() {
           <form className="pin-form" onSubmit={sendCode}>
             <label className="lx-field">
               <span>Email or phone number you sign in with</span>
-              <input value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" maxLength={254} required />
+              <input inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" maxLength={254} required />
             </label>
             <button className="lx-btn lx-primary" type="submit" disabled={busy || !identifier.trim()}>
               {busy ? "Sending…" : "Email me a code"}

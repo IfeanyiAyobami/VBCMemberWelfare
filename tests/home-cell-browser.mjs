@@ -1225,7 +1225,11 @@ try {
   ]) {
     await page.goto(origin + path);
     const pin = page.getByLabel("4-digit PIN", { exact: true });
-    await page.locator("#hcl-email").fill("08035550161");
+    const identifier = page.locator("#hcl-email");
+    assert.equal(await identifier.getAttribute("inputmode"), "email");
+    await identifier.fill("member+test@example.test");
+    assert.equal(await identifier.inputValue(), "member+test@example.test");
+    await identifier.fill("08035550161");
     await pin.fill("0481");
     await page.getByLabel("Keep me signed in on this phone").check();
     await page.getByRole("button", { name: "Show PIN" }).click();
@@ -1243,6 +1247,36 @@ try {
     await page.unroute("**" + endpoint, reject);
   }
   console.log("PASS shared PIN sign-in across three roles retains PIN and remember choice after 401");
+  // Intercept both password flows. No email or account change should leave this fixture.
+  await page.setViewportSize({ width: 369, height: 740 });
+  const ok = route => route.fulfill({ json:{message:"Fixture only"} });
+  await page.route("**/api/home-cell/pin/*", ok);
+  await page.goto(origin + "/home-cell/forgot-pin");
+  const reset = page.locator(".pin-form");
+  await reset.locator("input").fill("test+reset@example.test");
+  await reset.locator('[type="submit"]').click();
+  await reset.locator('[autocomplete="one-time-code"]').fill("019283");
+  const replacements = reset.locator('[autocomplete="new-password"]');
+  await replacements.first().fill("0385");
+  await replacements.last().fill("0386");
+  assert(await reset.locator('[type="submit"]').isDisabled());
+  await replacements.last().fill("0385");
+  const submitted = page.waitForRequest("**/api/home-cell/pin/reset");
+  await reset.locator('[type="submit"]').click();
+  assert.deepEqual((await submitted).postDataJSON(), {identifier:"test+reset@example.test", code:"019283", next:"0385"});
+  await page.unroute("**/api/home-cell/pin/*", ok);
+  await page.route("**/api/home-cell/activate", ok);
+  await page.goto(origin + "/home-cell/activate?temporary=1");
+  const passwordForm = page.locator(".hco-activation form");
+  await passwordForm.locator('[name="password"]').fill("Fixture-Word-9!");
+  await passwordForm.locator('[name="confirm"]').fill("Fixture-Word-8!");
+  await passwordForm.getByRole("button", { name: "Save password" }).click();
+  await page.getByText("The passwords do not match.").waitFor();
+  await passwordForm.locator('[name="confirm"]').fill("Fixture-Word-9!");
+  assert(await passwordForm.evaluate(el => el.checkValidity()));
+  await page.unroute("**/api/home-cell/activate", ok);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  console.log("PASS Home Cell recovery email, code, PIN and activation passwords on mobile");
   const authResponse = await login();
   assert.equal(authResponse.status, 200);
   await context.addCookies(
@@ -2271,6 +2305,10 @@ try {
     last = page.locator('input[name="surname"]'),
     notes = page.locator('textarea[name="notes"]').first();
   await first.fill("Unsaved visitor");
+  await page.getByLabel("Birthday month", { exact: true }).selectOption("06");
+  await page.getByLabel("Birthday day", { exact: true }).selectOption("30");
+  await page.getByLabel("Wedding anniversary month", { exact: true }).selectOption("12");
+  await page.getByLabel("Wedding anniversary day", { exact: true }).selectOption("28");
   await last.fill("Keep surname");
   await notes.fill("Preserve these notes");
   await page.locator('input[name="email_opt_in"]').uncheck();
@@ -2282,7 +2320,8 @@ try {
   assert.equal(await first.inputValue(), "Unsaved visitor");
   await page
     .getByLabel("From date (DD/MM/YYYY)", { exact: true })
-    .fill("01/10/2025");
+    .fill("01102025");
+  assert.equal(await page.getByLabel("From date (DD/MM/YYYY)", { exact: true }).inputValue(), "01/10/2025");
   await page.getByRole("button", { name: "Apply dates", exact: true }).click();
   await page.waitForTimeout(500);
   assert.equal(await first.inputValue(), "Unsaved visitor");
@@ -2291,6 +2330,8 @@ try {
   await page.locator(".hc-filters select").first().selectOption(area.id);
   await page.waitForTimeout(500);
   assert.equal(await last.inputValue(), "Keep surname");
+  assert.equal(await page.getByLabel("Birthday day", { exact: true }).inputValue(), "30");
+  assert.equal(await page.getByLabel("Wedding anniversary day", { exact: true }).inputValue(), "28");
   console.log(
     "PASS visitor details and opt-outs survive date application and area changes",
   );
@@ -2614,6 +2655,16 @@ try {
   await onboarding.getByLabel("Other names", { exact: true }).fill("Form");
   await onboarding.getByLabel("Surname", { exact: true }).fill("Onboard");
   await onboarding.getByLabel("Phone", { exact: true }).fill("08090011224");
+  await onboarding.getByLabel("Email", { exact: true }).fill("form@test.example");
+  await onboarding.getByLabel("Occupation", { exact: true }).fill("Physio");
+  await onboarding.getByLabel("Residential address", { exact: true }).fill("Flat 3B, 12 Test Road");
+  await onboarding.getByLabel("First church visit date", { exact: true }).fill("2025-12-18");
+  await onboarding.getByLabel("Birthday month").selectOption("06");
+  await onboarding.getByLabel("Birthday day").selectOption("30");
+  await onboarding.getByLabel("Wedding anniversary month").selectOption("12");
+  await onboarding.getByLabel("Wedding anniversary day").selectOption("28");
+  await onboarding.getByLabel("Email updates").uncheck();
+  await onboarding.getByLabel("SMS updates").uncheck();
   await page
     .getByRole("button", { name: "Preview assignment / import", exact: true })
     .click();
@@ -2628,6 +2679,10 @@ try {
     .click();
   await onboarding.getByRole("status").waitFor();
   assert.equal(onboardingWrites[1].rows[0].phone, "+2348090011224");
+  assert.equal(onboardingWrites[1].rows[0].birthday, "06-30");
+  assert.equal(onboardingWrites[1].rows[0].anniversary, "12-28");
+  assert.equal(onboardingWrites[1].rows[0].email_opt_in, false);
+  assert.equal(onboardingWrites[1].rows[0].sms_opt_in, false);
   await page.getByRole("button", { name: "Import CSV", exact: true }).click();
   await onboarding.locator('input[type="file"]').setInputFiles({
     name: "members.csv",

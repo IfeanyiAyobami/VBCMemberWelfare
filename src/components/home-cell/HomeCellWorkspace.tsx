@@ -20,6 +20,7 @@ import {
   type Person,
   type Cell,
 } from "@/lib/home-cell/model";
+import MonthDayPicker from "../MonthDayPicker";
 import { useFormDrafts } from "./useFormDrafts";
 import { displayDate, parseDisplayDate } from "@/lib/home-cell/dates";
 import AuditHistory from "./AuditHistory";
@@ -201,6 +202,11 @@ function DataTable({
     </div>
   );
 }
+// A phone's number keypad doesn't always offer a slash. Preserve partial edits.
+function formatDateEntry(text: string) {
+  return text.replace(/^(\d{2})(\d{2})(\d{4})$/, "$1/$2/$3");
+}
+
 const today = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Lagos",
@@ -219,6 +225,7 @@ export default function HomeCellWorkspace({
   dark?: boolean;
 }) {
   const formDrafts = useFormDrafts();
+  const [visitorDates, setVisitorDates] = useState({ birthday: "", anniversary: "" });
   const [data, setData] = useState<WorkspaceData | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -858,7 +865,7 @@ export default function HomeCellWorkspace({
                   placeholder="DD/MM/YYYY"
                   aria-label="From date (DD/MM/YYYY)"
                   value={fromInput}
-                  onChange={(e) => setFromInput(e.target.value)}
+                  onChange={(e) => setFromInput(formatDateEntry(e.target.value))}
                 />
               </label>
               <label>
@@ -869,7 +876,7 @@ export default function HomeCellWorkspace({
                   placeholder="DD/MM/YYYY"
                   aria-label="To date (DD/MM/YYYY)"
                   value={toInput}
-                  onChange={(e) => setToInput(e.target.value)}
+                  onChange={(e) => setToInput(formatDateEntry(e.target.value))}
                 />
               </label>
               <button
@@ -941,7 +948,7 @@ export default function HomeCellWorkspace({
                   placeholder="DD/MM/YYYY"
                   aria-label="From date (DD/MM/YYYY)"
                   value={fromInput}
-                  onChange={(e) => setFromInput(e.target.value)}
+                  onChange={(e) => setFromInput(formatDateEntry(e.target.value))}
                 />
               </label>
               <label>
@@ -952,7 +959,7 @@ export default function HomeCellWorkspace({
                   placeholder="DD/MM/YYYY"
                   aria-label="To date (DD/MM/YYYY)"
                   value={toInput}
-                  onChange={(e) => setToInput(e.target.value)}
+                  onChange={(e) => setToInput(formatDateEntry(e.target.value))}
                 />
               </label>
               <button
@@ -2040,6 +2047,7 @@ export default function HomeCellWorkspace({
                                   requestId.current = crypto.randomUUID();
                                 const ok = await write({
                                   ...Object.fromEntries(f),
+                                  ...(!chosen ? visitorDates : {}),
                                   action: "visitor",
                                   meeting_id: selectedMeeting.id,
                                   cell_id: selectedMeeting.cell_id,
@@ -2058,6 +2066,7 @@ export default function HomeCellWorkspace({
                                 });
                                 if (ok) {
                                   requestId.current = "";
+                                  setVisitorDates({ birthday: "", anniversary: "" });
                                   setChosen(null);
                                   setPeople(null);
                                 }
@@ -2130,22 +2139,14 @@ export default function HomeCellWorkspace({
                                     Who invited you? (optional)
                                     <input name="invited_by" maxLength={400} />
                                   </label>
-                                  <label>
-                                    Birthday (optional)
-                                    <input
-                                      name="birthday"
-                                      placeholder="MM-DD"
-                                      pattern="[0-9]{2}-[0-9]{2}"
+                                  {(["birthday", "anniversary"] as const).map((key) => (
+                                    <MonthDayPicker
+                                      key={key}
+                                      label={key === "birthday" ? "Birthday" : "Wedding anniversary"}
+                                      value={visitorDates[key]}
+                                      onChange={(value) => setVisitorDates({ ...visitorDates, [key]: value })}
                                     />
-                                  </label>
-                                  <label>
-                                    Anniversary (optional)
-                                    <input
-                                      name="anniversary"
-                                      placeholder="MM-DD"
-                                      pattern="[0-9]{2}-[0-9]{2}"
-                                    />
-                                  </label>
+                                  ))}
                                   <label className="hc-full">
                                     Address / location
                                     <input name="address" maxLength={600} />

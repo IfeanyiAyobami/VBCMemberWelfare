@@ -1,0 +1,72 @@
+/* Shared by Follow Through, Home Cell, Members and Guest registration. */
+fieldset.vbc-milestone,
+.fm-registration-sheet fieldset.vbc-milestone,
+.vj-date-editor > fieldset {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+fieldset.vbc-milestone legend {
+  margin: 0 0 7px;
+  padding: 0;
+  font-size: 0.94rem;
+  font-weight: 500;
+  color: inherit;
+}
+.vbc-month-day {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 8px;
+  max-width: 420px;
+}
+.vbc-milestone .vbc-month-day select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding-inline: 8px;
+  font-size: 16px;
+}
+.vj-celebrations,
+.vj-previous-visit,
+.vj-date-editor,
+.fm-registration-sheet form > fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 14px;
+}
+:is(.vj-previous-visit, .vj-celebrations, .vbc-milestone) small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.vj-previous-visit label,
+.vj-previous-visit select,
+.vj-previous-visit input {
+  min-width: 0;
+  width: 100%;
+}
+.vj-previous-visit :is(select, input) {
+  min-height: 48px;
+  font-size: 16px;
+}
+@media (max-width: 700px) {
+  /* Native date widgets have large intrinsic widths on mobile Safari. */
+  body
+    input:is(
+      [type="date"],
+      [type="time"],
+      [type="month"],
+      [type="datetime-local"]
+    ) {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+  input::-webkit-date-and-time-value {
+    min-height: 1.35em;
+    text-align: left;
+  }
+}

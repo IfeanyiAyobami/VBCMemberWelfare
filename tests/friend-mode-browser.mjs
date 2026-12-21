@@ -38,6 +38,83 @@ export async function runFriendModeBrowser(page, origin) {
       "Friend mode hides bulk import",
     );
 
+    await page.getByRole("button", { name: "Register / import people", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Register a person" });
+    const form = sheet.locator("form");
+    const field = (name) => form.locator('[name="' + name + '"]');
+    const valid = () => form.evaluate((el) => el.checkValidity());
+    const data = () => form.evaluate((el) => Object.fromEntries(new FormData(el)));
+    for (const [name, value] of Object.entries({
+      first: "Ọlá Test", last: "Test-Sample", phone: "08015550011",
+      email: "test+member@example.test", occupation: "Physio", address: "12 Test Road, Flat 3B",
+      note: "Registered at welcome desk.",
+    })) {
+      await field(name).fill(value);
+      assert.equal(await field(name).inputValue(), value);
+    }
+    await field("gender").selectOption("Female");
+    for (const name of ["contactConsent", "emailOptIn", "smsOptIn"]) {
+      await field(name).uncheck();
+      assert(!(name in await data()));
+      await field(name).check();
+    }
+    assert(await valid(), "No previous visit or celebrations are required");
+    await field("birthdayDay").selectOption("31");
+    assert(!await valid(), "A day alone cannot be submitted");
+    await field("birthdayMonth").selectOption("2");
+    assert.equal(await field("birthdayDay").inputValue(), "");
+    assert(!await valid(), "A month alone cannot be submitted");
+    await field("birthdayDay").selectOption("29");
+    assert(await valid(), "Leap day works without a year");
+    await field("birthdayMonth").selectOption({ label: "June" });
+    await field("birthdayDay").selectOption("30");
+    await field("anniversaryMonth").selectOption({ label: "December" });
+    await field("anniversaryDay").selectOption("28");
+    const visit = form.locator(".vj-previous-visit select");
+    await visit.selectOption("exact");
+    assert(!await valid());
+    await field("visitEvidence").fill("They told me in person");
+    await field("previousVisitDate").fill("2099-12-31");
+    assert(!await valid(), "No future visits");
+    await field("previousVisitDate").fill("2025-12-07");
+    await form.getByText(/Visit date: 7 December 2025/).waitFor();
+    assert(await valid());
+    await visit.selectOption("unknown");
+    await field("beforeDate").fill("2025-12-15");
+    await form.getByText(/Visited before: 15 December 2025/).waitFor();
+    assert.equal(await field("previousVisitDate").count(), 0);
+    const unknown = await data();
+    assert(!("previousVisitDate" in unknown) && unknown.previousVisitConfirmed === "true");
+    assert.equal(unknown.beforeDate, "2025-12-15");
+    await visit.selectOption("none");
+    assert(!Object.keys(await data()).some(k => /visit|beforeDate/i.test(k)));
+    await visit.selectOption("exact");
+    assert.equal(await field("previousVisitDate").inputValue(), "2025-12-07");
+    const exact = await data();
+    assert(!("previousVisitConfirmed" in exact || "beforeDate" in exact));
+    assert.deepEqual([exact.birthdayMonth, exact.birthdayDay, exact.anniversaryMonth, exact.anniversaryDay], ["6", "30", "12", "28"]);
+    for (const width of [320, 369, 390, 430]) {
+      await page.setViewportSize({ width, height: 740 });
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+        const overflow = await sheet.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return [...el.querySelectorAll("input:not([type=hidden]), textarea, select")].filter((c) => {
+            const b = c.getBoundingClientRect();
+            return b.left < r.left - 1 || b.right > r.right + 1 || b.width === 0;
+          }).map((c) => c.name || c.outerHTML.slice(0, 50));
+        });
+        assert.deepEqual(overflow, [], "All registration fields fit at " + width + "px in " + theme);
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await field("birthdayMonth").evaluate(el => el.scrollIntoView({block: "center"}));
+    await fmShot("fm-birthday");
+    await field("previousVisitDate").evaluate(el => el.scrollIntoView({block: "center"}));
+    await fmShot("fm-visit");
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    console.log("PASS Friend registration: text, consent, month/day, visit choices, payloads and mobile widths");
+
     // Pick someone the Friend may contact.
     const card = page
       .locator(".fm-card")
@@ -64,6 +141,14 @@ export async function runFriendModeBrowser(page, origin) {
     await page
       .getByRole("heading", { name: `How did it go with ${first}?` })
       .waitFor();
+    await page.getByRole("button", {name:/Asked me to call back/}).click();
+    await page.getByRole("radio",{name:"Pick a time"}).click();
+    await page.getByLabel("Day and time").fill("2027-12-17T18:30");
+    await page.locator(".fm-sheet-body textarea:visible").fill("Call after work");
+    await page.getByRole("button",{name:"‹ Back",exact:true}).click();
+    await page.getByRole("button",{name:/want contact/}).click();
+    await page.getByLabel(/What did they say/).fill("Please stop contacting me.");
+    await page.getByRole("button",{name:"‹ Back",exact:true}).click();
     await page.getByRole("button", { name: /Yes, we spoke/ }).click();
     await page
       .getByRole("heading", { name: `Is ${first} coming to church?` })
@@ -74,6 +159,8 @@ export async function runFriendModeBrowser(page, origin) {
       .filter({ hasText: "coming to church" })
       .waitFor();
     await page.getByRole("radio", { name: "Tuesday", exact: true }).click();
+    await page.getByRole("radio", { name: "Pick a day" }).click();
+    await page.getByLabel("Day and time").fill("2027-11-25T11:30");
     await page.getByRole("radio", { name: "Next week", exact: true }).click();
     await page
       .getByLabel(/Anything to remember/)
@@ -110,6 +197,9 @@ export async function runFriendModeBrowser(page, origin) {
     await page
       .getByRole("heading", { name: `Which service did ${first} come to?` })
       .waitFor();
+    await page.getByRole("radio", { name: "An earlier service" }).click();
+    await page.locator('.fm-app input[type="date"]:visible').fill("2025-12-07");
+    await page.locator(".fm-app select:visible").selectOption({ index: 1 });
     await page.getByRole("radio").first().click();
     const block = (route) =>
       route.request().method() === "POST"

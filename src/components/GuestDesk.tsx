@@ -1,4 +1,5 @@
 "use client";
+import MonthDayPicker from "./MonthDayPicker";
 import {
   useEffect,
   useRef,
@@ -580,6 +581,22 @@ function GuestEditor({
         {step < 3 ? (
           <div className="fields-grid">
             {groups[step].map((key) => {
+              if (key === "birthday" || key === "anniversary") {
+                return (
+                  <MonthDayPicker
+                    key={key}
+                    id={"guest-" + key}
+                    label={key === "birthday" ? "Birthday" : "Wedding anniversary"}
+                    value={draft[key]}
+                    disabled={busy}
+                    error={errors[key]}
+                    onChange={(value) => {
+                      setDraft({ ...draft, [key]: value });
+                      setErrors({ ...errors, [key]: "" });
+                    }}
+                  />
+                );
+              }
               const required = [
                   "surname",
                   "other_names",
@@ -655,11 +672,6 @@ function GuestEditor({
                       }
                       max={key === "visit_date" ? todayInLagos() : undefined}
                       maxLength={GUEST_LIMITS[key]}
-                      placeholder={
-                        ["birthday", "anniversary"].includes(key)
-                          ? "e.g. 07-22"
-                          : undefined
-                      }
                     />
                   )}{" "}
                   {errors[key] && (

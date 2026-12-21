@@ -36,6 +36,9 @@ const compile = async (src, out) => {
     })
     .outputText.replace('"./JourneyImport"', '"./.friend-csv-test.mjs"')
     .replace('"./JourneyExtensions"', '"./.friend-fields-test.mjs"')
+    .replaceAll('"@/lib/members/model"', '"./src/lib/members/model.ts"')
+    .replaceAll('"./JourneyCelebrationDates"', '"./.friend-dates-test.mjs"')
+    .replaceAll('"./MonthDayPicker"', '"./.friend-picker-test.mjs"')
     .replaceAll('"@/lib/journey/model"', '"./src/lib/journey/model.ts"')
     .replaceAll('"@/lib/journey/intake"', '"./src/lib/journey/intake.ts"');
   const p = new URL("../" + out, import.meta.url);
@@ -43,6 +46,8 @@ const compile = async (src, out) => {
   await writeFile(p, code);
   return p;
 };
+await compile("src/components/MonthDayPicker.tsx", ".friend-picker-test.mjs");
+await compile("src/components/JourneyCelebrationDates.tsx", ".friend-dates-test.mjs");
 await compile(
   "src/components/JourneyExtensions.tsx",
   ".friend-fields-test.mjs",

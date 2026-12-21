@@ -97,6 +97,10 @@ export async function journeyMock(req, res, url, auth, json) {
   const joinCall = url.pathname.endsWith("care_journey_join");
   if (joinCall) d.p_action = "join";
   const admin = auth.user.role === "administrator";
+  if (url.pathname.endsWith("care_journey_celebration_dates")) {
+    json(res, 200, d.p_data || { birthdayMonth: 2, birthdayDay: 29 });
+    return true;
+  }
   if (url.pathname.endsWith("care_journey_can_register")) {json(res,200,true);return true;}
   if (url.pathname.endsWith("care_journey_report")) {
     const rows = records
@@ -437,6 +441,17 @@ export async function runJourneyBrowser(page, origin) {
   await page.getByLabel("Care note", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Contact log", exact: true }).click();
+  const editor = page.locator(".vj-date-editor");
+  await editor.getByLabel("Wedding anniversary month").selectOption("12");
+  assert.equal(await editor.getByLabel("Birthday month").inputValue(), "2");
+  assert.equal(await editor.getByLabel("Birthday day").inputValue(), "29");
+  assert(!await editor.evaluate(el => el.checkValidity()));
+  await editor.getByLabel("Wedding anniversary day").selectOption("28");
+  const savedDates = page.waitForRequest(r => r.url().endsWith("/api/journey/celebration-dates") && r.method() === "POST");
+  await editor.getByRole("button", { name: "Save celebration dates" }).click();
+  assert.deepEqual((await savedDates).postDataJSON().data, { birthdayMonth: "2", birthdayDay: "29", anniversaryMonth: "12", anniversaryDay: "28" });
+  await editor.getByText(/Saved to the central directory/).waitFor();
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('button',{name:'Community',exact:true}).click();
   await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));

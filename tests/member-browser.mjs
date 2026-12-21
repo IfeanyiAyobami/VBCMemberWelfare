@@ -89,8 +89,15 @@ export async function runMemberBrowser(origin) {
     await page.locator("#record-first").fill("UI Review");
     await page.locator("#record-last").fill("Fixture");
     await page.locator("#record-email").fill("ui.review@example.test");
+    await page.locator("#record-phone").fill("08015550976");
+    await page.locator("#record-joined").fill("2025-06-01");
+    await page.locator("#record-status").selectOption("visitor");
+    await page.locator("#record-occupation").fill("Physio");
+    await page.locator("#record-address").fill("Flat 3B, 12 Test Road");
+    await page.locator("#record-anniversary").selectOption("12");
+    await page.getByLabel("Wedding anniversary day", { exact: true }).selectOption("28");
     await page.locator("#record-birthday").selectOption("02");
-    await page.getByLabel("Birthday day", { exact: true }).fill("29");
+    await page.getByLabel("Birthday day", { exact: true }).selectOption("29");
     await page
       .getByRole("button", { name: "Save member", exact: true })
       .click();
@@ -120,6 +127,9 @@ export async function runMemberBrowser(origin) {
       .getByRole("button", { name: "Edit profile", exact: true })
       .click();
     await page.locator("#record-first").fill("UI Edited");
+    assert.equal(await page.locator("#record-anniversary").inputValue(), "12");
+    assert.equal(await page.getByLabel("Wedding anniversary day", { exact: true }).inputValue(), "28");
+    assert.equal(await page.locator("#record-address").inputValue(), "Flat 3B, 12 Test Road");
     await page
       .getByRole("button", { name: "Save member", exact: true })
       .click();

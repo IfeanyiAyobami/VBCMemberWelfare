@@ -1,4 +1,5 @@
 "use client";
+import MonthDayPicker, { monthNames as months } from "./MonthDayPicker";
 import MemberIntegration from "./MemberIntegration";
 
 import {
@@ -44,20 +45,6 @@ const roleLabels = {
   viewer: "Viewer",
   followup_worker: "Follow Through Worker",
 };
-const months = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 function Icon({ name }: { name: string }) {
   const paths: Record<string, string> = {
     overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
@@ -342,7 +329,8 @@ export default function MemberDesk({
           <button
             type="button"
             className="member-nav-shade"
-            aria-label="Close navigation"
+            aria-label="Dismiss menu"
+            tabIndex={-1}
             onClick={() => setMenuOpen(false)}
           />
         )}
@@ -351,6 +339,19 @@ export default function MemberDesk({
           id="sidebar"
           aria-label="Primary navigation"
         >
+          {menuOpen && (
+            <button
+              type="button"
+              className="member-nav-close"
+              aria-label="Close navigation"
+              onClick={() => {
+                setMenuOpen(false);
+                document.getElementById("menu-toggle")?.focus();
+              }}
+            >
+              <span aria-hidden="true">×</span> Close
+            </button>
+          )}
           <a className="brand" href="/overview">
             <span className="logo-box">
               <img
@@ -431,7 +432,9 @@ export default function MemberDesk({
               className="icon-button menu-button"
               id="menu-toggle"
               aria-controls="sidebar"
-              aria-label={menuOpen ? "Close navigation" : "Open navigation"}
+              aria-label="Open navigation"
+              aria-hidden={menuOpen}
+              tabIndex={menuOpen ? -1 : 0}
               aria-expanded={menuOpen}
               disabled={!hydrated}
               onClick={() => setMenuOpen((v) => !v)}
@@ -1067,63 +1070,15 @@ function MemberEditor({
     );
   }
   function milestone(key: "birthday" | "anniversary", label: string) {
-    const [month = "", day = ""] = draft[key].split("-");
     return (
-      <fieldset className="member-milestone">
-        <legend>{label}</legend>
-        <div className="member-date-pair">
-          <label>
-            <span className="sr-only">{label} month</span>
-            <select
-              id={"record-" + key}
-              value={month}
-              disabled={pending}
-              aria-invalid={!!fields[key]}
-              aria-describedby={fields[key] ? "error-" + key : undefined}
-              onChange={(event) =>
-                change(
-                  key,
-                  event.target.value ? event.target.value + "-" + day : "",
-                )
-              }
-            >
-              <option value="">Month</option>
-              {months.map((name, i) => (
-                <option key={name} value={String(i + 1).padStart(2, "0")}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="sr-only">{label} day</span>
-            <input
-              type="number"
-              placeholder="Day"
-              min="1"
-              max="31"
-              value={day ? Number(day) : ""}
-              disabled={pending}
-              aria-invalid={!!fields[key]}
-              onChange={(event) =>
-                change(
-                  key,
-                  month +
-                    "-" +
-                    (event.target.value
-                      ? event.target.value.padStart(2, "0")
-                      : ""),
-                )
-              }
-            />
-          </label>
-        </div>
-        {fields[key] && (
-          <small id={"error-" + key} className="member-field-error">
-            {fields[key]}
-          </small>
-        )}
-      </fieldset>
+      <MonthDayPicker
+        id={"record-" + key}
+        label={label}
+        value={draft[key]}
+        onChange={(value) => change(key, value)}
+        disabled={pending}
+        error={fields[key]}
+      />
     );
   }
   return (

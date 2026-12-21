@@ -60,12 +60,28 @@ export async function runGuestBrowser(origin) {
     check("Guest intake shows required-field validation");
     await page.locator("#guest-surname").fill("Fixture");
     await page.locator("#guest-other_names").fill(first);
+    await page.locator("#guest-visit_date").fill("2025-06-01");
+    await page.locator("#guest-occupation").fill("Physio");
+    await page.locator("#guest-gender").selectOption("Female");
+    await page.locator("#guest-age_range").selectOption("25-34");
+    await page.locator("#guest-marital_status").selectOption("Married");
     await d.getByRole("button", { name: "Continue", exact: true }).click();
     await page.locator("#guest-phone").fill("08015550021");
     await page.locator("#guest-email").fill(email);
-    await page.locator("#guest-birthday").fill("02-29");
+    await page.locator("#guest-whatsapp").fill("08015550021");
+    await page.locator("#guest-residential_address").fill("12 Test Road, Flat 3B");
+    await page.locator("#guest-anniversary").selectOption("12");
+    await page.getByLabel("Wedding anniversary day", { exact: true }).selectOption("28");
+    await page.locator("#guest-birthday").selectOption("02");
+    await d.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.locator("#guest-birthday[aria-invalid=true]").waitFor();
+    await page.getByLabel("Birthday day", { exact: true }).selectOption("29");
     await d.getByRole("button", { name: "Continue", exact: true }).click();
     await page.locator("#guest-home_visit").selectOption("Yes");
+    await page.locator("#guest-born_again").selectOption("Yes");
+    await page.locator("#guest-discovery_source").selectOption("Family");
+    await page.locator("#guest-discovery_details").fill("Test invitation");
+    await page.locator("#guest-invited_by").fill("Fixture relative");
     await d.getByRole("button", { name: "Continue", exact: true }).click();
     check(
       "New staff guest cards use all initial preferences ON when email is present",

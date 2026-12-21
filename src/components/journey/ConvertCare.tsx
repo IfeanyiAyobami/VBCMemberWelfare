@@ -413,7 +413,7 @@ function ConvertDetail({ id, coordinator, counsellors, send, onBack }: { id: str
           <div className="cv-grid two">
             <label className="cv-field">How<select value={c.method} onChange={(e) => setC({ ...c, method: e.target.value })}>{METHODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
             <label className="cv-field">What happened<select value={c.outcome} onChange={(e) => setC({ ...c, outcome: e.target.value })}>{OUTCOMES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-            <label className="cv-field">When<input type="datetime-local" max={nowLocal()} value={c.at || nowLocal()} onChange={(e) => setC({ ...c, at: e.target.value })} /></label>
+            <label className="cv-field">When<input type="datetime-local" max={nowLocal()} required value={c.at ?? nowLocal()} onChange={(e) => setC({ ...c, at: e.target.value })} /></label>
             <label className="cv-field">Next check-up<input type="date" min={lagosToday()} value={c.nextOn || ""} onChange={(e) => setC({ ...c, nextOn: e.target.value })} /></label>
           </div>
           <label className="cv-field">Notes<small>{c.outcome === "no_further_contact" ? "Required: write down what they asked." : "Prayer points, support needed, how they are doing."}</small><textarea required={c.outcome === "no_further_contact"} value={c.note || ""} maxLength={2000} onChange={(e) => setC({ ...c, note: e.target.value })} /></label>
@@ -476,24 +476,24 @@ function ConvertDetail({ id, coordinator, counsellors, send, onBack }: { id: str
 }
 
 function StepsEditor({ initial, send, onSaved }: { initial: { key: string; label: string; days: number; sort: number; active: boolean }[]; send: ReturnType<typeof useSender>; onSaved: () => void }) {
-  const [steps, setSteps] = useState(initial);
+  const [steps, setSteps] = useState(() => initial?.map((s) => ({ ...s, days: String(s.days) })));
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   if (!steps) return <p className="cv-muted">Loading…</p>;
   return (
-    <form className="cv-grid" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(""); try { await send("steps_config", { steps }); onSaved(); } catch (x) { setErr(x instanceof Error ? x.message : "Not saved."); } finally { setBusy(false); } }}>
+    <form className="cv-grid" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(""); try { await send("steps_config", { steps: steps.map(s => ({ ...s, days: Number(s.days) })) }); onSaved(); } catch (x) { setErr(x instanceof Error ? x.message : "Not saved."); } finally { setBusy(false); } }}>
       {err && <p className="cv-alert" role="alert">{err}</p>}
       {steps.map((s, i) => (
         <div key={s.key} className="cv-grid two" style={{ alignItems: "end" }}>
           <label className="cv-field">Step {i + 1}<input value={s.label} maxLength={120} required onChange={(e) => setSteps(steps.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} /></label>
           <div className="cv-row">
-            <label className="cv-field" style={{ flex: 1 }}>Days after start<input inputMode="numeric" value={s.days} onChange={(e) => setSteps(steps.map((x, j) => (j === i ? { ...x, days: Number(e.target.value.replace(/\D/g, "") || 0) } : x)))} /></label>
+            <label className="cv-field" style={{ flex: 1 }}>Days after start<input type="number" inputMode="numeric" required min={0} max={365} step={1} value={s.days} onChange={(e) => setSteps(steps.map((x, j) => (j === i ? { ...x, days: e.target.value } : x)))} /></label>
             <div className="cv-choice"><label><input type="checkbox" checked={s.active} onChange={(e) => setSteps(steps.map((x, j) => (j === i ? { ...x, active: e.target.checked } : x)))} /> In use</label></div>
           </div>
         </div>
       ))}
       <div className="cv-row">
-        <button type="button" className="cv-btn" onClick={() => setSteps([...steps, { key: "step_" + Date.now().toString(36), label: "", days: 7, sort: (steps.length + 1) * 10, active: true }])}>
+        <button type="button" className="cv-btn" onClick={() => setSteps([...steps, { key: "step_" + Date.now().toString(36), label: "", days: "7", sort: (steps.length + 1) * 10, active: true }])}>
           Add a step
         </button>
         <button className="cv-btn primary" disabled={busy || !steps.length}>Save checklist</button>

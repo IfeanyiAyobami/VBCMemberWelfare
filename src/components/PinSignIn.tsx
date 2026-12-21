@@ -150,7 +150,10 @@ export default function PinSignIn({
             <input
               id="hcl-email"
               type={mode === "recover" ? "email" : "text"}
-              inputMode={mode === "recover" ? "email" : "tel"}
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               autoComplete="username"
               required
               maxLength={254}

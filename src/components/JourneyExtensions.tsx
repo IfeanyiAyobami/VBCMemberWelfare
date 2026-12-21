@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
+import { todayInLagos } from "@/lib/members/model";
+import { blankCelebrations, CelebrationFields } from "./JourneyCelebrationDates";
 import {
   visitPurposes,
   type JourneyDetail,
@@ -7,13 +9,74 @@ import {
   type JourneyPerson,
   type JourneyReport,
 } from "@/lib/journey/model";
-const d = (v: string | null | undefined) =>
+const d = (v: string | null | undefined, style: "medium" | "long" = "medium") =>
   v
     ? new Intl.DateTimeFormat("en-NG", {
         timeZone: "Africa/Lagos",
-        dateStyle: "medium",
+        dateStyle: style,
       }).format(new Date(v.length === 10 ? v + "T12:00:00Z" : v))
     : "Not recorded";
+function PreviousVisitFields() {
+  const [mode, setMode] = useState("none");
+  const [exactDate, setExactDate] = useState("");
+  const [beforeDate, setBeforeDate] = useState(todayInLagos);
+  const [evidence, setEvidence] = useState("");
+  const exact = mode === "exact";
+  const selected = exact ? exactDate : beforeDate;
+  return (
+    <div className="vj-wide vj-previous-visit">
+      <h3>3. Previous VBC visit · optional</h3>
+      <label>
+        What do you know about their visit?
+        <select value={mode} onChange={(e) => setMode(e.target.value)}>
+          <option value="none">No visit to record</option>
+          <option value="exact">I know the visit date</option>
+          <option value="unknown">Visited, date unknown</option>
+        </select>
+      </label>
+      {mode !== "none" && (
+        <>
+          {!exact && <input type="hidden" name="previousVisitConfirmed" value="true" />}
+          <label>
+            {exact ? "Actual VBC church visit date" : "They visited before this date"}
+            <small>
+              {exact
+                ? "Tap to choose the day they came to church."
+                : "Choose a date after their visit. We won’t record it as the day they came."}
+            </small>
+            <input
+              key={mode}
+              name={exact ? "previousVisitDate" : "beforeDate"}
+              type="date"
+              max={todayInLagos()}
+              required
+              value={selected}
+              onChange={(e) => (exact ? setExactDate : setBeforeDate)(e.target.value)}
+            />
+            <small aria-live="polite">
+              {selected && /^\d{4}-\d{2}-\d{2}$/.test(selected)
+                ? (exact ? "Visit date: " : "Visited before: ") + d(selected, "long")
+                : ""}
+            </small>
+          </label>
+          <label>
+            How do you know they visited?
+            <input
+              name="visitEvidence"
+              required
+              minLength={3}
+              maxLength={2000}
+              value={evidence}
+              onChange={(e) => setEvidence(e.target.value)}
+              placeholder="e.g. They told me in person"
+            />
+          </label>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function DirectRegistrationFields() {
   const [query, setQuery] = useState(""),
     [results, setResults] = useState<JourneyPerson[]>([]),
@@ -21,7 +84,6 @@ export function DirectRegistrationFields() {
     [message, setMessage] = useState(""),
     [loading, setLoading] = useState(false),
     [identity, setIdentity] = useState(false),
-    [undated, setUndated] = useState(false),
     [draft, setDraft] = useState({
       first: "",
       last: "",
@@ -30,10 +92,7 @@ export function DirectRegistrationFields() {
       occupation: "",
       address: "",
       gender: "",
-      birthdayMonth: "",
-      birthdayDay: "",
-      anniversaryMonth: "",
-      anniversaryDay: "",
+      ...blankCelebrations,
       contactConsent: true,
       emailOptIn: true,
       smsOptIn: true,
@@ -172,26 +231,10 @@ export function DirectRegistrationFields() {
               <option value="Female">Female</option>
             </select>
           </label>
-          {(
-            [
-              ["birthdayMonth", "Birthday month", 12],
-              ["birthdayDay", "Birthday day", 31],
-              ["anniversaryMonth", "Wedding anniversary month", 12],
-              ["anniversaryDay", "Wedding anniversary day", 31],
-            ] as const
-          ).map(([key, label, max]) => (
-            <label key={key}>
-              {label} · optional
-              <input
-                type="number"
-                name={key}
-                min={1}
-                max={max}
-                value={draft[key]}
-                onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-              />
-            </label>
-          ))}
+          <CelebrationFields
+            values={draft}
+            onChange={(change) => setDraft({ ...draft, ...change })}
+          />
           <label>
             Occupation · optional
             <input
@@ -250,40 +293,7 @@ export function DirectRegistrationFields() {
           </label>
         </>
       )}
-      <h3 className="vj-wide">3. Known previous visit · optional</h3>
-      <label className="vj-wide vj-check">
-        <input
-          type="checkbox"
-          name="previousVisitConfirmed"
-          value="true"
-          checked={undated}
-          onChange={(e) => setUndated(e.target.checked)}
-        />
-        A previous VBC visit is known, but its exact date is unknown.
-      </label>
-      <label>
-        Known to have visited before · not the visit date
-        <input
-          type="date"
-          name="beforeDate"
-          disabled={!undated}
-          defaultValue={new Date().toLocaleDateString("en-CA", {
-            timeZone: "Africa/Lagos",
-          })}
-        />
-      </label>
-      <label>
-        Actual VBC church visit date
-        <input name="previousVisitDate" type="date" disabled={undated} />
-      </label>
-      <label>
-        How the previous visit is known
-        <input
-          name="visitEvidence"
-          maxLength={2000}
-          placeholder="For example, visitor reported by phone"
-        />
-      </label>
+      <PreviousVisitFields />
       <label className="vj-wide">
         Registration source / evidence
         <textarea
@@ -291,15 +301,13 @@ export function DirectRegistrationFields() {
           required
           minLength={5}
           maxLength={2000}
+          placeholder="Required · e.g. Registered at the welcome desk"
           rows={3}
         />
       </label>
       <p className="vj-hint vj-wide">
-        Registration is allowed without a first-timer form or a known visit
-        date. Leave unknown attendance blank. Official joining is a separate
-        Coordinator action after one previous VBC visit; the first-time same-day
-        exception is still unconfirmed. Existing records keep their contact
-        preferences.
+        You can register someone without a visit date. The Coordinator records
+        official membership separately. Existing contact preferences stay the same.
       </p>
     </>
   );

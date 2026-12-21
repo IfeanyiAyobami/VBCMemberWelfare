@@ -225,28 +225,10 @@
   margin-top: 6px;
   line-height: 1.5;
 }
-.member-milestone {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-.member-milestone legend {
-  margin-bottom: 7px;
-  font-weight: 500;
-  font-size: 0.8rem;
-}
-.member-date-pair {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px;
-  gap: 10px;
-}
-.member-date-pair label {
-  min-width: 0;
-}
 .member-editor [aria-invalid="true"] {
   border-color: var(--red);
 }
+.member-nav-close,
 .member-nav-shade {
   display: none;
 }
@@ -273,6 +255,22 @@
   border-color: #ffadb7;
 }
 @media (max-width: 960px) {
+  .member-nav-close {
+    display: flex;
+    align-items: center;
+    align-self: flex-end;
+    gap: 8px;
+    margin: -12px 0 8px;
+    padding: 0 12px;
+    min-height: 48px;
+    color: white;
+    background: #ffffff14;
+    border: 1px solid #ffffff55;
+    border-radius: 12px;
+  }
+  .member-nav-close span {
+    font-size: 1.5rem;
+  }
   .member-nav-shade {
     display: block;
     position: fixed;

@@ -1,6 +1,7 @@
 "use client";
 import {useRef,useState,useEffect} from "react";
 import {parseOnboardingCSV,onboardingHeaders,type OnboardRow} from "@/lib/home-cell/onboarding";
+import MonthDayPicker from "../MonthDayPicker";
 import {todayInLagos} from "@/lib/members/model";
 type Cell={id:string;name:string};
 type Preview={index:number;status:string;message:string;name?:string;current_cells?:string[];row?:OnboardRow};
@@ -32,7 +33,11 @@ export default function MemberOnboarding({cells,scope,onSaved}:{cells:Cell[];sco
  {selected&&<p>Selected: <b>{selected.other_names} {selected.surname}</b></p>}</>}
  {mode==='new'&&<div className="hc-form-grid">
  <p className="hc-full hc-muted">New records use “New member” status. Existing church membership status is never changed by this form.</p>
- {([['first','Other names'],['last','Surname'],['phone','Phone'],['email','Email'],['occupation','Occupation'],['address','Residential address'],['birthday','Birthday (MM-DD)'],['anniversary','Anniversary (MM-DD)'],['joined','First church visit date']] as const).map(([key,label])=><label key={key}>{label}<input type={key==='email'?'email':key==='joined'?'date':'text'} value={form[key]} maxLength={key==='address'?600:key==='email'?254:150} onChange={e=>{setForm({...form,[key]:e.target.value});invalidate();}}/></label>)}
+ {([['first','Other names'],['last','Surname'],['phone','Phone'],['email','Email'],['occupation','Occupation'],['address','Residential address'],['joined','First church visit date']] as const).map(([key,label])=><label key={key}>{label}<input type={key==='email'?'email':key==='phone'?'tel':key==='joined'?'date':'text'} value={form[key]} maxLength={key==='address'?600:key==='email'?254:150} onChange={e=>{setForm({...form,[key]:e.target.value});invalidate();}}/></label>)}
+ {(["birthday","anniversary"] as const).map(key => (
+   <MonthDayPicker key={key} label={key==="birthday"?"Birthday":"Wedding anniversary"}
+     value={form[key]} onChange={value=>{setForm({...form,[key]:value});invalidate();}} />
+ ))}
  <label><input type="checkbox" checked={form.email_opt_in} onChange={e=>{setForm({...form,email_opt_in:e.target.checked});invalidate();}}/>Email updates</label><label><input type="checkbox" checked={form.sms_opt_in} onChange={e=>{setForm({...form,sms_opt_in:e.target.checked});invalidate();}}/>SMS updates</label>
  </div>}
  {mode==='csv'&&<><p>Upload up to 100 rows. New records need names and at least one phone or email. Existing members can also be identified by member_id. Birthdays and anniversaries use MM-DD; dates use YYYY-MM-DD. Leave optional fields blank.</p><button type="button" className="hc-secondary" onClick={()=>{const blob=new Blob([onboardingHeaders.join(',')+'\r\n'],{type:'text/csv;charset=utf-8'});const href=URL.createObjectURL(blob);const a=document.createElement('a');a.href=href;a.download='VBC_Home_Cell_Members_Template.csv';a.click();URL.revokeObjectURL(href);}}>Download CSV template</button>
