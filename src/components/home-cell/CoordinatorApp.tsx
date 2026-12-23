@@ -55,8 +55,12 @@ import MemberTransfers from "./MemberTransfers";
 import AuditHistory from "./AuditHistory";
 import "./workspace.css";
 import "./coordinator.css";
+import "./import-review.css";
+import dynamic from "next/dynamic";
 import { VerificationProgress } from "./MemberVerification";
 import MobileDock from "../mobile/MobileDock";
+
+const ImportReview = dynamic(() => import("./ImportReview"), { loading: () => <p role="status">Opening data review…</p> });
 
 export type View =
   | "home"
@@ -245,7 +249,7 @@ export default function CoordinatorApp({
     [memberQ, setMemberQ] = useState(""),
     [memberFilter, setMemberFilter] = useState("all"),
     [memberLimit, setMemberLimit] = useState(60),
-    [peopleTab, setPeopleTab] = useState<"members" | "visitors" | "moves" | "verification">(
+    [peopleTab, setPeopleTab] = useState<"members" | "visitors" | "moves" | "verification" | "review">(
       "members",
     ),
     [visitFilter, setVisitFilter] = useState("all"),
@@ -1525,7 +1529,7 @@ export default function CoordinatorApp({
           label={`${data!.memberships.length} members · ${data!.visits.length} recent visitors`}
           title="People"
         />
-        <div className="cx-tabs" role="tablist">
+        <div className="cx-tabs cx-people-tabs" role="tablist">
           <button
             role="tab"
             aria-selected={peopleTab === "members"}
@@ -1551,7 +1555,12 @@ export default function CoordinatorApp({
             <button role="tab" aria-selected={peopleTab === "verification"}
               onClick={() => setPeopleTab("verification")}>Verification</button>
           )}
+          {!data!.leaderLoginOnly && data!.assignments.some(a => a.role==="coordinator") && (
+            <button role="tab" aria-selected={peopleTab==="review"} onClick={()=>setPeopleTab("review")}>Data review</button>
+          )}
         </div>
+        {peopleTab==="review" && !data!.leaderLoginOnly && data!.assignments.some(a=>a.role==="coordinator") &&
+          <ImportReview icon={n => <Icon n={n} s={22} />} roster={data!.memberships} onChange={load} onProgress={()=>setPeopleTab("verification")} />}
         {peopleTab === "verification" && <VerificationProgress />}
         {peopleTab === "members" && (
           <>

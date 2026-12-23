@@ -1,0 +1,249 @@
+.cx-app .ir {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  color: var(--fg);
+  font-size: 17px;
+  line-height: 1.5;
+  scroll-margin-top: 90px;
+  overflow-wrap: anywhere;
+  padding-bottom: 80px;
+}
+.cx-app .ir * {
+  min-width: 0;
+}
+.cx-app .ir h2 {
+  font-size: clamp(21px, 3vw, 29px);
+  line-height: 1.22;
+  letter-spacing: -0.03em;
+}
+.cx-app .ir h3 {
+  font-size: 20px;
+}
+.cx-app .ir :is(p, dl, dd) {
+  margin: 0;
+}
+.cx-app .ir small,
+.cx-app .ir-eyebrow {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.cx-app .ir-eyebrow {
+  font-weight: 600;
+}
+.cx-app .ir :is(button, summary) {
+  cursor: pointer;
+  min-height: 48px;
+}
+.cx-app .ir summary {
+  padding: 12px 0;
+  font-weight: 600;
+}
+.cx-app .ir-line,
+.cx-app .ir dl > div,
+.cx-app .ir-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cx-app .ir dl > div {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cx-app .ir dd {
+  font-weight: 600;
+}
+.cx-app .ir-btn {
+  border: 1px solid var(--line);
+  color: var(--fg);
+  background: var(--card);
+  border-radius: 16px;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 10px 15px;
+  white-space: normal;
+  max-width: 100%;
+}
+.cx-app .ir-btn.primary {
+  background: #000956;
+  color: white;
+  min-height: 56px;
+  font-size: 16px;
+}
+.cx-app.cx-dark .ir-btn.primary {
+  background: #cfd7ff;
+  color: #000956;
+}
+.cx-app .ir-btn:disabled {
+  background: var(--soft);
+  color: var(--muted);
+  cursor: default;
+}
+.cx-app .ir-hero {
+  background: linear-gradient(125deg, #000956, #2639ac);
+  border: 1px solid #525fa9;
+  border-radius: 22px;
+  padding: 20px;
+  color: #fff;
+}
+.cx-app .ir-hero small {
+  color: #edf1ff;
+}
+.cx-app .ir-hero strong {
+  font-size: 34px;
+  line-height: 1.15;
+  display: block;
+}
+.cx-app .ir-hero button {
+  background: #fff;
+  color: #000956;
+}
+.cx-app .ir-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+}
+.cx-app :is(.ir-card, .ir-panel) {
+  background: var(--card);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 17px;
+  text-align: left;
+  white-space: normal;
+  display: grid;
+  gap: 12px;
+}
+.cx-app .ir-card {
+  grid-template-columns: 42px 1fr auto;
+  align-items: center;
+  width: 100%;
+}
+.cx-app .ir-entry {
+  grid-template-columns: 1fr auto;
+}
+.cx-app .ir-card:hover {
+  border-color: var(--muted);
+}
+.cx-app .ir-card b {
+  font-weight: 600;
+  font-size: 16px;
+}
+.cx-app .ir-card strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.cx-app .ir-symbol {
+  background: var(--info-bg);
+  color: var(--info);
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 14px;
+}
+.cx-app .ir-panel,
+.cx-app .ir-fields,
+.cx-app .ir fieldset:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-content: start;
+}
+.cx-app .ir-form {
+  scroll-margin-top: 100px;
+  width: 100%;
+  max-width: 680px;
+  justify-self: center;
+}
+.cx-app .ir fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+.cx-app .ir [hidden] {
+  display: none;
+}
+.cx-app .ir label {
+  display: grid;
+  gap: 7px;
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 600;
+}
+.cx-app .ir :is(input:not([type="checkbox"]), select, textarea) {
+  border: 1px solid var(--muted);
+  background: var(--card);
+  color: var(--fg);
+  border-radius: 14px;
+  min-height: 52px;
+  padding: 11px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  width: 100%;
+  max-width: 100%;
+}
+.cx-app .ir option {
+  color: var(--fg);
+  background: var(--card);
+}
+.cx-app .ir textarea::placeholder,
+.cx-app .ir input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.cx-app .ir .ir-check {
+  grid-template-columns: 28px 1fr;
+  min-height: 48px;
+  align-items: center;
+}
+.cx-app .ir .ir-check input {
+  width: 23px;
+  height: 23px;
+}
+.cx-app .ir :is(.ir-good, .ir-warn) {
+  padding: 14px;
+  border-radius: 14px;
+  font-size: 15px;
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.cx-app .ir .ir-warn {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+@media (max-width: 1100px) {
+  html body .cx-app .cx-people-tabs:has(button:nth-child(5)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: 18px;
+    overflow: visible;
+  }
+  html body .cx-app .cx-people-tabs:has(button:nth-child(5)) button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+    padding: 9px 6px;
+  }
+  html body .cx-app .cx-people-tabs button:nth-child(5) {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 400px) {
+  .cx-app .ir-card,
+  .cx-app .ir-panel {
+    padding: 13px;
+    gap: 10px;
+  }
+  .cx-app .ir-card:not(.ir-entry) {
+    grid-template-columns: 34px 1fr auto;
+  }
+  .cx-app .ir-card small {
+    font-size: 13px;
+  }
+}

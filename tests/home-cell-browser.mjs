@@ -142,6 +142,7 @@ const leadershipAssignments = [];
 const passwordOperations = new Map();
 let passwordProviderFailure = false;
 let passwordAuditFailure = false;
+const reviewWrites=[];
 let testNonAdmin = false;
 const onboardingRoster = [
   {
@@ -231,6 +232,16 @@ const mock = createServer(async (req, res) => {
     ];
     res.setHeader("Content-Range", "0-0/1");
     return json(res, 200, rows);
+  }
+  if (url.pathname === "/rest/v1/rpc/hco_import_review") {
+    let raw="";
+    for await(const c of req)raw+=c;
+    const body=JSON.parse(raw);
+    if(body.p_action!=="read"){reviewWrites.push(body); return json(res,200,{ok:true});}
+    const section=body.p_data.section;
+    const rows=section==="attendance"?[{section,id:"mark:3",revision:2,state:"open",title:"Example Person",context:"Example North",info:{date:"2026-07-19",service:"home_cell",first:1,second:2,left:"absent",right:"present"}}]:
+      section==="finance"?[{section,id:"money:1",revision:1,state:"open",title:"Test North",context:"Sample",info:{income:15000,sent:0,expenses:250,retained:14000,variance:750,balanced:false}}]:[];
+    return json(res,200,{counts:{attendance:99,finance:15,people:20,contacts:39,duplicates:8,visits:4,cells:17,history:0},rows,cells:[],done:0});
   }
   if (url.pathname === "/rest/v1/rpc/hco_member_verification") {
     let raw = "";
@@ -1756,6 +1767,7 @@ try {
     assert.equal(verifiedRows.get(uid(730)).attending,"no");
     assert(memberChecks.every(b=>b.p_actor===me));
     assert.equal(await page.locator('a[href="tel:08015550189"]').count(),1);
+    assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/import-review")).status),403);
     assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/member-verification?action=progress")).status),403);
     console.log("PASS leader verifies own member, saves pending, resolves conflicts, updates roster and cannot open progress");
 
@@ -2164,6 +2176,34 @@ try {
       await page.getByLabel("Filter verification").selectOption("stopped");
       assert.equal(await page.locator(".mv-progress article").count(),1);
       assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/member-verification?action=list")).status),403);
+      await page.getByRole("tab",{name:"Data review",exact:true}).click();
+      const centre=page.locator(".ir");
+      await centre.getByText("Review decisions completed").waitFor();
+      await verifyLayout("review-centre",".ir :is(input,select,button):visible");
+      await centre.getByRole("button",{name:/Attendance/}).click();
+      await centre.getByRole("button",{name:/Example Person/}).click();
+      await centre.getByRole("combobox",{name:"Decision",exact:true}).selectOption("mark");
+      await centre.getByLabel("Verified attendance").selectOption("present");
+      await centre.getByLabel(/Reason or evidence/).fill("Matched paper register");
+      await verifyLayout("review-attendance",".ir :is(input,select,button,textarea):visible");
+      await centre.getByRole("button",{name:"Check decision"}).click();
+      await centre.getByRole("button",{name:"Change decision"}).click();
+      assert.equal(await centre.getByLabel("Verified attendance").inputValue(),"present");
+      await centre.getByRole("button",{name:"Check decision"}).click();
+      await centre.getByRole("button",{name:"Confirm and save"}).click();
+      await centre.getByText("Saved to review history.").waitFor();
+      assert.equal(reviewWrites.length,1);
+      assert.equal(reviewWrites[0].p_data.reason,"Matched paper register");
+      assert.equal(reviewWrites[0].p_data.value,"present");
+      assert.equal(reviewWrites[0].p_data.revision,2);
+      await centre.getByRole("button",{name:"All reviews"}).click();
+      await centre.getByRole("button",{name:/Financial review/}).click();
+      await centre.getByRole("button",{name:/Test North/}).click();
+      await centre.getByRole("combobox",{name:"Decision",exact:true}).selectOption("reconcile");
+      await centre.getByLabel(/Verified retained/).fill("14750");
+      await centre.getByLabel(/Treasurer/).fill("TEST-1");
+      await verifyLayout("review-money",".ir :is(input,select,button,textarea):visible");
+      console.log("PASS Coordinator review: narrow light/dark, attendance preview, confirmation, protected route and financial review");
       await page.getByRole("tab",{name:"Members",exact:true}).click();
       console.log("PASS coordinator progress filters and read-only scope");
       await page.setViewportSize({width:390,height:844});
