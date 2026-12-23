@@ -2097,7 +2097,45 @@ try {
       assert(assisted.some(x=>x.action==="attendance") && assisted.at(-1).action==="submit");
       assert(assisted.every(x=>x.assist_reason==="Paper report received"));
       console.log("PASS Area Leader records attendance and submits with a reason");
+      // Password-only Church Admin, no coordinator assignment. Access the real
+      // Next route with a mocked Supabase response, then try it again as a leader.
+      reset([{ role:"church_admin" }], {churchAdmin:true});
+      await page.setViewportSize({width:320,height:740});
+      // Changing just a fragment keeps the previous role's document alive.
+      await page.goto("about:blank");
+      await page.goto(origin + "/home-cell#data-review");
+      const adminReview = page.locator(".ir");
+      await adminReview.getByText("Review decisions completed").waitFor();
+      assert.equal(await page.locator(".cx-people-tabs").count(),0);
+      assert.equal(await adminReview.getByText(/Verification progress/).count(),0);
+      await noOverflow("Admin review at 320");
+      await page.setViewportSize({width:1440,height:900});
+      const sidebar = page.locator(".cx-side");
+      const reviewLink = sidebar.getByRole("button",{name:"Data review",exact:true});
+      assert.equal(await reviewLink.getAttribute("aria-current"),"page");
+      await sidebar.getByRole("button",{name:"People",exact:true}).click();
+      await page.getByRole("tab",{name:"Members",exact:true}).waitFor();
+      assert.equal(await page.getByRole("tab",{name:"Data review"}).count(),0);
+      assert.equal(await page.getByRole("tab",{name:"Verification",exact:true}).count(),0);
+      await reviewLink.click();
+      await adminReview.getByText("Review decisions completed").waitFor();
+      assert.equal(new URL(page.url()).hash,"#data-review");
+      assert.equal(await page.locator(".cx-crumb b").innerText(),"Data review");
+      await page.setViewportSize({width:320,height:740});
+      await adminReview.getByRole("button",{name:/Attendance/}).click();
+      await adminReview.getByRole("button",{name:/Example Person/}).click();
+      await adminReview.getByRole("combobox",{name:"Decision",exact:true}).selectOption("wait");
+      await adminReview.getByLabel(/Reason or evidence/).fill("Awaiting register");
+      await adminReview.getByRole("button",{name:"Check decision"}).click();
+      await adminReview.getByRole("button",{name:"Confirm and save"}).click();
+      await adminReview.getByText("Kept on hold.").waitFor();
+      assert.equal(reviewWrites.length,1);
+      assert.equal(reviewWrites.pop().p_action,"wait");
+      reset([{role:"area_leader",area_id:area.id}]);
+      assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/import-review")).status),403);
+      console.log("PASS Church Admin without coordinator opens Data review and saves a hold; Area Leader blocked");
       // Coordinator app
+      await page.goto("about:blank");
       reset([{ role: "coordinator" }]);
       lf.roles.push({ user_id: uid(792), role: "area_leader", area_id: area.id, cell_id: null, name: "Ngozi Area", phone: "+2348035550002" });
       ex.areaReports = [{ id: "ar2", area_id: area.id, report_month: prevMonth, status: "submitted", notes: { high: "Mokola grew", prayer: "Jobs" }, version: 3, submitted_by: uid(792), submitted_at: today, reviewed_by: null, reviewed_at: null, review_reason: null }];
@@ -2176,9 +2214,21 @@ try {
       await page.getByLabel("Filter verification").selectOption("stopped");
       assert.equal(await page.locator(".mv-progress article").count(),1);
       assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/member-verification?action=list")).status),403);
-      await page.getByRole("tab",{name:"Data review",exact:true}).click();
+      assert.equal(await page.getByRole("tab",{name:"Data review"}).count(),0);
+      await officeDock.getByRole("button",{name:"Open quick actions"}).click();
+      await page.locator("dialog[open]").getByRole("button",{name:"Data review",exact:true}).click();
       const centre=page.locator(".ir");
       await centre.getByText("Review decisions completed").waitFor();
+      assert.equal(new URL(page.url()).hash,"#data-review");
+      assert.equal(await page.locator(".cx-people-tabs").count(),0);
+      await centre.getByRole("button",{name:/Verification progress/}).click();
+      await page.getByText("19 of 22 verified").waitFor();
+      assert.equal(new URL(page.url()).hash,"#people");
+      await page.setViewportSize({width:1440,height:900});
+      await reviewLink.click();
+      await centre.getByText("Review decisions completed").waitFor();
+      assert.equal(await reviewLink.getAttribute("aria-current"),"page");
+      console.log("PASS Standalone Data review via sidebar and mobile Actions; People retains Verification");
       await verifyLayout("review-centre",".ir :is(input,select,button):visible");
       await centre.getByRole("button",{name:/Attendance/}).click();
       await centre.getByRole("button",{name:/Example Person/}).click();
@@ -2204,6 +2254,7 @@ try {
       await centre.getByLabel(/Treasurer/).fill("TEST-1");
       await verifyLayout("review-money",".ir :is(input,select,button,textarea):visible");
       console.log("PASS Coordinator review: narrow light/dark, attendance preview, confirmation, protected route and financial review");
+      await officeDock.getByRole("button",{name:"People",exact:true}).click();
       await page.getByRole("tab",{name:"Members",exact:true}).click();
       console.log("PASS coordinator progress filters and read-only scope");
       await page.setViewportSize({width:390,height:844});

@@ -57,6 +57,7 @@ try {
     await db.exec(sql(file));
   }
   const ddl = sql("supabase/055_home_cell_review_centre.sql");
+  const adminAccess = sql("supabase/056_home_cell_admin_review.sql");
   const call = async (who, action = "read", data = {}) =>
     (
       await first("select public.hco_import_review($1,$2,$3) as result", [
@@ -134,9 +135,13 @@ try {
     "insert into vbc_hc_dec22.review values('visitors',4,'hold: full name',$1)",
     [cell],
   );
-  const {id:sibling}=await first("select c.id from hco_cells c join hco_areas a on c.area_id=a.id where c.name='UI 1' and a.name='Agbowo-UI'");
-  await q("update hco_cells set address=null,is_active=false where id=$1",[sibling]);
-  await q("delete from hco_directory_contacts where cell_id=$1",[sibling]);
+  const { id: sibling } = await first(
+    "select c.id from hco_cells c join hco_areas a on c.area_id=a.id where c.name='UI 1' and a.name='Agbowo-UI'",
+  );
+  await q("update hco_cells set address=null,is_active=false where id=$1", [
+    sibling,
+  ]);
+  await q("delete from hco_directory_contacts where cell_id=$1", [sibling]);
   await db.exec(ddl);
   await db.exec(ddl);
   for (const role of ["anon", "authenticated"]) {
@@ -155,6 +160,67 @@ try {
   console.log(
     "PASS no archive, repeat install, coordinator scope, linked PIN, leader, area, admin-only, suspended and direct browser denial",
   );
+  // A previous decision must survive the upgrade. No coordinator role is granted.
+  await save("person:124", "wait");
+  await db.exec(adminAccess);
+  await db.exec(adminAccess);
+  await q(
+    "insert into hco_assignments(user_id,role) values ($1,'church_admin')",
+    [other],
+  );
+  await db.exec("set role service_role");
+  const prior = (await call(admin, "read", { section: "people" })).rows.find(
+    (r) => r.id === "person:124",
+  );
+  assert.equal(prior.state, "waiting");
+  assert.equal(prior.revision, 2);
+  assert.equal((await call(other)).counts.attendance, 1);
+  for (const who of [leader, areaLeader, pin]) {
+    await deny(call(who));
+    await deny(
+      call(who, "wait", {
+        id: "person:21",
+        revision: 1,
+        reason: "Review request",
+      }),
+    );
+  }
+  await db.exec("reset role");
+  for (const role of ["anon", "authenticated"]) {
+    await db.exec("set role " + role);
+    await deny(call(admin));
+    await db.exec("reset role");
+  }
+  await q("update hco_assignments set active=false where user_id=$1", [other]);
+  await deny(call(other));
+  // Keep a second administrator in the fixture so the last-admin guard stays active.
+  await q("insert into auth.users(id) values($1)",[second]);
+  await q("insert into care_staff(user_id,display_name,role) values($1,'Backup','administrator')",[second]);
+  await q("update care_staff set is_active=false where user_id=$1", [admin]);
+  await deny(call(admin));
+  await q("update care_staff set is_active=true where user_id=$1", [admin]);
+  await q("insert into hco_access(user_id,suspended_at) values($1,now())", [
+    admin,
+  ]);
+  await deny(call(admin));
+  await q("delete from hco_access where user_id=$1", [admin]);
+  await q("update auth.users set raw_app_meta_data=$2::jsonb where id=$1", [
+    admin,
+    JSON.stringify({ hco_password_change_required: true }),
+  ]);
+  await deny(call(admin));
+  await q("update auth.users set raw_app_meta_data='{}' where id=$1", [admin]);
+  assert.equal(
+    (
+      await first("select count(*) n from hco_assignments where user_id=$1", [
+        admin,
+      ])
+    ).n,
+    0,
+  );
+  console.log(
+    "PASS 056 preserves 055 holds; both admin sources, revocation, password reset, suspension, leaders, linked PIN and browser restrictions",
+  );
   const initial = await call(coord);
   assert.equal(initial.counts.attendance, 1);
   const dup = (await call(coord, "read", { section: "duplicates" })).rows[0]
@@ -167,7 +233,10 @@ try {
       .is_active,
     false,
   );
-  await save("blank:19", "restore", {
+  await call(admin, "restore", {
+    id: "blank:19",
+    revision: 1,
+    reason: "Leader and venue confirmed",
     address: "Test address",
     leader: "Example leader",
   });
@@ -192,6 +261,7 @@ try {
   await deny(save("cell:71", "map", { cell }), "40001");
   await deny(
     save("person:124", "place", {
+      revision: prior.revision,
       cell,
       given: "Unverified",
       surname: "Guest",
@@ -203,7 +273,21 @@ try {
     "select a.cell,p.contact_consent from vbc_hc_dec22.applied a join care_preferences p on p.member_id=a.target where n=21",
   );
   assert.deepEqual(placed, { cell, contact_consent: false });
-  await save("mark:3", "mark", { value: "absent" });
+  await call(admin, "mark", {
+    id: "mark:3",
+    revision: 1,
+    reason: "Compared original register",
+    value: "absent",
+  });
+  assert.equal(
+    (
+      await first(
+        "select count(*) n from care_private.hco_review_events where actor=$1",
+        [admin],
+      )
+    ).n,
+    2,
+  );
   assert.equal(
     (
       await first("select status from hco_attendance where member_id=$1", [
@@ -237,9 +321,13 @@ try {
   assert.equal((await first("select count(*) n from hco_cell_ledger")).n, 0);
   assert.equal(
     (await call(coord, "read", { section: "history" })).rows.length,
-    6,
+    7,
   );
-  await db.exec(ddl);
+  await db.exec(adminAccess);
+  assert.equal(
+    (await call(admin, "read", { section: "history" })).rows.length,
+    7,
+  );
   assert.equal((await call(coord)).counts.attendance, 0);
   console.log(
     "PASS placement gates, no implied consent, attendance evidence and replay, guest visit, audit history, no financial posting",

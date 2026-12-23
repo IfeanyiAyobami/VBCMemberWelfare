@@ -7,7 +7,10 @@ export const dynamic = "force-dynamic";
 
 const denied = () =>
   authJSON(
-    { message: "Sign in with your Home Cell Coordinator password." },
+    {
+      message:
+        "Sign in with your Church Admin or Home Cell Coordinator password.",
+    },
     403,
   );
 const invalid = () =>
@@ -78,7 +81,10 @@ async function handle(req: NextRequest) {
       return denied();
     throw e;
   }
-  if (!a.coordinator || a.user.app_metadata?.hco_cell_login_for)
+  if (
+    !(a.churchAdmin || a.coordinator) ||
+    a.user.app_metadata?.hco_cell_login_for
+  )
     return denied();
 
   let action = "read";
@@ -144,7 +150,8 @@ async function handle(req: NextRequest) {
   if (error.code.startsWith("22") || error.code === "23514") return invalid();
   return authJSON(
     {
-      message: "Review is unavailable. Check migration 055 or try again later.",
+      message:
+        "Review is unavailable. Check migrations 055 and 056 or try again later.",
     },
     503,
   );

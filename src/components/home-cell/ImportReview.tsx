@@ -118,7 +118,7 @@ type ResponseData = {
 type Props = {
   roster: Membership[];
   icon: (name: string) => ReactNode;
-  onProgress: () => void;
+  onProgress?: () => void;
   onChange: () => Promise<void>;
 };
 const summary = (d?: Decision) =>
@@ -278,9 +278,11 @@ export default function ImportReview({
               <small>Review decisions completed</small>
               <strong>{data.done}</strong>
             </div>
-            <button className="ir-btn" onClick={onProgress}>
-              Verification progress ›
-            </button>
+            {onProgress && (
+              <button className="ir-btn" onClick={onProgress}>
+                Verification progress ›
+              </button>
+            )}
           </div>
           <p>
             Start with Home cells. Records stay on hold until you confirm them.
@@ -366,9 +368,11 @@ export default function ImportReview({
                     Cell Leaders can add a personal number or birthday in My
                     people. Refresh after an update.
                   </p>
-                  <button className="ir-btn" onClick={onProgress}>
-                    View verification by cell
-                  </button>
+                  {onProgress && (
+                    <button className="ir-btn" onClick={onProgress}>
+                      View verification by cell
+                    </button>
+                  )}
                 </>
               )}
               <label>

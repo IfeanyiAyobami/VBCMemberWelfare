@@ -67,6 +67,7 @@ export type View =
   | "reports"
   | "cells"
   | "people"
+  | "data-review"
   | "money"
   | "leaders"
   | "announce"
@@ -99,6 +100,7 @@ type Sheet =
 
 const P: Record<string, string> = {
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
+  review: "M9 5H5v16h14V5h-4M9 3h6v4H9zM8.5 14l2.5 2.5 5-5",
   report: "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4",
   cells:
     "M12 21s-7-6-7-11.5a7 7 0 0 1 14 0C19 15 12 21 12 21zM12 7.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4",
@@ -155,6 +157,7 @@ const NAV: { group: string; items: [View, string, string][] }[] = [
       ["reports", "Reports", "report"],
       ["cells", "Home cells", "cells"],
       ["people", "People", "people"],
+      ["data-review", "Data review", "review"],
       ["placing", "New members to place", "plus"],
       ["sheets", "Attendance sheets", "report"],
       ["money", "Money", "money"],
@@ -249,7 +252,7 @@ export default function CoordinatorApp({
     [memberQ, setMemberQ] = useState(""),
     [memberFilter, setMemberFilter] = useState("all"),
     [memberLimit, setMemberLimit] = useState(60),
-    [peopleTab, setPeopleTab] = useState<"members" | "visitors" | "moves" | "verification" | "review">(
+    [peopleTab, setPeopleTab] = useState<"members" | "visitors" | "moves" | "verification">(
       "members",
     ),
     [visitFilter, setVisitFilter] = useState("all"),
@@ -395,6 +398,8 @@ export default function CoordinatorApp({
       ? holders(data, "area_leader", (r) => r.area_id === areaId)[0]
       : undefined;
   const admin = !!data?.churchAdmin;
+  const coordinator = !!data?.assignments.some(a => a.role === "coordinator");
+  const canReviewImports = !!data && !data.leaderLoginOnly && (admin || coordinator);
   const myAreaRoles = new Set(
     (data?.assignments || [])
       .filter((a) => a.role === "area_leader" && a.area_id)
@@ -1551,17 +1556,12 @@ export default function CoordinatorApp({
           >
             Moves between cells
           </button>
-          {data!.assignments.some(a => a.role === "coordinator") && (
+          {coordinator && (
             <button role="tab" aria-selected={peopleTab === "verification"}
               onClick={() => setPeopleTab("verification")}>Verification</button>
           )}
-          {!data!.leaderLoginOnly && data!.assignments.some(a => a.role==="coordinator") && (
-            <button role="tab" aria-selected={peopleTab==="review"} onClick={()=>setPeopleTab("review")}>Data review</button>
-          )}
         </div>
-        {peopleTab==="review" && !data!.leaderLoginOnly && data!.assignments.some(a=>a.role==="coordinator") &&
-          <ImportReview icon={n => <Icon n={n} s={22} />} roster={data!.memberships} onChange={load} onProgress={()=>setPeopleTab("verification")} />}
-        {peopleTab === "verification" && <VerificationProgress />}
+        {peopleTab === "verification" && coordinator && <VerificationProgress />}
         {peopleTab === "members" && (
           <>
             <div className="cx-row cx-member-tools" style={{ flexWrap: "wrap" }}>
@@ -2794,7 +2794,7 @@ export default function CoordinatorApp({
           <div className="cx-list">
             {nav.flatMap((g) => g.items)
               .filter(
-                ([v]) => !["home", "reports", "cells", "people"].includes(v),
+                ([v]) => !["home", "reports", "cells", "people", "data-review"].includes(v),
               )
               .map(([v, t, ic]) => (
                 <button key={v} className="cx-item" onClick={() => go(v)}>
@@ -2901,7 +2901,11 @@ export default function CoordinatorApp({
   // New members to place: only church-wide scope (Coordinator / Church Admin); the server enforces it too.
   const nav = NAV.filter((g) => g.group !== "Record" || admin).map((g) => ({
     ...g,
-    items: g.items.filter(([v]) => v !== "placing" || data?.scope === "all"),
+    items: g.items.filter(([v]) => {
+      if (v === "data-review") return canReviewImports;
+      if (v === "placing") return data.scope === "all";
+      return true;
+    }),
   }));
   let body: React.ReactNode;
   const recordTitles: Record<string, [string, string]> = {
@@ -2945,6 +2949,20 @@ export default function CoordinatorApp({
   else if (view === "reports") body = Reports();
   else if (view === "cells") body = Cells();
   else if (view === "people") body = People();
+  else if (view === "data-review")
+    body = canReviewImports ? (
+      <ImportReview
+        icon={n => <Icon n={n} s={22} />}
+        roster={data.memberships}
+        onChange={load}
+        onProgress={coordinator ? () => {
+          setPeopleTab("verification");
+          go("people");
+        } : undefined}
+      />
+    ) : (
+      <p role="alert">Sign in with a Church Admin or Home Cell Coordinator password to open Data review.</p>
+    );
   else if (view === "money") body = Money();
   else if (view === "announce") body = Announcements();
   else if (view === "photos")
@@ -3165,6 +3183,7 @@ export default function CoordinatorApp({
         {key:"attendance",label:"Record attendance",icon:"people",onSelect:()=>go("attendance")},
         {key:"finances",label:"Record money",icon:"history",onSelect:()=>go("finances")},
         {key:"visitors",label:"Record visitors",icon:"people",onSelect:()=>go("visitors")},
+        ...(canReviewImports ? [{key:"data-review",label:"Data review",icon:"book",onSelect:()=>go("data-review")}] : []),
         {key:"more",label:"More tools & account",icon:"more",onSelect:()=>setSheet({kind:"more"})},
       ]}/>
 
