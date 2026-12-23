@@ -55,6 +55,7 @@ import MemberTransfers from "./MemberTransfers";
 import AuditHistory from "./AuditHistory";
 import "./workspace.css";
 import "./coordinator.css";
+import { VerificationProgress } from "./MemberVerification";
 import MobileDock from "../mobile/MobileDock";
 
 export type View =
@@ -244,7 +245,7 @@ export default function CoordinatorApp({
     [memberQ, setMemberQ] = useState(""),
     [memberFilter, setMemberFilter] = useState("all"),
     [memberLimit, setMemberLimit] = useState(60),
-    [peopleTab, setPeopleTab] = useState<"members" | "visitors" | "moves">(
+    [peopleTab, setPeopleTab] = useState<"members" | "visitors" | "moves" | "verification">(
       "members",
     ),
     [visitFilter, setVisitFilter] = useState("all"),
@@ -1546,7 +1547,12 @@ export default function CoordinatorApp({
           >
             Moves between cells
           </button>
+          {data!.assignments.some(a => a.role === "coordinator") && (
+            <button role="tab" aria-selected={peopleTab === "verification"}
+              onClick={() => setPeopleTab("verification")}>Verification</button>
+          )}
         </div>
+        {peopleTab === "verification" && <VerificationProgress />}
         {peopleTab === "members" && (
           <>
             <div className="cx-row cx-member-tools" style={{ flexWrap: "wrap" }}>

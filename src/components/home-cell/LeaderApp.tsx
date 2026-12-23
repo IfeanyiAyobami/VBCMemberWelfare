@@ -1,4 +1,5 @@
 "use client";
+import { VerifyMember, useMemberChecks } from "./MemberVerification";
 import { useMonthlyReport } from "./useMonthlyReport";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -70,7 +71,8 @@ type Screen =
   | { name: "send"; cellId: string }
   | { name: "noMeeting"; cellId: string; date: string }
   | { name: "sent"; cellId: string; noMeeting?: boolean }
-  | { name: "people" }
+  | { name: "people"; notice?: string }
+  | { name: "verify"; membership: string }
   | { name: "cells" }
   | { name: "checkOn" }
   | { name: "review"; meetingId: string }
@@ -1455,6 +1457,23 @@ export default function LeaderApp() {
         </button>
       </div>
     );
+  } else if (s.name === "verify") {
+    showTabs = false;
+    const member = data.memberships.find(m => m.id === s.membership && myCells.some(c=>c.id===m.cell_id));
+    const close = () => go({ name: "people" });
+    body = member ? (
+      <>
+        <Header sub={cellById(member.cell_id).name} back="My people" onBack={close} />
+        <VerifyMember key={member.id} id={member.id} name={personName(member)} onBack={close}
+          onSaved={result => {
+            setData(prev => prev && ({ ...prev, memberships: prev.memberships.map(m =>
+              m.id === member.id && m.care_members ? { ...m, care_members: {
+                ...m.care_members, other_names: result.other_names, surname: result.surname, phone: result.phone,
+              }} : m) }));
+            go({ name: "people", notice: result.verified ? "Member details verified." : "Details saved. Verification is still pending." });
+          }} />
+      </>
+    ) : <button className="lx-btn" onClick={close}>Back to My people</button>;
   } else if (s.name === "people") {
     const list = data.memberships.filter((ms) =>
       myCells.some((c) => c.id === ms.cell_id),
@@ -1465,6 +1484,7 @@ export default function LeaderApp() {
           sub={`${myCells.map((c) => c.name).join(", ")} · ${list.length} people`}
         />
         <h1 className="lx-title">My people</h1>
+        {s.notice && <p className="lx-notice" role="status">{s.notice}</p>}
         <PeopleList list={list} ctx={ctx} />
         <a className="lx-btn" href="/home-cell/members">
           <Icon n="plus" s={20} /> Add someone to my cell
@@ -2006,45 +2026,15 @@ type Ctx = {
 };
 
 function PeopleList({ list, ctx }: { list: Membership[]; ctx: Ctx }) {
-  const {
-    data,
-    busy,
-    go,
-    back,
-    run,
-    post,
-    ensureMeeting,
-    currentWeek,
-    cellById,
-    reviewQueue,
-    leaderOf,
-    Header,
-    Alert,
-    PersonRow,
-    summary,
-  } = ctx;
-  void [
-    busy,
-    go,
-    back,
-    run,
-    post,
-    ensureMeeting,
-    currentWeek,
-    cellById,
-    reviewQueue,
-    leaderOf,
-    Header,
-    Alert,
-    PersonRow,
-    summary,
-  ];
+  const { data, go, PersonRow, cellById } = ctx;
+  const checks = useMemberChecks();
   const [q, setQ] = useState("");
   const shown = list
-    .filter((m) => personName(m).toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((m) => checks.matches(m.id) && personName(m).toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => personName(a).localeCompare(personName(b)));
   return (
     <>
+      {checks.toolbar}
       <label className="lx-search">
         <span className="lx-sr">Find a name</span>
         <input
@@ -2059,9 +2049,10 @@ function PeopleList({ list, ctx }: { list: Membership[]; ctx: Ctx }) {
           const missed = missedTwo(data!, m.cell_id).people.some(
             (p) => p.m.id === m.id,
           );
+          const row = checks.byId.get(m.id);
           return (
+            <div className="mv-row" key={m.id}>
             <PersonRow
-              key={m.id}
               m={m}
               sub={
                 missed
@@ -2072,6 +2063,15 @@ function PeopleList({ list, ctx }: { list: Membership[]; ctx: Ctx }) {
               }
               warn={missed}
             />
+            {row && <div className="mv-pair">
+              <span>{cellById(m.cell_id).name}{row.needs_phone ? " · No phone" : ""}</span>
+              <button className={row.verified ? "mv-done" : ""}
+                aria-label={(row.verified ? "Verified · Edit " : "Verify details for ") + personName(m)}
+                onClick={() => go({ name: "verify", membership: m.id })}>
+                {row.verified ? "Verified · Edit" : "Verify details"}
+              </button>
+            </div>}
+            </div>
           );
         })}
         {!shown.length && (

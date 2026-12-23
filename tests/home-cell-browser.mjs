@@ -170,6 +170,8 @@ const cfcPreview = {
   ],
   leaders:[], candidates:[], teaching:[], baptisms:[],
 };
+const verifiedRows = new Map();
+const memberChecks = [];
 const mock = createServer(async (req, res) => {
   const url = new URL(req.url, "http://fixture.invalid");
   if (unavailable)
@@ -229,6 +231,27 @@ const mock = createServer(async (req, res) => {
     ];
     res.setHeader("Content-Range", "0-0/1");
     return json(res, 200, rows);
+  }
+  if (url.pathname === "/rest/v1/rpc/hco_member_verification") {
+    let raw = "";
+    for await (const c of req) raw += c;
+    const body = JSON.parse(raw);
+    memberChecks.push(body);
+    const {p_action, p_membership, p_data} = body;
+    if (p_action === "list") return json(res,200,[...verifiedRows].map(([id,r])=>({
+      id, verified:["yes","no"].includes(r.attending), needs_phone:!r.phone,
+    })));
+    if (p_action === "progress") return json(res,200,[
+      {cell_id:"a",cell_name:"Garden East",area_name:"East Area",total:12,verified:9,missing_phone:3,stopped:1},
+      {cell_id:"b",cell_name:"Garden West",area_name:"West Area",total:10,verified:10,missing_phone:0,stopped:0},
+    ]);
+    if(!verifiedRows.has(p_membership)) return json(res,403,{code:"42501",message:"denied"});
+    if(p_action === "detail") return json(res,200,verifiedRows.get(p_membership));
+    if(p_data.phone==="08015550123") return json(res,409,{code:"23505",message:"duplicate"});
+    if(p_data.phone==="08015550124") return json(res,409,{code:"40001",message:"stale"});
+    verifiedRows.set(p_membership,p_data);
+    return json(res,200,{id:p_membership,verified:p_data.attending!=="unknown",needs_phone:!p_data.phone,
+      surname:p_data.surname,other_names:p_data.other_names,phone:p_data.phone || null});
   }
   if (url.pathname === "/rest/v1/rpc/hco_onboard_members") {
     let raw = "";
@@ -1665,6 +1688,77 @@ try {
       await shot("cl-expenses");
     }
 
+    // Use the real Next route against the local RPC fixture.
+    const verifyLayout = async (name, selector) => {
+      const wasDark = !!await page.locator(".lx-dark,.cx-dark").count();
+      for (const mode of ["light","dark"]) {
+        const toggle = page.getByRole("button",{name:"Switch to "+mode+" mode"});
+        if (await toggle.count()) await toggle.first().click();
+        for (const width of [320,369,390,834,1440]) {
+          await page.setViewportSize({width,height:844});
+          await noOverflow(name+" "+width+" "+mode);
+          assert.deepEqual(await page.locator(selector).evaluateAll(els=>els.filter(el=>{
+            const r=el.getBoundingClientRect();
+            return r.height<47.5 || r.left<0 || r.right>innerWidth+1;
+          }).map(el=>el.tagName)),[],"Unclipped 48px controls");
+          if (width===390 && process.env.VBC_VERIFY_SHOTS) {
+            const dir=process.env.VBC_VERIFY_SHOTS;
+            fs.mkdirSync(dir,{recursive:true});
+            await page.evaluate(async()=>{await document.fonts.ready; scrollTo(0,0);});
+            await page.screenshot({path:dir+"/"+name+"-"+mode+".png",fullPage:true});
+          }
+        }
+      }
+      if(!wasDark) await page.getByRole("button",{name:"Switch to light mode"}).first().click();
+      await page.setViewportSize({width:390,height:844});
+    };
+    reset([{role:"cell_leader",cell_id:cell.id}]);
+    for(const [i,p] of people.entries()) verifiedRows.set(uid(730+i),{
+      other_names:p.other_names,surname:p.surname,phone:i?p.phone:"",birthday:"",address:"",
+      occupation:"",attending:i===2?"yes":"",revision:"v1",
+    });
+    lf.memberships[0].care_members = {...people[0],phone:null};
+    await page.goto(origin+"/home-cell");
+    await page.getByRole("button",{name:"My people",exact:true}).click();
+    await page.getByText("1 of 3 verified").waitFor();
+    await verifyLayout("roster",".mv-row button,.mv-options button");
+    await page.getByRole("button",{name:/No phone · 1/}).click();
+    assert.equal(await page.locator(".mv-row").count(),1);
+    await page.getByRole("button",{name:"Verify details for Ada Fixture"}).click();
+    const form=page.locator(".mv-form");
+    await form.getByLabel("Other names").fill("Ada Joy");
+    await form.getByLabel(/Home address/).fill("10 Example Road");
+    await form.getByLabel(/Occupation/).fill("Teacher");
+    await form.getByLabel("Birthday month").selectOption("02");
+    await form.getByLabel("Birthday day").selectOption("29");
+    await form.getByRole("button",{name:"Not sure"}).click();
+    await form.getByRole("button",{name:"Save as pending"}).click();
+    await page.getByText(/Verification is still pending/).waitFor();
+    await page.getByRole("button",{name:"Verify details for Ada Joy Fixture"}).click();
+    await form.getByRole("button",{name:"Yes"}).click();
+    await verifyLayout("verify",".mv-form :is(button,input,textarea,select)");
+    const phone=form.getByLabel(/Phone number/), submit=form.getByRole("button",{name:"Save and verify"});
+    await phone.fill("08015550123");
+    await submit.click();
+    await form.getByText(/already in use/).waitFor();
+    assert.equal(await form.getByLabel(/Occupation/).inputValue(),"Teacher");
+    await phone.fill("08015550124");
+    await submit.click();
+    await form.getByRole("button",{name:"Discard changes and reload"}).click();
+    await phone.waitFor();
+    assert.equal(await phone.inputValue(),"","Stale edits must be discarded without resubmitting");
+    assert.equal(memberChecks.filter(b=>b.p_action==="save").length,3);
+    await phone.fill("08015550189");
+    await form.getByRole("button",{name:"No",exact:true}).click();
+    await submit.click();
+    await page.getByText("2 of 3 verified").waitFor();
+    assert.equal(verifiedRows.get(uid(730)).birthday,"02-29");
+    assert.equal(verifiedRows.get(uid(730)).attending,"no");
+    assert(memberChecks.every(b=>b.p_actor===me));
+    assert.equal(await page.locator('a[href="tel:08015550189"]').count(),1);
+    assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/member-verification?action=progress")).status),403);
+    console.log("PASS leader verifies own member, saves pending, resolves conflicts, updates roster and cannot open progress");
+
     // ---- No meeting ----
     reset([{ role: "cell_leader", cell_id: cell.id }]);
     writes.length = 0;
@@ -2064,6 +2158,14 @@ try {
         assert.equal(clipped,0,"All People controls fit at "+width);
       }
       await page.getByLabel("Filter members by area or attendance").selectOption(area.id);
+      await page.getByRole("tab",{name:"Verification",exact:true}).click();
+      await page.getByText("19 of 22 verified").waitFor();
+      await verifyLayout("progress",".mv-progress :is(input,select,button)");
+      await page.getByLabel("Filter verification").selectOption("stopped");
+      assert.equal(await page.locator(".mv-progress article").count(),1);
+      assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/member-verification?action=list")).status),403);
+      await page.getByRole("tab",{name:"Members",exact:true}).click();
+      console.log("PASS coordinator progress filters and read-only scope");
       await page.setViewportSize({width:390,height:844});
       await officeDock.getByRole("button",{name:"Overview",exact:true}).click();
       console.log("PASS coordinator People controls at 320, 369, 390 and 430px");

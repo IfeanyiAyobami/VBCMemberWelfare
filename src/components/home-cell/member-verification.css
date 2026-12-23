@@ -1,0 +1,57 @@
+/* Scoped to Home Cell. Both apps provide the same theme tokens. */
+:is(.lx-app,.cx-app) .mv-summary {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 8px;
+  background: var(--card); color: var(--fg); overflow-wrap: anywhere;
+  padding: 16px; border: 1px solid var(--line); border-radius: 18px;
+}
+.mv-summary progress {
+  display: block; width: 100%; height: 10px; margin: 3px 0 6px;
+  appearance: none; border: 0; border-radius: 10px; background: var(--line); overflow: hidden;
+}
+.mv-summary progress::-webkit-progress-bar { background: var(--line) }
+.mv-summary progress::-webkit-progress-value { background: var(--ok); border-radius: 10px }
+.mv-summary progress::-moz-progress-bar { background: var(--ok) }
+.mv-summary small, .mv-form .lx-field i { font-size: 14px; color: var(--muted) }
+.mv-options, .mv-pair { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px }
+.mv-options button, .mv-row button {
+  min-height: 48px; background: var(--soft); color: var(--fg); cursor: pointer;
+  border: 1px solid var(--line); font-size: 14px; font-weight: 600; padding: 6px 11px; border-radius: 14px;
+}
+.mv-options button { flex: 1 1 auto }
+.mv-options button[aria-pressed=true] { background: var(--fg); color: var(--card) }
+.mv-row + .mv-row { border-top: 1px solid var(--line) }
+.mv-row .lx-person { gap: 8px; padding: 12px 12px 6px }
+.mv-row .lx-pt b { white-space: normal; overflow-wrap: anywhere }
+.mv-row .mv-pair { padding: 0 12px 12px; font-size: 14px; color: var(--muted) }
+.mv-row .mv-pair span { min-width: 0; flex: 1 1 90px; overflow-wrap: anywhere }
+.mv-row .mv-done { background: var(--ok-bg); color: var(--ok) }
+.mv-form .mv-fields { min-width: 0; margin: 0 }
+.mv-form .lx-lead { overflow-wrap: anywhere; margin-top: 8px }
+.lx-app .mv-form :is(select,option) {
+  color: var(--fg); background: var(--card); border-radius: 12px; border: 2px solid var(--line);
+}
+.mv-form :is(input,textarea,select) { min-width: 0; scroll-margin-block: 105px }
+.mv-progress, .mv-grid { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0,1fr) }
+.mv-progress .mv-pair .cx-input { flex: 1 1 230px; min-width: 0 }
+.mv-progress .mv-overview { font-size: 17px }
+.mv-overview strong { font-size: 22px }
+.mv-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,285px),1fr)) }
+.mv-grid article { align-content: start }
+@media (max-width: 800px) {
+  html body .cx-app .cx-tabs:has(>button:nth-child(4)) {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); border-radius: 18px;
+  }
+}
+@media (max-width: 360px) {
+  .mv-row .lx-av { display: none }
+  .mv-options button { padding-inline: 6px }
+}
+
+/* The floating menu covers the bottom of the viewport on phones.
+   Leave space for keyboard focus, and keep the dark action surfaces opaque. */
+:is(.mv-progress,.mv-row,.mv-summary) :is(button,select,input) { scroll-margin-block: 100px 130px }
+html body .cx-app .mv-progress .cx-btn {
+  color: var(--fg); background: var(--soft); border: 1px solid var(--line); box-shadow: none;
+}
+html body .lx-app .mv-row .lx-person { box-shadow: none; background: transparent }
+html body .lx-app .mv-row .lx-person .lx-pt small { color: var(--fg) }
