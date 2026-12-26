@@ -234,6 +234,9 @@ export default function StaffAccess({
             <a className="text-link staff-help-link" href="/friend-login">
               Follow Through Friend · four-digit PIN sign-in
             </a>
+            <a className="text-link staff-help-link" href="/member">
+              Church member? Sign in or activate your account
+            </a>
             <div className="staff-access-footnote">
               <span aria-hidden="true">●</span> Access is reserved for approved
               church staff.

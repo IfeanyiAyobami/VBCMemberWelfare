@@ -1,0 +1,231 @@
+.mp {
+  --paper: #fff;
+  --ink: #111648;
+  --muted: #535975;
+  --edge: #ced2e6;
+  --accent: #4032b2;
+  --wash: #f4f5fc;
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse at top, #7869f326, transparent 60%), var(--wash);
+  color: var(--ink);
+  padding: clamp(12px, 4vw, 44px) 14px max(16px, env(safe-area-inset-bottom));
+  font:
+    400 17px/1.5 Poppins,
+    sans-serif;
+  color-scheme: light;
+  overflow-wrap: anywhere;
+}
+.mp[data-mode="dark"] {
+  --paper: #11166a;
+  --ink: #fff;
+  --muted: #d3d7fa;
+  --edge: #666cb3;
+  --accent: #d9d6ff;
+  --wash: #000956;
+  color-scheme: dark;
+}
+.mp * {
+  box-sizing: border-box;
+}
+.mp .mp-wrap {
+  width: min(100%, 466px);
+  margin: auto;
+}
+.mp header,
+.mp header div,
+.mp .mp-track,
+.mp .mp-remember {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mp header {
+  justify-content: space-between;
+  margin-bottom: 20px;
+  font-weight: 600;
+  font-size: 16px;
+}
+.mp header small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 14px;
+}
+.mp section {
+  border-radius: 24px;
+  background: var(--paper);
+  box-shadow: 0 18px 60px #10125215;
+  overflow: hidden;
+}
+.mp .mp-banner {
+  background:
+    linear-gradient(90deg, #101561 4%, #1d1968e8 39%, #16105070 79%, #12104c20),
+    #16165a url("/assets/vine-branch-building.jpg") 10% 42% / cover;
+  min-height: 154px;
+  text-shadow: 0 1px 5px #00043c;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 24px;
+  color: white;
+}
+.mp .mp-banner span {
+  font-size: 12px;
+  letter-spacing: 2px;
+  font-weight: 600;
+}
+.mp h1 {
+  text-transform: none;
+  font:
+    700 clamp(24px, 6vw, 30px)/1.25 Poppins,
+    sans-serif;
+  color: white;
+  margin: 6px 0 0;
+  letter-spacing: -0.6px;
+  outline: none;
+}
+.mp .mp-track {
+  font-size: 14px;
+  margin-top: 16px;
+  gap: 7px;
+}
+.mp .mp-track i {
+  background: #ffffff54;
+  height: 5px;
+  width: 32px;
+  border-radius: 6px;
+}
+.mp .mp-track i[data-on="true"] {
+  background: white;
+}
+.mp form {
+  padding: clamp(16px, 5vw, 26px);
+  margin: 0;
+}
+.mp fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.mp label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink);
+}
+.mp input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  height: 54px;
+  padding: 0 14px;
+  font:
+    400 16px Poppins,
+    sans-serif;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  background: var(--wash);
+  color: var(--ink);
+}
+.mp input::placeholder {
+  color: var(--muted);
+}
+.mp input.mp-digits:not([type="checkbox"]) {
+  font-size: 22px;
+  letter-spacing: 0.35em;
+}
+.mp .mp-remember {
+  font-size: 14px;
+  font-weight: 400;
+  min-height: 48px;
+}
+.mp input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  accent-color: #5744cf;
+  margin: 0;
+}
+.mp button,
+.mp a {
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: var(--accent);
+  min-height: 48px;
+  font:
+    600 15px Poppins,
+    sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px 10px;
+  border-radius: 12px;
+}
+.mp button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+.mp header button,
+.mp .mp-outline {
+  border: 1px solid var(--edge);
+  background: var(--paper);
+}
+.mp .mp-show {
+  justify-self: end;
+  margin: -10px 0 -16px;
+}
+.mp .mp-primary {
+  background: #493bd4;
+  color: white;
+  min-height: 56px;
+  font-size: 17px;
+}
+.mp .mp-divider {
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+.mp p,
+.mp dl,
+.mp dd {
+  margin: 0;
+}
+.mp dl {
+  background: var(--wash);
+  padding: 18px;
+  border-radius: 14px;
+}
+.mp dd {
+  font-weight: 600;
+}
+.mp dt:nth-of-type(2) {
+  margin-top: 16px;
+}
+.mp dt,
+.mp .mp-help {
+  font-size: 14px;
+  color: var(--muted);
+}
+.mp [role="alert"] {
+  background: #ffe3e7;
+  color: #86132b;
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 15px;
+}
+.mp :is(input, button, a):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.mp a {
+  margin-top: 12px;
+}
