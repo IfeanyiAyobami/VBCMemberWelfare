@@ -70,3 +70,124 @@ fieldset.vbc-milestone legend {
     text-align: left;
   }
 }
+
+/* A workspace can use a different mode from the outer Church Office.
+   Resolve these on the field, then reuse them in the top-layer menu. */
+html body select {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  --choice-surface: var(--m-card, var(--vb-surface));
+  --choice-text: var(--m-fg, var(--vb-fg));
+  --choice-active: var(--m-violet-soft, var(--vb-surface-2));
+  --choice-accent: var(--m-violet-ink, var(--vb-link));
+}
+html body :is(.cx-app,.lx-app,.hc-app) select {
+  --choice-surface: var(--card, var(--hc-surface));
+  --choice-text: var(--fg, var(--hc-ink));
+  --choice-active: var(--m-violet-soft, var(--soft, var(--hc-soft)));
+  --choice-accent: var(--m-violet-ink, var(--choice-text));
+  color-scheme: light !important;
+}
+html body :is(.cx-app.cx-dark,.lx-app.lx-dark,.hc-app.hc-dark) select,
+html body .fu-shell select {
+  color-scheme: dark !important;
+}
+html body .fu-shell select {
+  --choice-surface: #080e42;
+  --choice-text: #fff;
+  --choice-active: #272869;
+  --choice-accent: #cbc5ff;
+}
+html body select:not(:disabled),
+html body select :is(option,optgroup) {
+  background-color: var(--choice-surface) !important;
+  color: var(--choice-text) !important;
+}
+html body select option:checked {
+  background-color: var(--choice-active) !important;
+}
+html body select option:disabled { opacity: .6; }
+
+dialog.vbc-choices {
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 78vh;
+  max-height: 78dvh;
+  padding: 0;
+  margin: auto;
+  border: 0;
+  border-radius: 22px;
+  color: var(--choice-text);
+  background: var(--choice-surface);
+  font: 500 17px/1.4 Poppins, system-ui, sans-serif;
+  box-shadow: 0 16px 56px #03052c40;
+  overscroll-behavior: contain;
+}
+dialog.vbc-choices[open] { display: flex; flex-direction: column; }
+dialog.vbc-choices::backdrop { background: rgb(4 7 38 / 44%); }
+dialog.vbc-choices header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 16px 6px 20px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+dialog.vbc-choices button {
+  min-height: 48px;
+  padding: 10px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--choice-accent);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+dialog.vbc-choices button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+dialog.vbc-choices header button { flex: none; font-size: 15px; }
+dialog.vbc-choices > div {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+}
+dialog.vbc-choices div button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+dialog.vbc-choices div button:disabled { opacity: .55; }
+dialog.vbc-choices div button:is([aria-pressed="true"],:active) {
+  background: var(--choice-active);
+  color: var(--choice-accent);
+}
+dialog.vbc-choices div button[aria-pressed="true"]::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 14px;
+  margin-inline: 5px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+/* Long display names must yield to the theme button, never sit behind it. */
+html body :is(.lx-brand, .cx-head, .fm-top, .hc-profile) > :is(span, div),
+html body :is(.lx-brand h1, .lx-app .lx-title, .cx-head .cx-title, .fm-top strong,
+              .fm-help .fm-card, .vj-user, .staff-name, .staff-account-switch,
+              .fu-top span, .hc-profile b, .la-account-row h3, .la-dialog h2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html body .lx-app .lx-hello-h[data-long] {
+  font-size: clamp(18px, 5.5vw, 23px);
+}

@@ -1642,6 +1642,30 @@ try {
     await page.setViewportSize({ width: 390, height: 844 });
     const noOverflow = async (label) => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), label + " fits a phone");
 
+    // An imported role can have the whole login address in its name field.
+    const checkGreeting = async (selector) => {
+      const heading = page.locator(selector).first();
+      await heading.waitFor();
+      assert.match(await heading.innerText(), /Longunbrokenprofilename/);
+      assert(!/[@]/.test(await heading.innerText()));
+      for (const width of [320, 360, 390]) {
+        await page.setViewportSize({width,height:844});
+        await page.evaluate(() => document.fonts.ready);
+        await noOverflow("Greeting " + width);
+        assert(await heading.evaluate(h => {
+          const button = document.querySelector(".lx-theme,.cx-topbar .cx-iconbtn");
+          return h.scrollWidth <= h.clientWidth + 1 &&
+            (!button || !button.offsetWidth || h.getBoundingClientRect().right <= button.getBoundingClientRect().left + 1);
+        }), "Name fits beside theme controls");
+      }
+    };
+    const emailName = "longunbrokenprofilename@example.test";
+    reset([{role:"cell_leader",cell_id:cell.id}]);
+    lf.roles.find(r=>r.user_id===me).name=emailName;
+    await page.goto(origin+"/home-cell");
+    await checkGreeting(".lx-hello-h");
+    console.log("PASS Leader greeting: role email hides domain and fits narrow phones");
+
     // ---- Cell Leader: any order, visitor reuse, send ----
     reset([{ role: "cell_leader", cell_id: cell.id }]);
     await page.goto(origin + "/home-cell");
@@ -2124,7 +2148,29 @@ try {
       await page.setViewportSize({width:320,height:740});
       await adminReview.getByRole("button",{name:/Attendance/}).click();
       await adminReview.getByRole("button",{name:/Example Person/}).click();
-      await adminReview.getByRole("combobox",{name:"Decision",exact:true}).selectOption("wait");
+      const decision = adminReview.getByRole("combobox",{name:"Decision",exact:true});
+      const choices = page.locator("dialog.vbc-choices[open]");
+      for (const mode of ["light","dark"]) {
+        const toggle=page.getByRole("button",{name:"Switch to "+mode+" mode"});
+        if (await toggle.count()) await toggle.first().click();
+        await decision.click();
+        await choices.waitFor();
+        assert.equal(await choices.getAttribute("aria-label"),"Decision");
+        assert.equal(await choices.evaluate(d=>getComputedStyle(d).colorScheme),mode);
+        assert.equal(await choices.evaluate(d=>getComputedStyle(d).backgroundColor),
+          await decision.evaluate(d=>getComputedStyle(d).backgroundColor));
+        assert(await choices.evaluate(d=>d.scrollWidth <= d.clientWidth + 1 &&
+          [...d.querySelectorAll("button")].every(b=>b.offsetHeight>=48)));
+        if (process.env.VBC_VERIFY_SHOTS) await page.screenshot({path:process.env.VBC_VERIFY_SHOTS+"/choices-"+mode+".png"});
+        await choices.getByRole("button",{name:"Cancel"}).click();
+        assert.equal(await decision.inputValue(),"");
+        assert(await decision.evaluate(d=>document.activeElement===d));
+      }
+      await decision.click();
+      await choices.getByRole("button",{name:"Keep on hold"}).click();
+      assert.equal(await decision.inputValue(),"wait");
+      assert.equal(reviewWrites.length,0);
+      console.log("PASS Data review: themed menu in both modes, cancel, focus and selection without submission");
       await adminReview.getByLabel(/Reason or evidence/).fill("Awaiting register");
       await adminReview.getByRole("button",{name:"Check decision"}).click();
       await adminReview.getByRole("button",{name:"Confirm and save"}).click();
@@ -2135,6 +2181,11 @@ try {
       assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/import-review")).status),403);
       console.log("PASS Church Admin without coordinator opens Data review and saves a hold; Area Leader blocked");
       // Coordinator app
+      await page.goto("about:blank");
+      reset([{role:"coordinator"}],{email:emailName});
+      await page.goto(origin+"/home-cell");
+      await checkGreeting(".cx-head .cx-title");
+      console.log("PASS Coordinator greeting: long fallback fits beside phone controls");
       await page.goto("about:blank");
       reset([{ role: "coordinator" }]);
       lf.roles.push({ user_id: uid(792), role: "area_leader", area_id: area.id, cell_id: null, name: "Ngozi Area", phone: "+2348035550002" });

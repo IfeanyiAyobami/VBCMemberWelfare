@@ -12,6 +12,7 @@ import "./overview-restored.css";
 import "@/components/mobile/mobile-care.css";
 import "@/components/mobile/mobile-v2.css";
 import "./form-controls.css";
+import MobileSelect from "@/components/MobileSelect";
 
 export const metadata: Metadata = {
   title: "Vine Branch · Member Care",
@@ -31,7 +32,10 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: themeBootstrap }}
         />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <MobileSelect />
+      </body>
     </html>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import { greetingName } from "@/lib/home-cell/greeting-name";
 import { useMonthlyReport } from "./useMonthlyReport";
 /* v4.14 — Coordinator app: every Home Cell Office feature in one simpler layout.
  * Hierarchy: Coordinator → Area Leaders → Cell Leaders. Cell reports are approved by Area Leaders;
@@ -739,8 +740,8 @@ export default function CoordinatorApp({
       new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", hourCycle: "h23" }).format(new Date()),
     );
     const me = (data!.roles || []).find((r) => r.user_id === data!.userId)?.name || "";
-    const first = (me || data!.email.replace(/@.*/, "")).split(/[\s._-]+/)[0];
-    const hello = `Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}${first ? ", " + first.charAt(0).toUpperCase() + first.slice(1) : ""}`;
+    const first = greetingName(me, data!.email);
+    const hello = `Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}${first ? ", " + first : ""}`;
     const R = 55,
       CIRC = 2 * Math.PI * R;
     const segs: [number, string][] = [

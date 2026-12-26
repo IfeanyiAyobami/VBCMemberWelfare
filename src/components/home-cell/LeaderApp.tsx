@@ -1,4 +1,5 @@
 "use client";
+import { greetingName } from "@/lib/home-cell/greeting-name";
 import { VerifyMember, useMemberChecks } from "./MemberVerification";
 import { useMonthlyReport } from "./useMonthlyReport";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -351,13 +352,10 @@ export default function LeaderApp() {
     data?.areas.find((a) => a.id === id)?.name || "Your area";
 
   /* ----- shared pieces ----- */
-  /* v4.18: the greeting name. Falls back to the sign-in name, as the Coordinator app does. */
-  const myName = (() => {
-    const n = data?.roles?.find((r) => r.user_id === userId && r.name)?.name?.trim();
-    if (n) return n;
-    const e = (data?.email || "").replace(/@.*/, "").split(/[\s._-]+/)[0] || "";
-    return /^\d+$/.test(e) ? "" : e.charAt(0).toUpperCase() + e.slice(1);
-  })();
+  const myName = greetingName(
+    data?.roles?.find((r) => r.user_id === userId && r.name?.trim())?.name,
+    data?.email,
+  );
   const Header = ({
     sub,
     back,
@@ -385,9 +383,9 @@ export default function LeaderApp() {
         <div className="lx-brand lx-hello">
           <span>
             <small>{sub}</small>
-            <h1 className="lx-hello-h">
+            <h1 className="lx-hello-h" data-long={myName.length > 12 || undefined}>
               {greeting()}
-              {myName ? `, ${myName.split(/\s+/)[0]}` : ""}
+              {myName ? `, ${myName}` : ""}
             </h1>
           </span>
         </div>
