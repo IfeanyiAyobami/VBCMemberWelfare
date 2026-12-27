@@ -1,0 +1,8 @@
+README.md
+VBC_v4_18_1_CHANGED_FILES.txt
+VBC_v4_18_1_REVIEW_FIXES.md
+docs/v4.18.1/VERIFY.sql
+package-lock.json
+package.json
+supabase/050_care_scope_import_queue_fixes.sql
+tests/care-journeys-teams-database.mjs

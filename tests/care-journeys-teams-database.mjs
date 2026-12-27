@@ -251,6 +251,9 @@ try {
  for(const f of ["care_convert_list('mine','')","care_team_read()","care_member_profile_read('"+id(10)+"')"]) await assert.rejects(q("select "+f),/permission denied/);
  await db.exec('reset role');
  ok(true,'browser anonymous role refused');
+ // Exercise the real 044–050 deployment order, including finance and assignment-notice triggers.
+ await db.exec("alter table auth.users add column raw_user_meta_data jsonb default '{}'::jsonb");
+ for(const file of ['045_service_attendance.sql','046_attendance_reports.sql','047_cell_ledger.sql','048_assignment_notices.sql']) await db.exec(await readFile('supabase/'+file,'utf8'));
  // 049 reviewed import
  await db.exec(await readFile("supabase/049_care_import.sql","utf8"));await db.exec(await readFile("supabase/049_care_import.sql","utf8"));
  const imp=async(kind,d,req=id(++request))=>(await q("select care_import_row($1,$2::jsonb,$3) v",[kind,JSON.stringify({file:'converts.csv',...d}),req]))[0].v;
@@ -285,4 +288,88 @@ try {
  await as(2);
  ok(Array.isArray((await q("select care_convert_list('mine','') v"))[0].v.items),'Home Cell suspension does not remove the Friend role');
  await db.exec('reset role');
+
+ // v4.18.1: reproduce and prevent the three review findings on an upgrade from 049.
+ for(const n of [901,902,903,904,905]) {
+  await q("insert into care_members(id,surname,other_names,status,residential_address) values($1,'Review',$2,'visitor','Private review address')",[id(n),'Person '+n]);
+ }
+ // Simulate official joinings recorded before the 043 trigger existed.
+ for(const n of [902,903,904,905]) await q("update care_journeys set official_joined_on='2026-09-06' where member_id=$1",[id(n)]);
+ await q("delete from hco_assignment_queue where member_id in($1,$2,$3)",[id(902),id(903),id(904)]);
+ await q("insert into hco_member_cells(member_id,cell_id) values($1,$2)",[id(903),id(801)]);
+ await q("update care_members set archived_at=now() where id=$1",[id(904)]);
+ await q("update hco_assignment_queue set status='closed',note='Deliberate earlier decision' where member_id=$1",[id(905)]);
+ await q("update care_journeys set assigned_to=$1 where member_id=$2",[id(3),ih.memberId]);
+ const upgrade=await readFile('supabase/050_care_scope_import_queue_fixes.sql','utf8');
+ await db.exec(upgrade);
+ const queueBefore=await q('select id,member_id,status,version,note from hco_assignment_queue order by id');
+ await db.exec(upgrade);
+ assert.deepEqual(await q('select id,member_id,status,version,note from hco_assignment_queue order by id'),queueBefore);
+ ok(true,'050 reruns without duplicate queues or changed decisions');
+ ok((await q("select count(*)::int n from hco_assignment_queue where member_id=$1 and status='awaiting' and joined_on='2026-09-06'",[id(902)]))[0].n===1,'earlier unplaced official member reaches coordinator queue with real joining date');
+ ok((await q("select count(*)::int n from hco_assignment_queue where member_id in($1,$2,$3)",[id(901),id(903),id(904)]))[0].n===0,'unjoined, already placed and archived people excluded from backfill');
+ ok((await q("select status,note from hco_assignment_queue where member_id=$1",[id(905)]))[0].status==='closed','handled placement is never reopened');
+ await as(3);
+ await assert.rejects(cw(3,'start',{memberId:id(901)}),e=>e.code==='42501');
+ ok(true,'Friend cannot self-assign an unassigned existing person by UUID');
+ ok((await q("select care_convert_matches(null,'Person 901','Review') v"))[0].v.length===0,'Friend duplicate search hides out-of-scope identities');
+ await db.exec('reset role');
+ ok((await q("select count(*)::int n from care_convert_journeys where member_id=$1",[id(901)]))[0].n===0,'denied registration creates no convert journey');
+ await as(1);
+ ok((await q("select care_convert_matches(null,'Person 901','Review') v"))[0].v.length===1,'Coordinator can still find unassigned existing people');
+ const coordStart=await cw(1,'start',{memberId:id(901),counsellorId:id(2)});
+ await as(3);
+ await assert.rejects(cw(3,'start',{memberId:id(901)}),e=>e.code==='42501');
+ await assert.rejects(q("select care_convert_read($1)",[coordStart.id]),e=>e.code==='42501');
+ ok(true,'Friend cannot claim or read another counsellor’s assigned convert');
+ const allowed=await cw(3,'start',{memberId:ih.memberId});
+ ok((await q("select care_convert_read($1) v",[allowed.id]))[0].v.member_id===ih.memberId,'Friend can start convert care for their own assigned IHF');
+ const direct=await cw(3,'start',{first:'Review',last:'Newconvert',contactConsent:false});
+ ok(Boolean(direct.id),'Friend can still register a genuinely new convert');
+ await as(1);
+ const fill={row:20,decision:'existing',memberId:ih.memberId,activityTeam:'Choir',fellowship:'Youth',stillInChurch:'yes'};
+ const fillReq=id(++request);
+ await imp('ihf',fill,fillReq);
+ await imp('ihf',fill,fillReq);
+ await db.exec('reset role');
+ let filled=(await q('select activity_team,fellowship_group,still_in_church,born_again,ftf_group from care_member_profiles where member_id=$1',[ih.memberId]))[0];
+ assert.deepEqual(filled,{activity_team:'Choir',fellowship_group:'Youth',still_in_church:'yes',born_again:'yes',ftf_group:'B'});
+ ok(true,'matched IHF import fills unknown fields, preserves known answers and retries safely');
+ await as(1);
+ const empty={row:21,decision:'existing',memberId:ih.memberId,bornAgain:'not_recorded',stillInChurch:'not_recorded'};
+ await imp('ihf',empty);
+ await db.exec('reset role');
+ assert.deepEqual((await q('select activity_team,fellowship_group,still_in_church,born_again,ftf_group from care_member_profiles where member_id=$1',[ih.memberId]))[0],filled);
+ ok(true,'empty or unknown import answers never erase known profile details');
+ for(const [key,value] of [['activityTeam','Ushering'],['fellowship','Other'],['bornAgain','no'],['stillInChurch','no'],['group','A'],['enteredIhfOn','2026-11-11']]) {
+  await as(1);
+  await assert.rejects(imp('ihf',{row:22,decision:'existing',memberId:ih.memberId,[key]:value}),e=>e.code==='22023' && /differs from this import/.test(e.message));
+ }
+ ok(true,'conflicting known answers rejected clearly for all six profile fields');
+ await as(1);
+ const atomic=id(++request);
+ await assert.rejects(imp('ihf',{row:23,decision:'existing',memberId:ih.memberId,activityTeam:'Other',remarks:'Must not leak into notes'},atomic),/differs from this import/);
+ await db.exec('reset role');
+ ok((await q('select count(*)::int n from care_private.import_requests where request_id=$1',[atomic]))[0].n===0 && !(await q('select practical_notes from care_member_profiles where member_id=$1',[ih.memberId]))[0].practical_notes.includes('Must not leak'),'conflict rolls back the entire row and does not consume its retry key');
+ await as(1);
+ await imp('ihf',{row:23,decision:'existing',memberId:ih.memberId,activityTeam:'Choir'},atomic);
+ ok(true,'corrected conflict can be retried with the same request key');
+ await as(3);
+ await assert.rejects(imp('ihf',{row:24,decision:'existing',memberId:ih.memberId}),e=>e.code==='42501');
+ ok(true,'import remains Coordinator-only after function replacement');
+ await db.exec('reset role');
+ await q('insert into care_member_profiles(member_id,updated_by) values($1,$2) on conflict do nothing',[id(901),id(1)]);
+ await as(1);
+ await imp('ihf',{row:25,decision:'existing',memberId:id(901),bornAgain:'yes',stillInChurch:'no',group:'A',enteredIhfOn:'2026-09-06'});
+ await db.exec('reset role');
+ const facts=(await q('select born_again,still_in_church,ftf_group,entered_ihf_on::text d from care_member_profiles where member_id=$1',[id(901)]))[0];
+ assert.deepEqual(facts,{born_again:'yes',still_in_church:'no',ftf_group:'A',d:'2026-09-06'});
+ ok(true,'existing blank profile receives known statuses, group and IHF entry date');
+ await q("insert into care_journey_roles(user_id,capability,granted_by) values($1,'foundation',$2) on conflict do nothing",[id(3),id(1)]);
+ await as(3);
+ await assert.rejects(cw(3,'start',{memberId:id(902)}),e=>e.code==='42501');
+ ok(true,'additional foundation role cannot bypass Friend assignment scope');
+ await db.exec('reset role');
+ const verification=await db.query(await readFile('docs/v4.18.1/VERIFY.sql','utf8').then(s=>s.slice(0,s.indexOf('-- Should be zero'))));
+ ok(verification.rows.length===3 && verification.rows.every(r=>r.passed===true),'read-only verification detects all three deployed function fixes');
 }finally{await db.close();}
