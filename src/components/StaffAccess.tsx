@@ -246,7 +246,7 @@ export default function StaffAccess({
       </main>
       <footer className="staff-access-footer">
         <span>Vine Branch Church · Member care</span>
-        <span>Staff login connected · Dashboard data in preview</span>
+        <span>Vine Branch Church · Member Care</span>
       </footer>
     </div>
   );

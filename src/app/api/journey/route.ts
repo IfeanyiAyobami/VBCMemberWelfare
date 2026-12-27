@@ -75,6 +75,8 @@ export async function POST(request: NextRequest) {
         { message: "Sign in with an active staff account." },
         403,
       );
+    if (body.queueOwner !== undefined && body.queueOwner !== session.staff.user_id)
+      return authJSON({message:"Sign in to the account that recorded this update."},401);
     if (
       typeof body.action !== "string" ||
       !(actions as readonly string[]).includes(body.action) ||

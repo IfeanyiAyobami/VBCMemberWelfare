@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Requests from "./Requests";
+import Progress from "./Progress";
 import "./member.css";
 
 type Step = "login" | "contact" | "code" | "pin" | "done";
@@ -242,6 +244,7 @@ export default function MemberPortal() {
               </div>
             )}
           </div>
+          {member && <><Progress key={member.name+member.channel}/><Requests key={"requests"+member.name+member.channel}/></>}
           <form
             key={member ? "member" : step}
             onSubmit={submit}
@@ -257,7 +260,7 @@ export default function MemberPortal() {
                     <dt>Verified by</dt>
                     <dd>{member.channel}</dd>
                   </dl>
-                  <p>To correct your details, contact the church office.</p>
+                  
                 </>
               ) : (
                 <>

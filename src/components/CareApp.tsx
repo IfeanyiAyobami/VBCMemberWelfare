@@ -12,6 +12,13 @@ export default function CareApp({ staff }: { staff: StaffIdentity }) {
   useEffect(() => {
     if (!root.current) return;
     const node = root.current;
+    const nav=node.querySelector("#navigation");
+    if(nav && !node.querySelector("[data-work-link]")){
+      const link=document.createElement("a");
+      link.href="/today";link.dataset.workLink="";link.textContent="My work today";
+      link.style.cssText="display:flex;align-items:center;min-height:48px;margin:4px 12px;padding:0 12px;background:#5745da;color:white;border-radius:14px;font-weight:600";
+      nav.before(link);
+    }
     let disposed = false;
     let checking: Promise<boolean> | null = null;
     let signingOut = false;

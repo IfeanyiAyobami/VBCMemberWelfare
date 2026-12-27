@@ -1335,6 +1335,66 @@ try {
     await page.getByRole("button",{name:/Samuel Bankole.*Missed/}).click();
     await shot("21-cfc-person",[[390,844]]);
   }
+  {
+    const work = await context.newPage();
+    const person="11111111-1111-4111-8111-111111111111";
+    const responses={
+      home:{today:"2026-12-26",care:true,admin:true,office:true,coordinator:true,counts:{visitors:1,converts:1},tasks:[{label:"LongTestName".repeat(5),person,lane:"visitors",due:"2026-12-20"}],total:1,overdue:1,guestQueue:0},
+      imports:{available:true,imported:7,total:1,rows:[{n:2,label:"Demo",reason:["Possible workbook match"],related:[3]}]},
+      person:{name:"Test profile",cases:[],timeline:[]},metrics:{"Attendance":[2,4]}
+    };
+    let attempts=[];
+    await work.route("**/api/work/actions",route=>{
+      const b=route.request().postDataJSON()
+      if(b.op==="board")return route.fulfill({json:{enabled:true,strong:true,admin:true,open:1,work:[],requests:[{id:person,received:"2026-12-27",channel:"membership form",body:{name:"Test Intake",contact:"fixture@example.org"}}],placements:[],escalations:[]}})
+      if(b.op==="search")return route.fulfill({json:[{name:"Fixture Choice",id:person}]})
+      if(b.op==="review")return route.fulfill(b.person===person&&b.ref===person&&b.value==="Matched existing member"?{json:{ok:true}}:{status:400,json:{message:"Missing match"}})
+      if(b.op==="rows")return route.fulfill({json:[{n:32,name:"Test Name",reason:["Check contact"],related:[]}]})
+      if(b.op==="resolve"){attempts.push(b.request);return route.fulfill(attempts.length===1?{status:503,json:{message:"Retry test"}}:{json:{ok:true}})}
+      return route.fulfill({status:400,json:{message:"Unexpected action"}})
+    });
+    await work.route("**/api/work",route=>route.fulfill({json:responses[route.request().postDataJSON().action]}));
+    for (const width of [320,390]) {
+      await work.setViewportSize({width,height:760});
+      await work.goto(origin+"/today");
+      await work.getByText("Care tasks",{exact:true}).waitFor({timeout:8000});
+      for(const mode of ["light","dark"]){
+        if(await work.evaluate(()=>document.documentElement.dataset.theme)!==mode)
+          await work.locator("header button").click();
+        assert(await work.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        assert(await work.getByRole("button",{name:"Open quick actions"}).isVisible());
+        assert.notEqual(await work.locator(".care-dock-pill").evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
+        if(process.env.VBC_WORK_SHOTS)await work.screenshot({path:process.env.VBC_WORK_SHOTS+"/"+width+mode+".png"});
+      }
+      await work.getByRole("button",{name:"Open quick actions"}).click();
+      await work.getByRole("button",{name:"Import review"}).click();
+      await work.getByText("Possible workbook match").waitFor({timeout:8000});
+      assert(await work.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+    await work.goto(origin+"/today?view=actions&filter=rows");
+    await work.getByText("Row 32 · Test Name").click({timeout:7000})
+    await work.getByLabel("Decision",{exact:false}).first().selectOption({label:"Not a member"})
+    await work.getByLabel("Reason / verification reference").fill("Checked with office")
+    const save=work.getByRole("button",{name:"Confirm review"})
+    await save.click()
+    await work.getByText("Retry test",{exact:false}).first().waitFor({timeout:5000})
+    await save.click()
+    await work.getByText("Saved. Your list has been updated.").first().waitFor({timeout:5000})
+    assert.ok(attempts[0]&&attempts[0]===attempts[1])
+    console.log("PASS retry a review with the same receipt")
+    await work.getByRole("button",{name:"Requests · 1"}).click()
+    await work.getByText("membership form · 2026-12-27 · Test Intake").click({timeout:5000})
+    await work.getByLabel("Find an existing member").fill("Fixture")
+    await work.getByRole("button",{name:/Fixture Choice/}).click()
+    await work.getByLabel("Office action").selectOption({label:"Matched existing member"})
+    await work.getByLabel("Reason / verification reference").fill("Verified in register")
+    await work.getByRole("button",{name:"Close request"}).click()
+    await work.getByText("Saved. Your list has been updated.").first().waitFor({timeout:5000})
+    assert(await work.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    console.log("PASS membership intake receipt linked to register")
+    await work.close();
+    console.log("PASS My work today and private review navigation at 320 and 390 in both themes");
+  }
   await runJourneyBrowser(page,origin);
   { const st = await runCareV417Browser(page,origin); await finishCareV417Browser(page,origin,st); }
   await runWhatsAppBrowser(page,origin);

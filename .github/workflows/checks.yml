@@ -37,6 +37,17 @@ jobs:
       - run: npm run test:home-cell:corrected-directory
       - run: npm run test:home-cell:accounts
       - run: npm run test:home-cell:onboarding
+      - run: php -l wordpress/vbc-membership-059/vbc-membership-059.php
+      - run: php tests/membership-bridge-059.php
+      - run: node tests/backup-059.mjs
+      - run: node tests/care-059.mjs
+      - run: node tests/weekly-reporting.mjs
+      - run: node tests/report-reminders.mjs
+      - run: node tests/home-cell-verification-database.mjs
+      - run: node tests/home-cell-review-database.mjs
+      - run: node tests/workspace-058.mjs
+      - run: node --experimental-strip-types tests/outbox-058.mjs
+      - run: node tests/member-portal-database.mjs
       - run: npm run build
       - run: node tests/origin-http.mjs
       - run: node tests/auth-integration.mjs --gateway-only

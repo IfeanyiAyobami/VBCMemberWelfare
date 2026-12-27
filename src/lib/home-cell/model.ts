@@ -134,6 +134,7 @@ export type WorkspaceData = {
   // v4.12
   userId?: string;
   approvable?: string[];
+  independentReviewers?: Record<string,string[]>;
   reviewable?: string[];
   roles?: RoleHolder[];
 };

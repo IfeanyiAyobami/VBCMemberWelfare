@@ -69,9 +69,9 @@ export default function CareTeams() {
           <section className="cv-card" aria-label="Nobody assigned yet">
             <h2>Waiting for someone to care for them</h2>
             <div className="cv-row">
-              <a className="cv-btn" href="/followups">Visitors: {d.unassigned.visitors}</a>
-              <a className="cv-btn" href="/followups">New members: {d.unassigned.new_members}</a>
-              <a className="cv-btn" href="/converts">Recent converts: {d.unassigned.converts}</a>
+              <a className="cv-btn" href="/today?view=visitors&filter=unassigned">Visitors: {d.unassigned.visitors}</a>
+              <a className="cv-btn" href="/today?view=ihf&filter=unassigned">New members: {d.unassigned.new_members}</a>
+              <a className="cv-btn" href="/today?view=converts&filter=unassigned">Recent converts: {d.unassigned.converts}</a>
             </div>
             <p className="cv-muted">Assign or reassign from each list. No reason is needed; every change is recorded with who did it and when.</p>
           </section>

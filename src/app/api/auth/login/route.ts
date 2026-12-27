@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
     await saveLoginPreference(payload.remember === true);
     return authJSON({
       next:
-        session.staff.role === "followup_worker"
+        session.staff.role === "followup_worker" && safeNextPath(payload.next).split("?")[0] !== "/today"
           ? "/followups"
           : safeNextPath(payload.next),
     });

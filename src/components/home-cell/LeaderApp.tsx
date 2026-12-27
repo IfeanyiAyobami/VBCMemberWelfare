@@ -1,4 +1,5 @@
 "use client";
+import LeaderInbox from "./LeaderInbox";
 import { greetingName } from "@/lib/home-cell/greeting-name";
 import { VerifyMember, useMemberChecks } from "./MemberVerification";
 import { useMonthlyReport } from "./useMonthlyReport";
@@ -1194,6 +1195,7 @@ export default function LeaderApp() {
     body = (
       <>
         <Header sub={subtitle} hello />
+<LeaderInbox user={userId} area={isArea}/>
         <Alert />
         <Announcement share={isArea} />
         {isCell && !isArea && myCells.length === 1 && (

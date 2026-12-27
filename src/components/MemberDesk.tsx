@@ -546,7 +546,7 @@ export default function MemberDesk({
                     <div className="page-head">
                       <div>
                         <div className="eyebrow">Member care</div>
-                        <h1>The church family</h1>
+                        <h1>The church family</h1><a href="/today" style={{display:"inline-flex",minHeight:48,alignItems:"center"}}>My work today →</a>
                         <p>
                           A lasting record of every person, their milestones and
                           preferences.
@@ -913,8 +913,8 @@ function MemberProfile({
                 <Detail label="Email">{member.email}</Detail>
                 <Detail label="Mobile number">{member.phone}</Detail>
                 <Detail label="Occupation">{member.occupation}</Detail>
-                <Detail label="First visit / joined">
-                  {dateLabel(member.joined)}
+                <Detail label="Original visit / record date">
+                  {dateLabel(member.joined)} <a href={"/today?view=person&person="+member.id} style={{display:"inline-flex",alignItems:"center",minHeight:48}}>Care timeline →</a>
                 </Detail>
                 <div className="span-two">
                   <dt>Residential address</dt>

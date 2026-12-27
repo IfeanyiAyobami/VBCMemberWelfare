@@ -1,4 +1,5 @@
 "use client";
+import LeaderInbox from "./LeaderInbox";
 import { greetingName } from "@/lib/home-cell/greeting-name";
 import { useMonthlyReport } from "./useMonthlyReport";
 /* v4.14 — Coordinator app: every Home Cell Office feature in one simpler layout.
@@ -768,7 +769,7 @@ export default function CoordinatorApp({
                 .join("")}
             </span>
             <div>
-              <div className="cx-label">Dashboard</div>
+              <div className="cx-label">Dashboard</div>{admin && <a className="cx-btn" href="/today">My work today</a>}
               <div className="cx-mrole">Home Cell Coordinator</div>
               <h1 className="cx-title">{hello}</h1>
               <p className="cx-sub">Follow up, review and care for every home cell. {longDate(today)}.</p>
@@ -783,7 +784,8 @@ export default function CoordinatorApp({
             </div>
           </div>
 
-          <BalanceAlerts onOpen={() => go("balances")} />
+          <LeaderInbox user={data?.userId||""} coordinator/>
+<BalanceAlerts onOpen={() => go("balances")} />
           <div className="cx-mob" aria-label="Overview on phone">
             <div className="cx-mhead">
               <h2>Overview</h2>
@@ -817,6 +819,7 @@ export default function CoordinatorApp({
                 </button>
               ))}
             </div>
+            <div className="cx-row" style={{flexWrap:"wrap"}}><button className="cx-btn" onClick={()=>openReports("met")}>Met · {sentNow-noMeeting}</button><button className="cx-btn" onClick={()=>openReports("back")}>Sent back · {back}</button></div>
             <PlacingPreview onOpen={() => go("placing")} />
           </div>
           <section className="cx-bento" aria-label="This week at a glance">
@@ -1126,7 +1129,7 @@ export default function CoordinatorApp({
     };
     const matches = (c: Cell, f: string) => {
       const key = cellStatus(c,dateFor(c))[0];
-      return f === "all" || (f === "received" ? key !== "notsent" : key === f);
+      return f === "all" || (f === "received" ? key !== "notsent" : f === "met" ? ["ok","wait","back"].includes(key) : key === f);
     };
     const list = scoped.filter(c => matches(c,reportFilter));
     function exportCsv() {
@@ -1231,10 +1234,10 @@ export default function CoordinatorApp({
             </div>
             {AreaChips()}
             <div className="cx-filters">
-              {Object.entries({all:"All",received:"Reports received",notsent:"Outstanding",wait:"Awaiting review",back:"Sent back",none:"No meeting"}).map(([f,label]) =>
+              {Object.entries({all:"All",received:"Reports received",met:"Met",notsent:"Outstanding",wait:"Awaiting review",back:"Sent back",none:"No meeting"}).map(([f,label]) =>
                 <button key={f} className="cx-f" style={{minHeight:48}} aria-pressed={reportFilter===f} onClick={()=>filterReports(f)}>{label} · {scoped.filter(c=>matches(c,f)).length}</button>)}
             </div>
-            <p className="cx-note">No meeting counts as received. Outstanding means no submission yet. Drafts are not submissions. Open a cell to contact its leader.</p>
+            <p className="cx-note">Met means a meeting report was submitted, including returned reports. No meeting counts as received. Outstanding means no submission yet. Drafts are not submissions. Open a cell to contact its leader.</p>
             <div className="cx-row" style={{ flexWrap: "wrap" }}>
               <span style={{ flex: 1, color: "var(--muted)", fontSize: 14 }}>
                 {list.length} cells ·{" "}
@@ -2055,7 +2058,9 @@ export default function CoordinatorApp({
           </div>
           {["notsent","back","wait"].includes(st[0]) && (() => {
             const review = st[0] === "wait";
-            const leader = review ? areaLeader(c.area_id) : leaderOf(c.id);
+            const ids=m && data!.independentReviewers?.[m.id];
+            const leader = review ? (ids ? data!.roles?.find(r=>r.role==="area_leader" && r.area_id===c.area_id && ids.includes(r.user_id)) : areaLeader(c.area_id)) : leaderOf(c.id);
+            if(review && ids && !leader) return <p className="cx-note">Needs independent review. {canApprove ? "You can review below." : "Ask an independent Church Administrator to review this report under Home Cell → Reports."}</p>;
             const task = review ? "review" : st[0] === "back" ? "correct and resend" : "submit";
             return leader?.phone ? <div className="cx-row" style={{flexWrap:"wrap"}}>
               <Wa label={review ? "Remind Area Leader" : "Remind Cell Leader"} phone={leader.phone}

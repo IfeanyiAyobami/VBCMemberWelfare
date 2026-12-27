@@ -100,6 +100,7 @@ export default function CfcDashboard({
     [matches, setMatches] = useState<CfcData["candidates"]>([]),
     [lookupBusy, setLookupBusy] = useState(false),
     [attendanceSearch, setAttendanceSearch] = useState(""),
+    [baptismFilter,setBaptismFilter] = useState("all"),
     [filter, setFilter] = useState("all"),
     [cohort, setCohort] = useState(""),
     [session, setSession] = useState(""),
@@ -362,7 +363,9 @@ export default function CfcDashboard({
       (!cohort || p.cohorts.includes(cohort)) &&
       matchesPerson(p, search) &&
       (filter === "all" ||
-        (filter === "complete"
+        (filter === "certificate" ? !!p.completed_on && !p.certificate_collected_on :
+          filter.startsWith("lesson:") ? !completedLessons(p).includes(Number(filter.split(":")[1])) :
+          filter === "complete"
           ? completedLessons(p).length === 7
           : completedLessons(p).length < 7)),
   );
@@ -901,6 +904,7 @@ export default function CfcDashboard({
                     ["all", "All"],
                     ["missing", "In progress"],
                     ["complete", "7 of 7"],
+                    ["certificate","Certificate outstanding"],
                   ].map(([key, name]) => (
                     <button
                       key={key}
@@ -911,6 +915,8 @@ export default function CfcDashboard({
                     </button>
                   ))}
                 </div>
+                <label>Find a missing class<select value={filter.startsWith("lesson:") ? filter : ""} onChange={e=>setFilter(e.target.value || "all")}>
+                <option value="">Any class</option>{lessons.map(n=><option key={n} value={"lesson:"+n}>Missing class {n}</option>)}</select></label>
                 <button className="cfc-secondary" onClick={exportCsv}>
                   Export visible progress
                 </button>
@@ -1362,8 +1368,10 @@ export default function CfcDashboard({
                     placeholder="Search by name"
                   />
                 </label>
+                <label>Baptism status<select value={baptismFilter} onChange={e=>setBaptismFilter(e.target.value)}>
+                <option value="all">Everyone</option><option value="pending">Awaiting baptism</option><option value="certificate">Baptised · certificate outstanding</option></select></label>
                 {(data.baptisms || [])
-                  .filter((p) => matchesPerson(p, search))
+                  .filter((p) => matchesPerson(p, search) && (baptismFilter==="all" || (baptismFilter==="pending" ? !p.baptised_on : !!p.baptised_on && !p.certificate_collected_on)))
                   .map((p) => baptismCard(p))}
               </>
             )}

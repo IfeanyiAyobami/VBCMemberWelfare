@@ -40,12 +40,19 @@ export type DoneItem = {
 const outboxKey = (user: string) => "vbc-friend-outbox:" + user;
 const doneKey = (user: string) => "vbc-friend-done:" + user;
 
+const storageErrors = new Set<string>();
+export function storageUnavailable(user: string) {
+  return storageErrors.has(outboxKey(user));
+}
 function read<T>(key: string): T[] {
   try {
     const raw = localStorage.getItem(key);
     const value = raw ? JSON.parse(raw) : [];
-    return Array.isArray(value) ? value : [];
+    if (!Array.isArray(value)) throw Error("Unreadable queue");
+    storageErrors.delete(key);
+    return value;
   } catch {
+    storageErrors.add(key);
     return [];
   }
 }
@@ -54,7 +61,7 @@ function write(key: string, value: unknown[]) {
     if (value.length) localStorage.setItem(key, JSON.stringify(value));
     else localStorage.removeItem(key);
   } catch {
-    /* storage full or blocked: the in-memory copy still retries this session */
+    /* Only the optional activity history uses this best-effort write. */
   }
 }
 
@@ -62,7 +69,13 @@ export function loadOutbox(user: string): OutboxItem[] {
   return read<OutboxItem>(outboxKey(user));
 }
 export function saveOutbox(user: string, items: OutboxItem[]) {
-  write(outboxKey(user), items);
+  const key = outboxKey(user);
+  if (storageUnavailable(user)) throw Error("Cannot read phone storage");
+  const raw = JSON.stringify(items);
+  if (items.length) localStorage.setItem(key, raw);
+  else localStorage.removeItem(key);
+  if (localStorage.getItem(key) !== (items.length ? raw : null))
+    throw Error("Cannot verify saved queue");
 }
 
 const lagosDay = (iso: string) =>
@@ -158,6 +171,7 @@ async function sendOne(
         const requestId = crypto.randomUUID();
         const body = JSON.stringify({
           action: item.action,
+          queueOwner: user,
           data: { ...item.data, memberId: item.memberId, version },
           requestId,
         });
@@ -167,10 +181,17 @@ async function sendOne(
       const r = await fetch("/api/journey", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: item.attempt!.body,
+        body: JSON.stringify({
+          ...JSON.parse(item.attempt!.body),
+          queueOwner: user,
+        }),
         signal: AbortSignal.timeout(25000),
       });
-      if (r.ok) return "sent";
+      if (r.ok && r.headers.get("content-type")?.includes("application/json")) {
+        await r.json();
+        return "sent";
+      }
+      if (r.ok) return "retry";
       const x = await r.json().catch(() => ({}));
       const message = String(x.message || "Unable to save.");
       if (r.status === 409 && round < 2) {
@@ -187,7 +208,13 @@ async function sendOne(
       return "rejected";
     } catch (e) {
       const status = (e as Error & { status?: number }).status;
-      if (status && status >= 400 && status < 500 && status !== 401 && status !== 429) {
+      if (
+        status &&
+        status >= 400 &&
+        status < 500 &&
+        status !== 401 &&
+        status !== 429
+      ) {
         update({
           ...item,
           tries: item.tries + 1,
@@ -202,25 +229,32 @@ async function sendOne(
   return "retry";
 }
 
-let running: Promise<{ sent: number; waiting: number; failed: number }> | null =
-  null;
+const runs = new Map<
+  string,
+  Promise<{ sent: number; waiting: number; failed: number }>
+>();
 
 /** Sends waiting updates in order. Safe to call often; runs one at a time. */
 export function flushOutbox(
   user: string,
   onSent?: (item: OutboxItem) => void,
 ): Promise<{ sent: number; waiting: number; failed: number }> {
-  if (running) return running;
-  running = (async () => {
+  const active = runs.get(user);
+  if (active) return active;
+  const running = (async () => {
     let sent = 0;
     const items = loadOutbox(user);
     for (const original of items) {
       if (original.error) continue; // needs the Friend's decision
-      const update = (next: OutboxItem) =>
+      const update = (next: OutboxItem) => {
+        const pending = loadOutbox(user);
+        if (!pending.some((i) => i.id === next.id))
+          throw Error("Queue changed");
         saveOutbox(
           user,
-          loadOutbox(user).map((i) => (i.id === next.id ? next : i)),
+          pending.map((i) => (i.id === next.id ? next : i)),
         );
+      };
       const result = await sendOne(user, original, update);
       if (result === "sent") {
         saveOutbox(
@@ -241,8 +275,9 @@ export function flushOutbox(
       failed: left.filter((i) => i.error).length,
     };
   })().finally(() => {
-    running = null;
+    runs.delete(user);
   });
+  runs.set(user, running);
   return running;
 }
 

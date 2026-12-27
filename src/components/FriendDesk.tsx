@@ -16,6 +16,7 @@ import {
   loadOutbox,
   recordDone,
   retryItem,
+  storageUnavailable,
   type DoneItem,
   type OutboxItem,
 } from "@/lib/journey/outbox";
@@ -347,8 +348,12 @@ export default function FriendDesk({
     };
   }, [uid]);
 
+  const [syncWarning,setSyncWarning]=useState("");
+  const [confirmed,setConfirmed]=useState<string[]>([]);
   const refreshLocal = useCallback(() => {
-    setOutbox(loadOutbox(uid));
+    const local=loadOutbox(uid);
+    if(storageUnavailable(uid)){setSyncWarning("Cannot check phone storage. Keep this screen open and retry.");return;}
+    setOutbox(local);
     setDone(loadDone(uid));
   }, [uid]);
 
@@ -393,26 +398,29 @@ export default function FriendDesk({
       return;
     }
     setSending(true);
-    const result = await flushOutbox(uid);
-    setSending(false);
-    refreshLocal();
-    if (result.sent) void loadPeople();
+    try {
+      const result=await flushOutbox(uid,(item)=>setConfirmed(prev=>[item.id,...prev].slice(0,40)));
+      setSyncWarning("");
+      if(result.sent) void loadPeople();
+    } catch {setSyncWarning("Could not confirm the save. Check phone storage and retry.");}
+    finally {setSending(false);refreshLocal();}
   }, [uid, refreshLocal, loadPeople]);
 
   /* v4.18: Recent converts tile (approved design). Counsellors see their own; others see 0. */
-  const [convertCount, setConvertCount] = useState(0);
+  const [convertCount, setConvertCount] = useState<number|null>(null);
+  const [convertRetry,retryConverts]=useState(0);
+  const [convertError,setConvertError]=useState(false);
   useEffect(() => {
     let live = true;
     fetch("/api/journey/converts?filter=mine&search=", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (live && d && Array.isArray(d.items)) setConvertCount(d.items.length);
+        if(!d || !Array.isArray(d.items)) throw Error();
+        if(live){setConvertCount(d.items.length);setConvertError(false);}
       })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
+      .catch(() => {if(live){setConvertError(true);setConvertCount(null)}});
+    return () => {live=false;};
+  }, [convertRetry]);
 
   useEffect(() => {
     refreshLocal();
@@ -464,6 +472,7 @@ export default function FriendDesk({
     }
   }, []);
 
+  useEffect(()=>{const id=new URLSearchParams(window.location.search).get("person");if(id && /^[0-9a-f-]{36}$/i.test(id))void openPerson(id)},[openPerson]);
   const pending = new Set(outbox.map((i) => i.memberId));
   const doneToday = new Set(done.map((d) => d.memberId));
   const groups = useMemo(() => {
@@ -509,13 +518,19 @@ export default function FriendDesk({
     summary: string,
     next: string,
   ) {
-    const item = enqueue(uid, {
+    let item:OutboxItem;
+    try {item = enqueue(uid, {
       memberId: p.member_id,
       name: p.name,
       action,
       data,
       summary,
     });
+    }catch{
+      setStepError("Not saved. Keep this screen open. Free phone storage or allow site storage, then try again.");
+      return;
+    }
+    setStepError("");
     recordDone(uid, {
       id: item.id,
       memberId: p.member_id,
@@ -808,7 +823,8 @@ export default function FriendDesk({
   /* ---------- screens ---------- */
   let screen: React.ReactNode;
   if (saved) {
-    const stillWaiting = outbox.some((i) => i.id === saved.itemId);
+    const pendingItem=outbox.find(i=>i.id===saved.itemId);
+    const stillWaiting=!!pendingItem || !(confirmed.includes(saved.itemId)||done.some(d=>d.id===saved.itemId&&d.sent));
     const nextPerson = groups.now.find(
       (p) =>
         p.member_id !== saved.person.member_id &&
@@ -830,13 +846,13 @@ export default function FriendDesk({
           {stillWaiting && !sending ? "⏳" : "✓"}
         </span>
         <h1 id="fm-saved-h">
-          {sending && stillWaiting
+          {pendingItem?.error ? "Not saved. Review this update." : stillWaiting && (!pendingItem || syncWarning) ? "Save not confirmed. Retry." : sending && stillWaiting
             ? "Saving…"
             : stillWaiting
               ? "Kept safe on this phone."
               : `Saved. Thank you, ${firstName(staff.display_name)}.`}
         </h1>
-        {stillWaiting && !sending && (
+        {stillWaiting && !sending && pendingItem && !pendingItem.error && !syncWarning && (
           <p className="fm-note-wait">
             It will send by itself when the network is back. You can keep going.
           </p>
@@ -1331,6 +1347,8 @@ export default function FriendDesk({
         <h1 id="fm-home-h" className="fm-title">
           {tab === "today" ? "Today’s care" : "My people"}
         </h1>
+        {tab==="today" && <a className="fm-register-short" style={{minHeight:48,display:"inline-flex",alignItems:"center"}} href="/today">My work today →</a>}
+        {convertError && <p role="alert">Could not load recent converts. <button className="fm-link" onClick={()=>retryConverts(n=>n+1)}>Retry</button></p>}
         {tab === "people" && (
           <button
             className="fm-register-short"
@@ -1396,7 +1414,7 @@ export default function FriendDesk({
                   location.href = "/converts";
                 }}
               >
-                <strong>{convertCount}</strong>
+                <strong>{convertCount??"—"}</strong>
                 <span>Recent converts</span>
               </button>
             </div>
@@ -1595,6 +1613,7 @@ export default function FriendDesk({
         </button>
       </header>
 
+      {syncWarning && <p role="alert" className="fm-error">{syncWarning} <button onClick={()=>{setSyncWarning("");void flush()}}>Retry</button></p>}
       {screen}
       {registering && (
         <FriendRegistration
@@ -1635,6 +1654,7 @@ export default function FriendDesk({
                 ? `How did it go with ${name}?`
                 : `Did you reach ${name}?`}
             </h2>
+            {stepError && <p className="fm-error" role="alert">{stepError}</p>}
             <div className="fm-stack">
               <button
                 className="fm-big"
@@ -1987,7 +2007,7 @@ export default function FriendDesk({
                 <button
                   className="fm-secondary"
                   onClick={() => {
-                    retryItem(uid, i.id);
+                    try{retryItem(uid,i.id)}catch{setSyncWarning("Could not update phone storage. Retry.");return}
                     refreshLocal();
                     void flush();
                   }}
@@ -1998,7 +2018,7 @@ export default function FriendDesk({
                   className="fm-secondary"
                   onClick={() => {
                     if (confirm("Remove this update? It will not be saved.")) {
-                      discardItem(uid, i.id);
+                      try{discardItem(uid,i.id)}catch{setSyncWarning("Could not update phone storage. Retry.");return}
                       refreshLocal();
                     }
                   }}

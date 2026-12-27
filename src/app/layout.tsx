@@ -17,7 +17,7 @@ import MobileSelect from "@/components/MobileSelect";
 export const metadata: Metadata = {
   title: "Vine Branch · Member Care",
   description:
-    "Frontend review of the Vine Branch Church visitor and member care experience.",
+    "Vine Branch Church · Staff and member services.",
   robots: { index: false, follow: false },
 };
 

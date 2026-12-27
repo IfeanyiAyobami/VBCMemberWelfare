@@ -2130,6 +2130,7 @@ export default function JourneyDesk({
                       : "VINE BRANCH CHURCH"}
                   </span>
                   <h1>{view === "overview" ? "Today’s care" : labels[view]}</h1>
+                  <a href="/today" className="vj-secondary">My work today →</a>
                   <p>
                     {view === "overview"
                       ? overdueCount
@@ -2176,7 +2177,7 @@ export default function JourneyDesk({
               ) : view === "cfc" && caps?.coordinator ? (
                 <CfcDashboard embedded />
               ) : view === "friends" && caps?.coordinator ? (
-                <FriendAccounts />
+                <FriendAccounts adminId={staff.role==="administrator"?staff.user_id:undefined} />
               ) : view === "reports" ? (
                 <JourneyReports snapshot={snapshot} onPerson={openPerson} />
               ) : (

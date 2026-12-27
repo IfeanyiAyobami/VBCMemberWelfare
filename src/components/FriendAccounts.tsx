@@ -1,4 +1,5 @@
 "use client";
+import {Lookup} from "./work/CareActions";
 import { useState, useEffect } from "react";
 type Account = {
   user_id: string;
@@ -14,7 +15,8 @@ type Credential = {
   email: string | null;
   phone: string | null;
 };
-export default function FriendAccounts() {
+export default function FriendAccounts({adminId}:{adminId?:string}={}) {
+const [memberId,select]=useState("");
   const [items, setItems] = useState<Account[]>([]),
     [name, setName] = useState(""),
     [email, setEmail] = useState(""),
@@ -38,13 +40,13 @@ export default function FriendAccounts() {
       const r = await fetch("/api/journey/friends", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, userId, name, email, phone }),
+        body: JSON.stringify({ action, userId, name, email, phone, memberId:action==="create"?memberId:undefined }),
       });
       const d = await r.json();
       if (!r.ok) throw Error(d.message);
       setCredential(d);
       if (action === "create") {
-        setName("");
+        select("");setName("");
         setEmail("");
         setPhone("");
       }
@@ -97,10 +99,12 @@ export default function FriendAccounts() {
         </div>
       ) : (
         <>
+          {adminId&&<><Lookup user={adminId} friend onPick={m=>{select(m.id);setName(m.name);setPhone(m.phone||"");setEmail(m.email||"")}}/>
+          {memberId?<button type="button" className="vj-primary" onClick={()=>{select("");setName("");setPhone("");setEmail("")}}>Clear selected member</button>:<a href="/today?view=actions">Verify administrator access</a>}</>}
           <label>
             Name
             <input
-              value={name}
+              readOnly={!!memberId} value={name}
               maxLength={120}
               onChange={(e) => setName(e.target.value)}
             />
@@ -109,7 +113,7 @@ export default function FriendAccounts() {
             Email (optional if phone supplied)
             <input
               type="email"
-              value={email}
+              readOnly={!!memberId} value={email}
               maxLength={254}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -118,7 +122,7 @@ export default function FriendAccounts() {
             Phone (optional if email supplied)
             <input
               type="tel"
-              value={phone}
+              readOnly={!!memberId} value={phone}
               maxLength={30}
               onChange={(e) => setPhone(e.target.value)}
             />

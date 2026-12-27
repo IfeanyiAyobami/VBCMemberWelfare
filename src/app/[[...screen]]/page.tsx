@@ -1,3 +1,4 @@
+import WorkToday from "@/components/work/WorkToday";
 import AccountSwitch from "@/components/AccountSwitch";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -32,6 +33,7 @@ export default async function CarePage({
   if (session.status === "unauthenticated")
     redirect("/access?next=" + encodeURIComponent("/" + (path || "overview")));
   // v4.17: Friends (Follow Through counsellors) may open recent-convert care; the database limits them to their own people.
+  if (path === "today") return <WorkToday staff={session.staff} />;
   if (path === "converts") return <ConvertCare />;
   if (path === "care-teams") return <CareTeams />;
   if (session.staff.role === "followup_worker" && path !== "followups")

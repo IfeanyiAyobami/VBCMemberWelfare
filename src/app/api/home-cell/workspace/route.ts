@@ -29,7 +29,30 @@ async function handleGET(req: NextRequest) {
     );
     const ids = filteredCells.map((c) => c.id),
       areaIds = [...new Set(a.cells.map((c) => c.area_id))];
-    const limit = 5000;
+    const limit = 50000;
+    // Every request uses the actor's already-filtered cells. Never return a truncated register.
+    async function pages<T>(
+      make: (
+        lo: number,
+        hi: number,
+      ) => PromiseLike<{
+        data: T[] | null;
+        count: number | null;
+        error: { code: string } | null;
+      }>,
+    ) {
+      const data: T[] = [];
+      let total: number | null = null;
+      while (data.length < limit) {
+        const part = await make(data.length, data.length + 499);
+        if (part.error) return { ...part, data };
+        if (total !== null && part.count !== total) throw Error("DATA_CHANGED");
+        total = part.count;
+        data.push(...(part.data || []));
+        if (!part.data?.length || total === null || data.length >= total) break;
+      }
+      return { data, count: total, error: null };
+    }
     const [areas, memberships, meetings, visits, announcements] =
       await Promise.all([
         a.db
@@ -37,46 +60,60 @@ async function handleGET(req: NextRequest) {
           .select("id,name", { count: "exact" })
           .in("id", areaIds)
           .order("name"),
-        a.db
-          .from("hco_member_cells")
-          .select(
-            "id,member_id,cell_id,care_members(id,other_names,surname,phone,email,status)",
-            { count: "exact" },
-          )
-          .eq("active", true)
-          .in("cell_id", ids)
-          .limit(limit),
-        a.db
-          .from("hco_meetings")
-          .select("*", { count: "exact" })
-          .in("cell_id", ids)
-          .gte("meeting_date", from)
-          .lte("meeting_date", to)
-          .order("meeting_date", { ascending: false })
-          .limit(limit),
-        a.db
-          .from("hco_visits")
-          .select(
-            "*,care_members(id,other_names,surname,phone,email,status),care_guest_submissions(id,other_names,surname,phone,email)",
-            { count: "exact" },
-          )
-          .in("cell_id", ids)
-          .gte("visited_at", from + "T00:00:00+01:00")
-          .lte("visited_at", to + "T23:59:59.999+01:00")
-          .order("visited_at", { ascending: false })
-          .limit(limit),
-        a.db
-          .from("hco_announcements")
-          .select("*", { count: "exact" })
-          .or(
-            [
-              "and(area_id.is.null,cell_id.is.null)",
-              ...(ids.length ? [`cell_id.in.(${ids.join(",")})`] : []),
-              ...(areaIds.length ? [`area_id.in.(${areaIds.join(",")})`] : []),
-            ].join(","),
-          )
-          .order("created_at", { ascending: false })
-          .limit(limit),
+        pages((lo, hi) =>
+          a.db
+            .from("hco_member_cells")
+            .select(
+              "id,member_id,cell_id,care_members(id,other_names,surname,phone,email,status)",
+              { count: "exact" },
+            )
+            .eq("active", true)
+            .in("cell_id", ids)
+            .order("id")
+            .range(lo, hi),
+        ),
+        pages((lo, hi) =>
+          a.db
+            .from("hco_meetings")
+            .select("*", { count: "exact" })
+            .in("cell_id", ids)
+            .gte("meeting_date", from)
+            .lte("meeting_date", to)
+            .order("meeting_date", { ascending: false })
+            .order("id")
+            .range(lo, hi),
+        ),
+        pages((lo, hi) =>
+          a.db
+            .from("hco_visits")
+            .select(
+              "*,care_members(id,other_names,surname,phone,email,status),care_guest_submissions(id,other_names,surname,phone,email)",
+              { count: "exact" },
+            )
+            .in("cell_id", ids)
+            .gte("visited_at", from + "T00:00:00+01:00")
+            .lte("visited_at", to + "T23:59:59.999+01:00")
+            .order("visited_at", { ascending: false })
+            .order("id")
+            .range(lo, hi),
+        ),
+        pages((lo, hi) =>
+          a.db
+            .from("hco_announcements")
+            .select("*", { count: "exact" })
+            .or(
+              [
+                "and(area_id.is.null,cell_id.is.null)",
+                ...(ids.length ? [`cell_id.in.(${ids.join(",")})`] : []),
+                ...(areaIds.length
+                  ? [`area_id.in.(${areaIds.join(",")})`]
+                  : []),
+              ].join(","),
+            )
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(lo, hi),
+        ),
       ]);
     const results = [areas, memberships, meetings, visits, announcements];
     if (results.some((r) => r.error)) {
@@ -110,24 +147,41 @@ async function handleGET(req: NextRequest) {
         422,
       );
     const meetingIds = meetings.data?.map((m) => m.id) || [];
+    const groups: string[][] = [];
+    for (let i = 0; i < meetingIds.length; i += 60)
+      groups.push(meetingIds.slice(i, i + 60));
+    async function records(table: string, order?: string) {
+      const data: Record<string, unknown>[] = [];
+      for (let i = 0; i < groups.length; i += 3) {
+        const results = await Promise.all(
+          groups
+            .slice(i, i + 3)
+            .map((g) =>
+              pages((lo, hi) =>
+                a.db
+                  .from(table)
+                  .select("*", { count: "exact" })
+                  .in("meeting_id", g)
+                  .order("id")
+                  .range(lo, hi),
+              ),
+            ),
+        );
+        for (const r of results) {
+          if (r.error || (r.count !== null && r.count !== r.data.length))
+            throw Error("DATA_UNAVAILABLE");
+          data.push(...r.data);
+        }
+        if (data.length >= limit) break;
+      }
+      if (order)
+        data.sort((a, b) => String(b[order]).localeCompare(String(a[order])));
+      return { data, count: data.length, error: null };
+    }
     const [attendance, finances, corrections] = await Promise.all([
-      a.db
-        .from("hco_attendance")
-        .select("*", { count: "exact" })
-        .in("meeting_id", meetingIds)
-        .limit(limit),
-      a.db
-        .from("hco_finances")
-        .select("*", { count: "exact" })
-        .in("meeting_id", meetingIds)
-        .order("created_at", { ascending: false })
-        .limit(limit),
-      a.db
-        .from("hco_corrections")
-        .select("*", { count: "exact" })
-        .in("meeting_id", meetingIds)
-        .order("requested_at", { ascending: false })
-        .limit(limit),
+      records("hco_attendance"),
+      records("hco_finances", "created_at"),
+      records("hco_corrections", "requested_at"),
     ]);
     if ([attendance, finances, corrections].some((r) => r.error))
       throw Error("DATA_UNAVAILABLE");
@@ -200,13 +254,23 @@ async function handleGET(req: NextRequest) {
       );
     const cellArea = (cell: string) =>
       a.cells.find((c) => c.id === cell)?.area_id || null;
+    const independentReviewers: Record<string, string[]> = {};
     const approvable: string[] = [],
       reviewable: string[] = [];
     for (const m of meetings.data || []) {
       if (m.status !== "submitted") continue;
       const area = cellArea(m.cell_id);
+      independentReviewers[m.id] = roles
+        .filter(
+          (r) =>
+            r.role === "area_leader" &&
+            r.area_id === area &&
+            !leadsCell(r.user_id, m.cell_id) &&
+            r.user_id !== identity(m.submitted_by),
+        )
+        .map((r) => r.user_id);
       const own =
-        leadsCell(identity(a.user.id),m.cell_id) ||
+        leadsCell(identity(a.user.id), m.cell_id) ||
         mine("cell_leader", "cell_id", m.cell_id) ||
         identity(m.submitted_by) === identity(a.user.id);
       if (own) continue;
@@ -230,31 +294,44 @@ async function handleGET(req: NextRequest) {
       )
         approvable.push(m.id);
     }
-    const people = [...new Set(roles.map((r) => r.user_id))].slice(0, 150);
+    const people = [...new Set(roles.map((r) => r.user_id))];
     const identities: Record<string, { name: string; phone: string }> = {};
-    await Promise.all(
-      people.map(async (id) => {
-        try {
-          const { data } = await a.db.auth.admin.getUserById(id);
-          if (data?.user)
-            identities[id] = {
-              name: String(
-                data.user.user_metadata?.full_name ||
-                  publicLoginEmail(data.user.email) ||
-                  "Leader",
-              ),
-              phone: String(
-                data.user.app_metadata?.hco_phone_username ||
-                  (data.user.phone
-                    ? "+" + data.user.phone.replace(/\D/g, "")
-                    : ""),
-              ),
-            };
-        } catch {
-          /* names are optional; the screens fall back to the cell name */
-        }
-      }),
-    );
+    const bulk = people.length
+      ? await a.db.rpc("vbc_leader_labels", { ids: people })
+      : null;
+    if (Array.isArray(bulk?.data)) {
+      for (const row of bulk.data)
+        if (people.includes(row.uid))
+          identities[row.uid] = {
+            name: row.label || publicLoginEmail(row.mail) || "Leader",
+            phone: row.mobile || "",
+          };
+    } else
+      for (let i = 0; i < people.length; i += 8) {
+        await Promise.all(
+          people.slice(i, i + 8).map(async (id) => {
+            try {
+              const { data } = await a.db.auth.admin.getUserById(id);
+              if (data?.user)
+                identities[id] = {
+                  name: String(
+                    data.user.user_metadata?.full_name ||
+                      publicLoginEmail(data.user.email) ||
+                      "Leader",
+                  ),
+                  phone: String(
+                    data.user.app_metadata?.hco_phone_username ||
+                      (data.user.phone
+                        ? "+" + data.user.phone.replace(/\D/g, "")
+                        : ""),
+                  ),
+                };
+            } catch {
+              /* names are optional; the screens fall back to the cell name */
+            }
+          }),
+        );
+      }
     const people_roles = roles.map((r) => ({
       ...r,
       name: identities[r.user_id]?.name || "",
@@ -271,6 +348,7 @@ async function handleGET(req: NextRequest) {
       leaderLoginOnly: !!a.user.app_metadata?.hco_cell_login_for,
       pinLogin: !pinRow.error && !!pinRow.data,
       approvable,
+      independentReviewers,
       reviewable,
       roles: people_roles,
       email:

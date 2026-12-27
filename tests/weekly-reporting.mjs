@@ -88,14 +88,14 @@ const write = async (who, action, data) => (await db.query("select hco_workspace
 const fails = async (fn, code) => { try { await fn(); return false; } catch (e) { return String(e.message).includes(code); } };
 
 for(const name of ["040_attendance_register_preservation","052_home_cell_report_reminders","053_weekly_reporting"]){
- const sql=fs.readFileSync(root+"/supabase/"+name+".sql","utf8");
+ const sql=fs.readFileSync(root+"/supabase/"+name+".sql","utf8").replaceAll("clock_timestamp()", "timestamptz '2026-12-26 12:00:00+01'").replaceAll("now()", "timestamptz '2026-12-26 12:00:00+01'");
  await db.exec(sql);await db.exec(sql);
 }
 const [al,coord,outsider,reviewer]=[3,4,5,6].map(uid);
 for(const id of [al,coord,outsider,reviewer]) await db.query("insert into auth.users(id) values($1)",[id]);
 const away=(await db.query("insert into hco_areas(name) values('Other') returning id")).rows[0].id;
 await db.query("insert into hco_assignments(user_id,role,area_id) values($1,'area_leader',$2),($3,'coordinator',null),($4,'area_leader',$5),($6,'area_leader',$2)",[al,area,coord,outsider,away,reviewer]);
-const date=(await db.query("select ((now() at time zone 'Africa/Lagos')::date-14)::text d")).rows[0].d;
+const date="2026-11-22";
 const info={cell_id:cell,meeting_date:date},help={assist_reason:"Leader has no internet"};
 ok(await fails(()=>write(outsider,"meeting",{...info,...help}),"ACCESS_REQUIRED"),"Other area blocked");
 ok(await fails(()=>write(al,"meeting",info),"ASSIST_REASON"),"Reason required");
@@ -120,7 +120,7 @@ ok(!(await db.query("select * from hco_claim_report_reminders()")).rows.length,"
 const fixed=async(day,hour)=>{
  const clock="timestamptz '2026-12-"+day+" "+hour+":05:00+01'";
  for(const name of ["052_home_cell_report_reminders","053_weekly_reporting"]){
-   await db.exec(fs.readFileSync(root+"/supabase/"+name+".sql","utf8").replaceAll("clock_timestamp()",clock));
+   await db.exec(fs.readFileSync(root+"/supabase/"+name+".sql","utf8").replaceAll("clock_timestamp()",clock).replaceAll("now()",clock));
  }
 };
 await db.query("update hco_cells set created_at='2026-01-01'");

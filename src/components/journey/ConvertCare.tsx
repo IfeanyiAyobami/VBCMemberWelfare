@@ -93,6 +93,7 @@ export default function ConvertCare() {
     const t = setTimeout(() => void load(), 250);
     return () => clearTimeout(t);
   }, [load]);
+  useEffect(()=>{const id=new URLSearchParams(location.search).get("case");if(id && /^[0-9a-f-]{36}$/i.test(id)) setOpen(id)},[]);
   // Coordinators open on the full list.
   const firstLoad = useRef(true);
   useEffect(() => {

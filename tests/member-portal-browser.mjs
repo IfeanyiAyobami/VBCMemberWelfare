@@ -7,7 +7,10 @@ import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
+import { readFileSync } from "node:fs";
 const { db, first } = await fixture();
+await db.exec(readFileSync("supabase/058_care_workspace.sql", "utf8"));
+await db.exec(readFileSync("supabase/059_care_actions.sql", "utf8"));
 const origin = "http://localhost:3195",
   api = origin + "/api/member";
 const messages = [];
@@ -21,6 +24,12 @@ const server = createServer(async (req, res) => {
         "select hco_rate_limit($1,$2,$3) r",
         [b.p_bucket, b.p_limit, b.p_window],
       ],
+      vbc_web_member: ["select vbc_web_member($1,$2) r", [b.rid, b.payload]],
+      vbc_request_update: [
+        "select vbc_request_update($1,$2,$3) r",
+        [b.digest, b.rid, b.body],
+      ],
+      vbc_my_progress: ["select vbc_my_progress($1) r", [b.session_digest]],
       vbc_portal: [
         "select vbc_portal($1,$2) r",
         [b.p_action, JSON.stringify(b.p)],
@@ -39,6 +48,11 @@ const server = createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(result));
   } catch (e) {
+    if (e.code === "23505") {
+      res.writeHead(409, { "content-type": "application/json" });
+      res.end(JSON.stringify({ code: e.code, message: "Duplicate reference" }));
+      return;
+    }
     console.error(e.message);
     res.writeHead(500);
     res.end();
@@ -64,6 +78,8 @@ const child = spawn(
     stdio: "inherit",
     env: {
       ...process.env,
+      VBC_MEMBER_CARE_GATEWAY_TOKEN: "fixture-only-website-token-059-for-tests",
+      VBC_MEMBER_CARE_GATEWAY_ENABLED: "true",
       APP_ORIGIN: origin,
       NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54399",
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_fixture_0123456789",
@@ -89,6 +105,34 @@ try {
     ).status,
     403,
   );
+  const intake = origin + "/api/integrations/wordpress/membership";
+  const submission = {
+    name: "Test Member",
+    contact: "test@example.org",
+    reference: crypto.randomUUID(),
+  };
+  const submit = (data, token = "fixture-only-website-token-059-for-tests") =>
+    fetch(intake, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer " + token,
+      },
+      body: JSON.stringify(data),
+    }).then((r) => r.status);
+  assert.equal(await submit(submission, "wrong"), 403);
+  assert.equal(await submit(submission), 200);
+  assert.equal(await submit(submission), 200);
+  assert.equal(await submit({ ...submission, name: "Another name" }), 409);
+  assert.equal(
+    (
+      await first(
+        "select count(*)::int n from care_private.inbox where channel='membership form'",
+      )
+    ).n,
+    1,
+  );
+  console.log("PASS website receipt and replay");
   browser = await chromium.launch({
     executablePath: process.env.HCO_CHROMIUM_PATH || undefined,
   });
@@ -167,6 +211,23 @@ try {
       .getByText(idx === 1 ? "Welcome, Sam Example" : "Welcome, Ada Example")
       .waitFor();
     await fit();
+    await page.getByText("My progress", { exact: true }).waitFor();
+    await page
+      .getByText("Recent Home Cell attendance", { exact: true })
+      .click({ timeout: 5000 });
+    await page.getByText("Contact preferences", { exact: true }).click();
+    assert.ok((await page.locator(".mp-progress details[open]").count()) === 2);
+    assert.equal((await page.request.get(api + "/progress")).status(), 200);
+    await fit();
+    await page
+      .getByText("Request a correction", { exact: true })
+      .click({ timeout: 5000 });
+    await page.getByLabel("Correct details").fill("Test address");
+    await click("Send request");
+    await page
+      .getByText("Sent to the church office.")
+      .waitFor({ timeout: 5000 });
+    await fit();
     const cookies = await page.context().cookies(api);
     const member = cookies.find((c) => c.name === "vbc-member-session");
     assert.ok(
@@ -177,6 +238,7 @@ try {
     await page.reload();
     await click("Sign out");
     await page.getByText("Member sign-in", { exact: true }).waitFor();
+    assert.equal((await page.request.get(api + "/progress")).status(), 401);
     assert.equal((await (await page.request.get(api)).json()).member, null);
     console.log(
       "PASS",

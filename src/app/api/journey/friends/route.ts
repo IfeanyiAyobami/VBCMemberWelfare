@@ -70,6 +70,12 @@ export async function POST(req: NextRequest) {
       );
     const b = await readJson(req, 4096);
     const db = adminDb();
+    const memberId=b.action==="create"&&typeof b.memberId==="string"&&b.memberId?b.memberId:null
+    if(memberId){
+      const client=await createClient()
+      const {data,error}=await client.rpc("vbc_actions",{op:"board",p:{}})
+      if(error||actor.role!=="administrator"||!data?.strong||!data?.enabled)return authJSON({message:"Verify administrator access in Care actions first."},403)
+    }
     let userId: string,
       name: string,
       email: string | null,
@@ -211,7 +217,8 @@ export async function POST(req: NextRequest) {
     } else return authJSON({ message: "Choose create or reset." }, 400);
     const pin = generatePin();
     const hash = await hashPin(pin, secret);
-    const saved = await db.rpc("care_friend_pin_save", {
+    const saved = await db.rpc(memberId?"vbc_member_friend":"care_friend_pin_save", {
+      ...(memberId?{p_member:memberId}:{}),
       p_actor: actor.user_id,
       p_user: userId,
       p_name: name,

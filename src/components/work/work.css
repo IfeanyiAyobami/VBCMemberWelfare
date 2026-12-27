@@ -1,0 +1,413 @@
+.wk-app {
+  --m-bg: var(--care-bg);
+  --m-card: var(--care-card);
+  --m-soft: var(--care-soft);
+  --m-fg: var(--care-fg);
+  --m-head: var(--care-fg);
+  --m-muted: var(--care-muted);
+  --m-violet: #5848de;
+  --m-violet-ink: var(--care-accent);
+  --m-violet-soft: var(--care-active);
+  --m-dock: var(--care-card);
+  --m-lift: 0 4px 30px #05082e35, 0 0 0 1px var(--edge);
+  --care-bg: #f5f6fc;
+  --care-card: #fff;
+  --care-muted: #535978;
+  --care-fg: #101647;
+  --care-accent: #4938bd;
+  --care-soft: #f5f4ff;
+  --care-active: #eeeaff;
+  --care-line: #dedff1;
+  --care-dock: var(--care-card);
+  --edge: var(--care-line);
+  background: var(--care-bg);
+  color: var(--care-fg);
+  font:
+    400 17px/1.5 Poppins,
+    system-ui,
+    sans-serif;
+  display: grid;
+  grid-template-columns: 245px minmax(0, 1fr);
+  min-height: 100dvh;
+  overflow-wrap: anywhere;
+  color-scheme: light;
+}
+[data-theme="dark"] .wk-app {
+  --care-bg: #000956;
+  --care-card: #121965;
+  --care-muted: #c7cbef;
+  --care-fg: #fff;
+  --care-accent: #d6d2ff;
+  --care-active: #393682;
+  --care-soft: #202672;
+  --care-line: #444c94;
+  color-scheme: dark;
+}
+.wk-app * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.wk-app a {
+  color: inherit;
+  text-decoration: none;
+}
+.wk-app aside {
+  padding: 26px 14px;
+  background: var(--care-card);
+  border-right: 1px solid var(--edge);
+}
+.wk-app aside a,
+.wk-app .wk-button,
+.wk-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  font:
+    600 15px/1.4 Poppins,
+    system-ui,
+    sans-serif;
+  color: var(--care-muted);
+}
+.wk-app aside .wk-brand {
+  font-size: 17px;
+  color: inherit;
+  margin-bottom: 26px;
+}
+.wk-app aside [aria-current],
+.wk-app aside a:hover,
+.wk-app .wk-button,
+.wk-tabs button:hover,
+.wk-app .wk-square {
+  background: var(--care-active);
+  color: var(--care-accent);
+}
+.wk-app button {
+  cursor: pointer;
+}
+.wk-app button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.wk-app :focus-visible {
+  outline: 3px solid #9686ff;
+  outline-offset: 2px;
+}
+.wk-app main {
+  width: min(100%, 1200px);
+  padding: clamp(16px, 3vw, 46px);
+  margin: auto;
+  margin-top: 0;
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.wk-app main :is(h1, h2, h3) {
+  color: inherit;
+  margin: 0;
+  line-height: 1.25;
+  font-weight: 700;
+  font-family: Poppins, system-ui, sans-serif;
+  letter-spacing: -0.025em;
+  text-transform: none;
+}
+.wk-app main header h1 {
+  flex: 1 1 135px;
+}
+.wk-app main h1,
+.wk-app main .wk-hero h2 {
+  font-size: clamp(23px, 3vw, 34px);
+}
+.wk-app main h2 {
+  font-size: 21px;
+  margin-bottom: 12px;
+}
+.wk-app main h3 {
+  font-size: 18px;
+}
+.wk-app p {
+  margin: 10px 0;
+}
+.wk-app small {
+  display: block;
+  color: var(--care-muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.wk-app .wk-button,
+.wk-tabs button {
+  border: 0;
+  display: inline-flex;
+  justify-content: center;
+}
+.wk-tabs,
+.wk-between {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.wk-between {
+  justify-content: space-between;
+}
+.wk-tabs {
+  margin: 12px 0;
+}
+.wk-tabs button {
+  background: var(--care-soft);
+  border-radius: 25px;
+}
+.wk-tabs button[aria-pressed="true"] {
+  background: #5040ca;
+  color: white;
+}
+.wk-hero {
+  background:
+    linear-gradient(95deg, #0a105d 8%, #100e69d9 46%, #12125c22),
+    url("/assets/vine-branch-building.jpg") right 48% / cover;
+  padding: clamp(22px, 3vw, 40px);
+  color: white;
+  border-radius: 26px;
+}
+.wk-app .wk-hero small {
+  color: #edebff;
+  margin-bottom: 14px;
+}
+.wk-hero p {
+  max-width: 70%;
+  text-shadow: 0 1px 4px #060636;
+}
+.wk-columns,
+.wk-pile,
+.wk-measures {
+  display: grid;
+  gap: 18px;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.wk-columns {
+  grid-template-columns: minmax(0, 1.5fr) minmax(290px, 1fr);
+}
+.wk-card {
+  background: var(--care-card);
+  border-radius: 24px;
+  padding: clamp(16px, 2vw, 26px);
+  border: 1px solid var(--edge);
+  box-shadow: 0 6px 22px #04083805;
+}
+.wk-app .wk-line {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 12px;
+  font-weight: 600;
+  min-height: 64px;
+  padding: 13px 0;
+  border-top: 1px solid var(--edge);
+}
+.wk-line:hover {
+  background: var(--care-soft);
+}
+.wk-line b {
+  font-size: 15px;
+}
+.wk-square {
+  display: grid;
+  height: 40px;
+  place-items: center;
+  border-radius: 14px;
+}
+.wk-square svg,
+.wk-app aside svg {
+  width: 22px;
+  height: 22px;
+}
+.wk-ring,
+.wk-ring strong {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  align-content: center;
+}
+.wk-ring {
+  width: 142px;
+  height: 142px;
+  margin: 16px auto;
+}
+.wk-ring strong {
+  background: var(--care-card);
+  height: 116px;
+  width: 116px;
+  font-size: 30px;
+}
+.wk-card input {
+  width: 100%;
+  background: var(--care-bg);
+  color: inherit;
+  border: 1px solid var(--edge);
+  font: inherit;
+  min-height: 52px;
+  padding: 12px;
+  border-radius: 14px;
+}
+.wk-card input::placeholder {
+  color: var(--care-muted);
+}
+.wk-card article,
+.wk-empty,
+.wk-warn {
+  padding: 15px;
+  background: var(--care-soft);
+  border-radius: 16px;
+  margin: 12px 0;
+}
+.wk-empty {
+  color: var(--care-muted);
+}
+.wk-card .wk-warn,
+.wk-late {
+  background: #fff0d7;
+  color: #763900;
+  padding: 6px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.wk-measures {
+  grid-template-columns: repeat(auto-fit, minmax(min(217px, 100%), 1fr));
+  align-items: stretch;
+}
+.wk-measures article {
+  margin: 0;
+}
+.wk-measures strong {
+  display: block;
+  font-size: 28px;
+}
+.wk-measures progress {
+  width: 100%;
+  accent-color: #806ef6;
+}
+@media (min-width: 901px) {
+  .wk-app .care-dock {
+    display: none;
+  }
+}
+@media (max-width: 1060px) {
+  .wk-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .wk-app {
+    display: block;
+  }
+  .wk-app aside {
+    display: none;
+  }
+  .wk-app main {
+    padding-bottom: calc(136px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 440px) {
+  .wk-app main {
+    padding-inline: 12px;
+  }
+  .wk-hero p {
+    max-width: 100%;
+  }
+  .wk-hero {
+    background-image:
+      linear-gradient(95deg, #070d61ed, #070d6199),
+      url("/assets/vine-branch-building.jpg");
+  }
+  .wk-line b {
+    grid-column: 2/-1;
+  }
+  .wk-app .wk-line {
+    gap: 6px 10px;
+  }
+  .wk-app .care-dock {
+    width: calc(100% - 14px);
+  }
+  .wk-app .wk-tabs button {
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+  .wk-tabs {
+    gap: 6px;
+  }
+}
+@media print {
+  .wk-app aside,
+  .wk-app button,
+  .wk-app .care-dock,
+  .wk-app footer {
+    display: none !important;
+  }
+  .wk-app {
+    display: block;
+    background: white;
+    color: black;
+  }
+  .wk-card article {
+    break-inside: avoid;
+  }
+}
+
+.wk-actions details {
+  margin-top: 12px;
+  border-top: 1px solid var(--edge);
+}
+.wk-actions summary,
+.wk-actions a {
+  cursor: pointer;
+  min-height: 48px;
+  padding: 13px 0;
+  font-weight: 600;
+  color: var(--care-accent);
+}
+.wk-actions a {
+  display: inline-block;
+  text-decoration: underline;
+}
+.wk-actions label,
+.wk-actions form {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.wk-actions form {
+  margin: 16px 0;
+  gap: 14px;
+}
+.wk-actions select,
+.mp .mp-progress select {
+  color: inherit;
+  font: inherit;
+  background: var(--care-card, var(--paper));
+  width: 100%;
+  border-radius: 14px;
+  padding: 10px;
+  min-height: 50px;
+  border: 1px solid var(--edge);
+}
+.wk-actions input[type="checkbox"] {
+  width: 28px;
+  margin: 0;
+  accent-color: var(--care-accent);
+}
+.wk-actions [role="alert"] {
+  border-inline-start: 4px solid #ed5534;
+  padding: 12px;
+  background: var(--care-soft);
+}
+.wk-actions [role="status"] {
+  border-inline-start: 4px solid #17b599;
+  padding: 12px;
+}
+.wk-actions .wk-button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

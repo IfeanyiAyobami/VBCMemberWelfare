@@ -55,6 +55,7 @@ export default function AccountSwitch({
       >
         {busy ? "Signing out…" : "Sign out and use another account"}
       </button>
+      <a href="/today">My work today</a>
       <a href="/followups">Return to my dashboard</a>
     </main>
   );

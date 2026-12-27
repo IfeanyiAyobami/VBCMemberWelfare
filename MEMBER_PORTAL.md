@@ -12,7 +12,7 @@ No account is created unless the PIN is saved. A member can leave their profile 
 
 * Active, non-archived care_members rows with status **member**, a unique personal email or phone, no membership review and no portal hold. Use the existing official joining procedure for anyone still marked visitor or new_member. A Home Cell attendance record alone is not official joining. Do not change statuses in bulk just to grant access.
 * One activation per person. Verification confirms possession of the registered contact, not a person's legal identity. Check imported, recycled, family and shared numbers before launch. Where another profile lists the same number in alt_contact, SMS is conservatively blocked. A number shared in real life but recorded only once cannot always be detected. Place uncertain records on hold before enabling delivery. Use an individual email instead where possible.
-* Only the member's own name, current Home Cell and verified channel appear. No edits to the directory, campaign consent, staff roles, Supabase Auth identities, cell assignments or any other sign-in. No other proposed member-dashboard tools are included in this patch.
+* The portal displays the member's own name, current Home Cell and verified channel. Update 058 adds read-only progress, CFC and baptism dates, recent approved Home Cell attendance and communication choices. No edits to the directory, campaign consent, staff roles, Supabase Auth identities, cell assignments or any other sign-in.
 
 ## Rollout
 
