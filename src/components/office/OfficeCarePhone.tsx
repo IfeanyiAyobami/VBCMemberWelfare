@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { StaffIdentity } from "@/lib/auth/types";
-import OfficePhone, { OIcon, OfficeBar, WorkRing, addProgramme, greeting, initialsOf, officeGo, usePhone, useWorkHome, workParts, type OfficeWhere } from "./OfficePhone";
+import OfficePhone, { OIcon, OfficeBar, WorkRing, addProgramme, greeting, initialsOf, officeGo, toggleTheme, useLagosDark, usePhone, useWorkHome, workParts, type OfficeWhere } from "./OfficePhone";
 
 type Snapshot = { route: string; active: string; newer: string; celebrations: string };
 const lagosIso = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(d);
@@ -97,6 +97,7 @@ export default function OfficeCarePhone({ staff }: { staff: StaffIdentity }) {
   const home = useWorkHome(staff);
   const phone = usePhone();
   const canEdit = staff.role !== "viewer";
+  const dark = useLagosDark();
   const [route0, setRoute0] = useState("overview");
   const programmes = useProgrammes(route0);
   const programmesRef = useRef<Programmes>(null);
@@ -149,6 +150,9 @@ export default function OfficeCarePhone({ staff }: { staff: StaffIdentity }) {
             <small>{greeting()}</small>
             <strong>{staff.display_name}</strong>
           </div>
+          <button type="button" className="op-round op-theme" aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} onClick={toggleTheme}>
+            <OIcon n={dark ? "sun" : "moon"} />
+          </button>
           <button type="button" className="op-round op-bell" aria-label={home && workParts(home).length ? `My work today, ${workParts(home).reduce((a, p) => a + p.n, 0)} waiting` : "My work today"} onClick={() => window.location.assign("/today")}>
             <OIcon n="bell" />
             {!!home && workParts(home).length > 0 && <i aria-hidden="true" />}

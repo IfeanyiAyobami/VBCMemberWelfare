@@ -695,7 +695,10 @@
     font-weight: 700;
     color: var(--op-head);
     line-height: 1.2;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+  }
+  .op-hello .op-round {
+    flex: none;
   }
   .op-bell i {
     position: absolute;
@@ -2253,5 +2256,26 @@
     text-align: center;
     line-height: 1.3;
     font-size: 10px;
+  }
+}
+
+@media (max-width: 359px) {
+  .op-hello {
+    gap: 8px;
+  }
+  .op-hello > .op-photo {
+    width: 44px;
+    height: 44px;
+    font-size: 15px;
+  }
+  .op-hello strong {
+    font-size: 16px;
+  }
+}
+@media (max-width: 900px) {
+  .op-hello strong {
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: auto;
   }
 }

@@ -42,8 +42,10 @@ The phone markup is added only at phone widths, so desktop pages contain no copi
 5. **Navigation.** Filter chips wrap instead of scrolling sideways. The dock shows labels: Home, Members, Add, Guests, Menu (the + button is named "Add, open quick actions"). Pager buttons are 48px.
 6. **Programmes.** The day number on the date badge is navy with no text shadow. "Upcoming programmes" counts every one-off programme from today plus each weekly programme, read from `/api/programmes` (the runtime shows only three cards). Dots on the week strip now mark programme days, not celebrations.
 
+7. **Light/dark switch on the Overview.** A round sun/moon button sits next to the bell in the Overview header (it is also in the Menu). The name no longer breaks mid-word at 320px.
+
 ## Known problem in the protected runtime (not fixed)
 When there are no programmes, opening Celebrations throws `Cannot read properties of undefined (reading 'title')` in `src/lib/care-runtime.js` (the template preview uses `events[0].title`), and the page stays on "Loading saved member celebrations…". It happens on desktop too. The file is protected, so it is reported here. The optional guard gives the template neutral wording ("our next programme") when no programme exists; with it applied, the browser suite runs with no page errors and Celebrations loads.
 
 ## Checks
-`npx tsc --noEmit`, the build, `tests/home-cell-browser.mjs` (110 PASS, including new phone checks at 320 and 390px) and `tests/auth-integration.mjs --browser` (210 PASS, including the viewer quick actions check, including the member and guest browser checks) pass. The browser screenshots are saved as `office-<screen>-<theme>-390.png` when `HCO_SCREENSHOT_DIR` is set. The My work screenshot uses made-up home figures, because the fixture has no `/api/work`.
+`npx tsc --noEmit`, the build, `tests/home-cell-browser.mjs` (111 PASS, including new phone checks at 320 and 390px) and `tests/auth-integration.mjs --browser` (210 PASS, including the viewer quick actions check, including the member and guest browser checks) pass. The browser screenshots are saved as `office-<screen>-<theme>-390.png` when `HCO_SCREENSHOT_DIR` is set. The My work screenshot uses made-up home figures, because the fixture has no `/api/work`.

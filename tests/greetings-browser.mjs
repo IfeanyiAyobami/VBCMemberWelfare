@@ -176,6 +176,11 @@ export async function runGreetingsBrowser(page, origin) {
           check("Overview leads with guest cards waiting, not All clear", (await sp.locator(".op-ringcard strong").innerText()).includes("4 guest cards to review"));
           await sp.locator(".op-week").waitFor({ timeout: 6000 });
           check("Overview counts every upcoming programme", (await sp.locator(".op-stat", { hasText: "Upcoming programmes" }).innerText()).includes("5"));
+          const before = await sp.evaluate(() => document.documentElement.dataset.theme);
+          await sp.locator(".op-hello .op-theme").click();
+          const after = await sp.evaluate(() => document.documentElement.dataset.theme);
+          check("Overview header has a light/dark switch that works", before !== after && ["light", "dark"].includes(after));
+          await sp.locator(".op-hello .op-theme").click();
           check("Phone dock shows visible labels", (await sp.locator(".op-dock").innerText()).replace(/\s+/g, " ").trim() === "Home Members Add Guests Menu");
         }
         if (route === "members" && width === 320) {

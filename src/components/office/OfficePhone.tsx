@@ -170,7 +170,7 @@ export function useLagosDark() {
   }, []);
   return dark;
 }
-function toggleTheme() {
+export function toggleTheme() {
   const t = document.getElementById("theme-toggle");
   if (t && !(t as HTMLButtonElement).disabled) return t.click();
   const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
