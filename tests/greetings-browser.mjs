@@ -117,6 +117,92 @@ export async function runGreetingsBrowser(page, origin) {
       "No greeting button for people who opted out",
     );
     console.log("PASS Overview celebrations: Send greeting offered, opt-outs respected, previews folded away");
+    if (process.env.HCO_SCREENSHOT_DIR) {
+      // Overview at phone, tablet and desktop widths, light and dark.
+      for (const [w, h] of [[390, 844], [834, 1112], [1440, 1000]]) {
+        await page.setViewportSize({ width: w, height: h });
+        for (const theme of ["light", "dark"]) {
+          await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+          await page.waitForTimeout(200);
+          await page.screenshot({ path: `${process.env.HCO_SCREENSHOT_DIR}/overview-${theme}-${w}.png`, fullPage: true });
+        }
+      }
+      // Every Church Office home-screen feature at phone width. A separate tab, so a known
+      // care-runtime problem on Celebrations with no programmes (reported, file is protected)
+      // is listed here instead of failing unrelated checks.
+      const sp = await page.context().newPage();
+      const check = (name, ok) => { assert(ok, name); console.log("PASS " + name); };
+      const spErrors = [];
+      sp.on("pageerror", (e) => spErrors.push(e.message));
+      // Screenshot tab only: the fixture has no /api/work, so My work today gets a made-up home summary.
+      await sp.route("**/api/work", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+        today: new Date().toISOString().slice(0, 10), care: false, office: true, admin: false, coordinator: false,
+        guestQueue: 4, counts: null, total: 0, overdue: 0, tasks: [],
+        operations: { "New members to place": 4, "Reports awaiting review": 2, "Data review": 1 },
+        birthdays: [{ id: "f1", name: "Adaeze Fixture", occasion: "Birthday" }, { id: "f2", name: "Tunde Fixture", occasion: "Anniversary" }],
+      }) }));
+      // Five future programmes (one weekly) so the Overview total and the week strip can be checked.
+      const future = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      const programmeItems = [1, 3, 9, 20, 40].map((n, i) => ({ id: "p" + i, title: "Fixture programme " + i, description: "", event_date: i === 4 ? null : future(n), recurrence: i === 4 ? "weekly" : "once", weekday: i === 4 ? 0 : null, start_time: "10:00:00", venue: "Church", information_link: "", image: null, flyer_path: null, version: 1 }));
+      let withProgrammes = false;
+      await sp.route("**/api/programmes", (r) => (withProgrammes && r.request().method() === "GET" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: programmeItems, canEdit: true }) }) : r.continue()));
+      for (const [route, width] of [["overview", 390], ["overview", 320], ["members", 390], ["members", 320], ["profile", 390], ["guests", 390], ["guests-search", 320], ["celebrations", 390], ["programmes", 360], ["today", 360], ["overview-menu", 390], ["overview-actions", 390]]) {
+        await sp.setViewportSize({ width, height: 844 });
+        withProgrammes = route === "overview" || route === "programmes";
+        const before = spErrors.length;
+        
+        if (route === "profile") {
+          await sp.goto(origin + "/members");
+          await sp.locator(".member-cards a").first().click();
+          await sp.locator(".op-profile").waitFor({ timeout: 6000 }).catch(() => console.log("NOTE profile did not load in the fixture"));
+        } else if (route.startsWith("overview-")) {
+          await sp.goto(origin + "/overview");
+          await sp.locator(".op-dock").waitFor();
+          await sp.getByRole("button", { name: route === "overview-menu" ? "Menu" : "Add, open quick actions", exact: true }).click();
+        } else if (route === "guests-search") {
+          await sp.goto(origin + "/guests");
+          await sp.getByRole("button", { name: "Search guest cards" }).click().catch(() => {});
+          const box = sp.locator(".op-guests-top input[type=search]");
+          await box.fill("Nobody Matches");
+          await box.press("Enter");
+          await sp.getByText("No matching guest cards").waitFor({ timeout: 6000 });
+          check("Phone guest search shows the active search with Clear", await sp.getByRole("button", { name: "Clear", exact: true }).isVisible());
+          check("Phone guest search with no matches hides the empty pager", !(await sp.getByRole("button", { name: "Next", exact: true }).isVisible()));
+          await sp.getByRole("button", { name: "More filters" }).click();
+          check("Phone guest filters include every status", await sp.getByRole("button", { name: "Rejected" }).isVisible());
+        } else await sp.goto(origin + "/" + route);
+        if (route === "overview" && width === 320) {
+          await sp.locator(".op-ringcard").waitFor();
+          check("Overview leads with guest cards waiting, not All clear", (await sp.locator(".op-ringcard strong").innerText()).includes("4 guest cards to review"));
+          await sp.locator(".op-week").waitFor({ timeout: 6000 });
+          check("Overview counts every upcoming programme", (await sp.locator(".op-stat", { hasText: "Upcoming programmes" }).innerText()).includes("5"));
+          check("Phone dock shows visible labels", (await sp.locator(".op-dock").innerText()).replace(/\s+/g, " ").trim() === "Home Members Add Guests Menu");
+        }
+        if (route === "members" && width === 320) {
+          const chips = await sp.locator(".op-members-top .op-seg button").evaluateAll((b) => b.map((x) => { const r = x.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; }));
+          check("Every member filter chip is fully on screen at 320px", chips.length === 4 && chips.every(Boolean));
+          const pager = await sp.locator(".member-pagination .btn").evaluateAll((b) => b.map((x) => x.getBoundingClientRect().height));
+          check("Member pager buttons are at least 48px tall", pager.every((h) => h >= 48));
+        }
+        if (route === "today") {
+          await sp.locator(".op-wk-ring").waitFor();
+          check("My work today leads with guest cards waiting", (await sp.locator(".op-wk-ring strong").innerText()).includes("4 guest cards to review"));
+        }
+        await sp.waitForTimeout(1500);
+        if (spErrors.length > before) console.log("PAGE ERROR on /" + route + ": " + spErrors.slice(before).join(" | "));
+        for (const theme of ["light", "dark"]) {
+          await sp.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+          await sp.waitForTimeout(200);
+          await sp.screenshot({ path: `${process.env.HCO_SCREENSHOT_DIR}/office-${route}-${theme}-${width}.png`, fullPage: true });
+        }
+      }
+      await sp.close();
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto(origin + "/overview");
+      await page.getByRole("heading", { name: /EVERY PERSON MATTERS/ }).waitFor();
+      await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+      await page.setViewportSize({ width: 1440, height: 1000 });
+    }
 
     await page.evaluate(() => {
       window.__opened = [];
@@ -157,14 +243,16 @@ export async function runGreetingsBrowser(page, origin) {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await page.getByRole("heading", { name: /EVERY PERSON MATTERS/ }).waitFor();
+    // v4.19: on phones the Overview opens with the greeting and the Active members card.
+    await page.locator(".op-hero").waitFor();
+    await page.locator(".op-dock").getByRole("button", { name: "Add, open quick actions" }).waitFor();
     assert(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
       "Overview fits a phone without sideways scrolling",
     );
     await page.goto(origin + "/guests");
     await page.getByRole("heading", { name: "Guest cards", exact: true }).waitFor();
-    await page.getByText("Step 1 · You are here").waitFor();
+    await page.getByText("STEP 1 OF 3").waitFor();
     assert(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
       "Guest cards fit a phone",

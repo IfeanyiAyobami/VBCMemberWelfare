@@ -1,5 +1,6 @@
 "use client";
 import MonthDayPicker from "./MonthDayPicker";
+import { OIcon, OfficeBar, usePhone } from "./office/OfficePhone";
 import {
   useEffect,
   useRef,
@@ -169,6 +170,17 @@ export default function GuestDesk({
   useEffect(() => {
     if (!canEdit) setEditor(false);
   }, [canEdit]);
+  /* v4.19 phone: "+" > Guest card, and /guests?add=1 from the Overview, open the same form. */
+  const [phoneSearch, setPhoneSearch] = useState(false);
+  const [phoneMore, setPhoneMore] = useState(false);
+  const phone = usePhone();
+  useEffect(() => {
+    if (!canEdit || guestId) return;
+    if (new URLSearchParams(window.location.search).get("add") === "1") setEditor(true);
+    const open = () => setEditor(true);
+    window.addEventListener("op-add-guest", open);
+    return () => window.removeEventListener("op-add-guest", open);
+  }, [canEdit, guestId]);
   useEffect(() => {
     const controller = new AbortController();
     setError("");
@@ -209,6 +221,59 @@ export default function GuestDesk({
         </a>
       ) : (
         <>
+          {phone && <div className="op-only op-guests-top">
+            <OfficeBar
+              title="Guest cards"
+              right={
+                <button type="button" className="op-round" aria-label="Search guest cards" aria-expanded={phoneSearch} onClick={() => setPhoneSearch((v) => !v)}>
+                  <OIcon n="search" s={20} />
+                </button>
+              }
+            />
+            <section className="op-banner">
+              <div className="op-banner-top">
+                <span>STEP 1 OF 3</span>
+                {status === "pending" && data && <b className="op-tag amber">{data.total} NEW</b>}
+              </div>
+              <strong>New guest cards</strong>
+              <small>Check each card, then hand the person to a Friend.</small>
+              <span className="op-steps" aria-hidden="true"><i className="on" /><i /><i /></span>
+              <span className="op-steps-labels"><b>New cards</b><a href="/followups">In follow-up</a><a href="/followups">Ready to join</a></span>
+            </section>
+            {canEdit && (
+              <button type="button" className="op-primary" onClick={() => setEditor(true)}>
+                <OIcon n="plus" s={20} /> Record a guest card
+              </button>
+            )}
+            <div className="op-seg" role="group" aria-label="Filter guest status">
+              {([["pending", "Pending"], ["unlinked", "Needs relinking"], ["all", "All"], ...(phoneMore || ["accepted", "duplicate", "rejected"].includes(status) ? [["accepted", GUEST_STATUSES.accepted], ["duplicate", GUEST_STATUSES.duplicate], ["rejected", GUEST_STATUSES.rejected]] : [])] as [string, string][]).map(([v, l]) => (
+                <button key={v} type="button" aria-pressed={status === v} onClick={() => { setStatus(v); setPage(1); }}>
+                  {l}{v === status && data ? " · " + data.total : ""}
+                </button>
+              ))}
+              {!["accepted", "duplicate", "rejected"].includes(status) && (
+                <button type="button" className="op-seg-more" aria-expanded={phoneMore} onClick={() => setPhoneMore((v) => !v)}>
+                  {phoneMore ? "Fewer filters" : "More filters"}
+                </button>
+              )}
+            </div>
+            {query && (
+              <div className="op-active-search" role="status">
+                <OIcon n="search" s={18} />
+                <span>Showing results for “{query}”</span>
+                <button type="button" onClick={() => { setSearch(""); setQuery(""); setPage(1); }}>Clear</button>
+              </div>
+            )}
+            {(phoneSearch || (!!search && search !== query)) && (
+              <form className="op-search" role="search" onSubmit={(e) => { e.preventDefault(); setPage(1); setQuery(search.trim()); }}>
+                <label>
+                  <OIcon n="search" s={20} />
+                  <span className="sr-only">Search guest name, email or phone</span>
+                  <input type="search" value={search} maxLength={120} onChange={(e) => setSearch(e.target.value)} placeholder="Search guest name, email or phone" />
+                </label>
+              </form>
+            )}
+          </div>}
           <div className="page-head">
             <div>
               <div className="eyebrow">Step 1 of the guest journey</div>
@@ -308,6 +373,42 @@ export default function GuestDesk({
           Loading saved guest cards…
         </p>
       ) : null}
+      {phone && data && (
+        <div className="op-only op-glist">
+          {!data.items.length && (
+            <div className="op-gempty" role="status">
+              <strong>No matching guest cards</strong>
+              <small>{query ? "Try another name, email or phone, or clear the search." : "Try another filter."}</small>
+            </div>
+          )}
+          {data.items.map((g, i) => {
+            const day = g.visit_date || "";
+            const prev = i ? data.items[i - 1].visit_date || "" : null;
+            const label = (d: string) => {
+              const t = todayInLagos();
+              if (!d) return "No visit date";
+              if (d === t) return "Today";
+              const y = new Date(new Date(t + "T12:00:00Z").getTime() - 86400000).toISOString().slice(0, 10);
+              if (d === y) return "Yesterday";
+              return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(d + "T12:00:00Z"));
+            };
+            return (
+              <div key={g.id} className="op-gitem">
+                {day !== prev && <h3>{label(day)}</h3>}
+                <a className="op-row" href={"/guest/" + g.id}>
+                  <span className="op-sq">{g.other_names[0]}{g.surname[0]}</span>
+                  <span className="op-row-text">
+                    <strong>{g.other_names} {g.surname}</strong>
+                    <small>{[g.source === "wordpress" ? "Website form" : "Welcome desk", g.email || g.phone].filter(Boolean).join(" · ")}</small>
+                  </span>
+                  <Status guest={g} />
+                </a>
+              </div>
+            );
+          })}
+          <a className="op-softbtn" href="/historical-guests">Older paper cards</a>
+        </div>
+      )}
       {data && (
         <section className="card">
           <div className="table-wrap">
@@ -366,7 +467,7 @@ export default function GuestDesk({
               </p>
             </div>
           )}
-          <div className="card-pad care-pager">
+          <div className={"card-pad care-pager" + (data.total ? "" : " op-nopager")}>
             <small>
               {data.total} submissions · Page {data.page} of{" "}
               {Math.max(1, Math.ceil(data.total / data.pageSize))}

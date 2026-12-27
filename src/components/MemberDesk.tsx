@@ -13,6 +13,7 @@ import {
 import { mountThemeToggle } from "@/lib/theme.js";
 import type { StaffIdentity } from "@/lib/auth/types";
 import MemberCarePanels from "./MemberCarePanels";
+import OfficePhone, { OIcon, OfficeBar, usePhone } from "./office/OfficePhone";
 import GuestDesk from "./GuestDesk";
 import {
   MEMBER_STATUSES,
@@ -139,6 +140,9 @@ export default function MemberDesk({
   const [hydrated, setHydrated] = useState(false);
   const [sessionProblem, setSessionProblem] = useState(false),
     [signingOut, setSigningOut] = useState(false);
+  /* v4.19 phone: filter panel open/closed (phone and tablet only). */
+  const [phoneFilters, setPhoneFilters] = useState(false);
+  const phone = usePhone();
   const [pageData, setPageData] = useState<PageData | null>(null),
     [member, setMember] = useState<MemberRecord | null>(null);
   const [page, setPage] = useState(1),
@@ -237,6 +241,11 @@ export default function MemberDesk({
     )
       setEditor({});
   }, [memberId, guestMode, canEdit]);
+  // v4.19.1: "Find member" (phone quick action for viewers) opens the list with the search box ready.
+  useEffect(() => {
+    if (!hydrated || memberId || guestMode || new URLSearchParams(window.location.search).get("find") !== "1") return;
+    document.querySelector<HTMLInputElement>("#member-desk .op-members-top input[type='search']")?.focus();
+  }, [hydrated, memberId, guestMode, phone]);
   const request = useCallback(
     async <T,>(path: string, options: RequestInit = {}): Promise<T> => {
       const response = await fetch(path, {
@@ -542,7 +551,68 @@ export default function MemberDesk({
                     )}
                   </>
                 ) : (
-                  <>
+                  <div className={"op-members" + (phoneFilters ? " op-filters-open" : "")}>
+                    {phone && <div className="op-only op-members-top">
+                      <OfficeBar
+                        title="Members"
+                        right={
+                          canEdit ? (
+                            <button type="button" className="op-round op-round-violet" aria-label="Add member" disabled={!hydrated || loading} onClick={() => setEditor({})}>
+                              <OIcon n="plus" s={22} />
+                            </button>
+                          ) : undefined
+                        }
+                      />
+                      <form
+                        className="op-search"
+                        role="search"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          setPage(1);
+                          setQuery(search.trim());
+                        }}
+                      >
+                        <label>
+                          <OIcon n="search" s={20} />
+                          <span className="sr-only">Search by given name, surname, email or phone</span>
+                          <input type="search" disabled={!hydrated} value={search} maxLength={120} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, email or phone" />
+                        </label>
+                        <button type="button" className="op-filterbtn" aria-label="More filters" aria-expanded={phoneFilters} onClick={() => setPhoneFilters((v) => !v)}>
+                          <OIcon n="filter" s={22} />
+                        </button>
+                      </form>
+                      <div className="op-seg" role="group" aria-label="Filter membership">
+                        {([["all", "All"], ["member", "Members"], ["new_member", "New"], ["visitor", "Visitors"]] as [string, string][]).map(([v, l]) => (
+                          <button key={v} type="button" aria-pressed={status === v} disabled={!hydrated} onClick={() => { setStatus(v); setPage(1); }}>
+                            {l}
+                          </button>
+                        ))}
+                      </div>
+                      {pageData && pageData.page === 1 && !query && status === "all" && scope === "active" && pageData.members.length > 0 && (
+                        <div className="op-recent">
+                          <h2>Recently added</h2>
+                          <div className="op-recent-row">
+                            {canEdit && (
+                              <button type="button" onClick={() => setEditor({})}>
+                                <span className="op-recent-new"><OIcon n="plus" s={22} /></span>New
+                              </button>
+                            )}
+                            {pageData.members.slice(0, canEdit ? 4 : 5).map((r) => (
+                              <a key={r.id} href={"/profile/" + r.id}>
+                                <span className="op-photo">{initials(r)}</span>
+                                {r.first.split(/\s+/)[0]}
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {pageData && (
+                        <div className="op-count">
+                          <h2>{pageData.total} {pageData.total === 1 ? "person" : "people"}</h2>
+                          <span>{scope === "archived" ? "Archived members" : "Active directory"}</span>
+                        </div>
+                      )}
+                    </div>}
                     <div className="page-head">
                       <div>
                         <div className="eyebrow">Member care</div>
@@ -794,7 +864,7 @@ export default function MemberDesk({
                         </div>
                       </section>
                     )}
-                  </>
+                  </div>
                 )}
                 {loading && (
                   <section className="card">
@@ -835,6 +905,12 @@ export default function MemberDesk({
           onSaved={onSaved}
         />
       )}
+      <OfficePhone
+        staff={identity}
+        where={guestMode ? "guests" : memberId ? "profile" : "members"}
+        onAddMember={!guestMode && !memberId && canEdit ? () => setEditor({}) : undefined}
+        onAddGuest={guestMode && !guestId ? () => window.dispatchEvent(new Event("op-add-guest")) : undefined}
+      />
     </div>
   );
 }
@@ -860,8 +936,69 @@ function MemberProfile({
       <dd>{children || "Not set"}</dd>
     </div>
   );
+  /* v4.19 phone profile (approved 27 Dec design). Every value comes from the saved record. */
+  const p = member.preferences;
+  const years = member.joined
+    ? Math.max(0, Math.floor((Date.now() - new Date(member.joined + "T12:00:00Z").getTime()) / 31557600000))
+    : null;
+  const shortMilestone = (d: string) => (d ? Number(d.slice(3)) + " " + months[Number(d.slice(0, 2)) - 1].slice(0, 3) : "—");
+  const allow = (label: string, sub: string, on: boolean, icon: string) => (
+    <div className="op-allow">
+      <span className="op-mi-ico t-violet"><OIcon n={icon} s={20} /></span>
+      <span className="op-allow-text"><strong>{label}</strong><small>{sub}</small></span>
+      <span className={"op-switch" + (on ? " on" : "")} role="img" aria-label={label + (on ? ": allowed" : ": not allowed")}><i /></span>
+    </div>
+  );
+  const phone = usePhone();
+  const phoneProfile = phone && (
+    <div className="op-only op-profile">
+      <section className="op-prof">
+        <div className="op-prof-top">
+          <a className="op-glass" href="/members" aria-label="All members"><OIcon n="back" s={20} /></a>
+          {canEdit ? (
+            <button type="button" className="op-glass" aria-label="Edit profile" onClick={onEdit}><OIcon n="edit" s={20} /></button>
+          ) : (
+            <span className="op-round-gap" aria-hidden="true" />
+          )}
+        </div>
+        <span className="op-photo big">{initials(member)}</span>
+        <strong>{member.first} {member.last}</strong>
+        <small>{[member.email, member.phone].filter(Boolean).join(" · ") || "No contact details yet"}</small>
+        <div className="op-prof-stats">
+          <div><b>{MEMBER_STATUSES[member.status]}</b><small>Status</small></div>
+          <div><b>{shortMilestone(member.birthday)}</b><small>Birthday</small></div>
+          <div><b>{years === null ? "—" : years < 1 ? "New" : years + (years === 1 ? " yr" : " yrs")}</b><small>On record</small></div>
+        </div>
+      </section>
+      {member.archivedAt && <p className="op-flag">Archived · read only</p>}
+      <div className="op-info">
+        <div><span className="op-caps"><OIcon n="gift" s={14} />BIRTHDAY</span><b>{milestoneLabel(member.birthday)}</b><small>Month and day only</small></div>
+        <div><span className="op-caps"><OIcon n="people" s={14} />ANNIVERSARY</span><b>{milestoneLabel(member.anniversary)}</b><small>Wedding</small></div>
+        <div><span className="op-caps"><OIcon n="task" s={14} />OCCUPATION</span><b>{member.occupation || "Not set"}</b><small>As recorded</small></div>
+        <div><span className="op-caps"><OIcon n="cal" s={14} />FIRST RECORD</span><b>{member.joined ? dateLabel(member.joined) : "Not set"}</b><small>Visit or record date</small></div>
+      </div>
+      <h2 className="op-h2">Messages they allow</h2>
+      {allow("Email", "Programmes and notices", !!(p?.contact_consent && p.email_opt_in), "mail")}
+      {allow("SMS", "Short reminders", !!(p?.contact_consent && p.sms_opt_in), "phone")}
+      {allow("Celebrations", "Birthday greetings", !!(p?.contact_consent && p.celebrations_opt_in), "gift")}
+      {allow("Programmes", "Event invitations", !!(p?.contact_consent && p.programmes_opt_in), "cal")}
+      <p className="op-note">{p?.contact_consent ? "Contact consent is recorded. Change these only with the person’s say-so." : "No contact consent recorded yet."}</p>
+      <section className="op-card op-address"><span className="op-caps">RESIDENTIAL ADDRESS</span><b>{member.address || "Not set"}</b></section>
+      <div className="op-actions">
+        {member.phone ? (
+          <a className="op-btn" href={"tel:" + member.phone}><OIcon n="phone" s={18} />Call</a>
+        ) : (
+          <a className="op-btn" href={"/today?view=person&person=" + member.id}><OIcon n="task" s={18} />Care timeline</a>
+        )}
+        {!member.archivedAt && (
+          <a className="op-btn op-btn-violet" href={"/followups?person=" + encodeURIComponent(member.id)}><OIcon n="check" s={18} />Open visitor journey</a>
+        )}
+      </div>
+    </div>
+  );
   return (
     <>
+      {phoneProfile}
       <MemberIntegration memberId={member.id} />
       <div className="profile-hero">
         <span className="avatar large">{initials(member)}</span>

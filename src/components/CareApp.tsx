@@ -5,6 +5,7 @@ import { mountCareUI } from "@/lib/care-runtime.js";
 import { shellMarkup } from "@/lib/shell-markup.js";
 import type { StaffIdentity } from "@/lib/auth/types";
 import { isMemberId } from "@/lib/members/model";
+import OfficeCarePhone from "@/components/office/OfficeCarePhone";
 
 /** The reviewed UI remains a simulation; staff authentication is real. */
 export default function CareApp({ staff }: { staff: StaffIdentity }) {
@@ -201,6 +202,8 @@ export default function CareApp({ staff }: { staff: StaffIdentity }) {
       id="care-app"
       dangerouslySetInnerHTML={{ __html: shellMarkup }}
     />
+    {/* v4.19: phone and tablet layer (approved 27 Dec design). */}
+    <OfficeCarePhone staff={staff} />
     </>
   );
 }

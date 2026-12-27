@@ -1,0 +1,16 @@
+VBC Member Care v4.19.1 (over package 059 / 0.28.1). Copy these into your active project, then build.
+NEW  src/components/office/OfficePhone.tsx
+NEW  src/components/office/OfficeCarePhone.tsx
+NEW  src/components/office/office-phone.css
+NEW  VBC_v4_19_0_OFFICE_PHONE.md
+NEW  VBC_v4_19_0_CHANGED_FILES.txt
+EDIT src/components/CareApp.tsx
+EDIT src/components/MemberDesk.tsx
+EDIT src/components/GuestDesk.tsx
+EDIT src/components/work/WorkToday.tsx
+EDIT tests/greetings-browser.mjs
+EDIT tests/member-browser.mjs
+EDIT tests/guest-browser.mjs
+EDIT CLAUDE.md
+EDIT package.json, package-lock.json (version 0.29.1 only; no new dependencies)
+No SQL. No environment variables. Protected files untouched.

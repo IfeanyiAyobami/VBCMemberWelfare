@@ -199,14 +199,17 @@ export async function runGuestBrowser(origin) {
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     );
-    await page.getByRole("button", { name: "Switch to light mode" }).click();
+    // v4.19: on phones the theme switch and Sign out live in the Menu sheet.
+    await page.locator(".op-dock").getByRole("button", { name: "Menu", exact: true }).click();
+    await page.locator("dialog.op-menu").getByRole("button", { name: "Switch to light mode" }).click();
+    await page.locator("dialog.op-menu").getByRole("button", { name: "Close menu" }).click();
     await capture("guest-linked-light-mobile");
     check(
       "Guest review supports light mode",
       (await page.locator("html").getAttribute("data-theme")) === "light",
     );
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.locator(".op-dock").getByRole("button", { name: "Menu", exact: true }).click();
+    await page.locator("dialog.op-menu").getByRole("button", { name: "Sign out", exact: true }).click();
     await page.waitForURL("**/access");
     await signIn("viewer@example.test");
     check(
@@ -215,6 +218,17 @@ export async function runGuestBrowser(origin) {
         .getByRole("button", { name: "Record a guest card", exact: false })
         .count()),
     );
+    // v4.19.1: on phones a viewer's + sheet offers only places they can use.
+    await page.locator(".op-dock").getByRole("button", { name: "Add, open quick actions", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Quick actions" });
+    check(
+      "Viewer quick actions offer Find member and View guest cards, not Add",
+      (await sheet.getByRole("button", { name: "Find member" }).isVisible()) &&
+        (await sheet.getByRole("button", { name: "View guest cards" }).isVisible()) &&
+        !(await sheet.getByRole("button", { name: "Add member" }).count()) &&
+        !(await sheet.getByRole("button", { name: "Guest card", exact: true }).count()),
+    );
+    await sheet.getByRole("button", { name: "Close quick actions" }).click();
     const widget = await readFile(
       "wordpress/vbc-care-bridge/elementor-guest-form.html",
       "utf8",

@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { StaffIdentity } from "@/lib/auth/types";
 import MobileDock, { CareIcon } from "../mobile/MobileDock";
 import CareActions from "./CareActions";
+import OfficePhone, { OfficeBar, OIcon, WorkRing, usePhone, workParts } from "../office/OfficePhone";
 import "./work.css";
 
 const labels: Record<string, string> = {
@@ -685,6 +686,9 @@ export default function WorkToday({ staff }: { staff: StaffIdentity }) {
     ));
   const n = h?.counts || {},
     sum = lanes.reduce((a, k) => a + (n[k] || 0), 0);
+  // v4.19: Church Office staff without care work get the approved office phone design.
+  const phone = usePhone();
+  const officePhone = phone && !!h?.office && !h?.care;
   const links: [string, string][] = [
     ...(h?.office
       ? ([
@@ -716,7 +720,7 @@ export default function WorkToday({ staff }: { staff: StaffIdentity }) {
     h?.admin ? "metrics" : h?.care ? "converts" : "/guests",
   ];
   return (
-    <div className="wk-app">
+    <div className={"wk-app" + (officePhone ? " op-wk" : "")}>
       <aside>
         <a className="wk-brand" href="/today">
           <img
@@ -759,6 +763,43 @@ export default function WorkToday({ staff }: { staff: StaffIdentity }) {
             {dark ? "Light" : "Dark"} mode
           </button>
         </header>
+        {officePhone && (
+          <div className="op-wk-top">
+            <OfficeBar
+              title={labels[view] || "My work"}
+              back={view === "home" ? "/overview" : "/today"}
+              backLabel={view === "home" ? "Overview" : "My work today"}
+            />
+            {view === "home" && h && (
+              <>
+                {(() => {
+                  const parts = workParts({ total: h.total || 0, overdue: h.overdue || 0, guestQueue: h.guestQueue || 0, counts: h.counts, operations: h.operations || {}, care: h.care });
+                  const [lead, ...rest] = parts;
+                  return (
+                    <section className="op-wk-ring" aria-label="What is waiting today">
+                      <WorkRing parts={parts} />
+                      <span>
+                        <small>Waiting for you</small>
+                        <strong>{lead ? `${lead.n} ${lead.label}` : "All clear"}</strong>
+                        {rest.map((p) => (
+                          <a key={p.key} href={p.href} className="op-wk-part">
+                            <i style={{ background: p.color }} aria-hidden="true" />
+                            {p.n} {p.label}
+                          </a>
+                        ))}
+                        {!lead && <em>Every queue is empty</em>}
+                        {!!h.overdue && <em className="late">{h.overdue} care {h.overdue === 1 ? "task" : "tasks"} overdue</em>}
+                      </span>
+                    </section>
+                  );
+                })()}
+                <p className="op-wk-date">
+                  {stamp(h.today)} · Ibadan
+                </p>
+              </>
+            )}
+          </div>
+        )}
         {view === "actions" && (
           <CareActions
             user={staff.user_id}
@@ -1032,6 +1073,16 @@ export default function WorkToday({ staff }: { staff: StaffIdentity }) {
                 Sign out
               </button>
             </footer>
+            {officePhone && view === "home" && (
+              <a className="op-wk-more" href={href("more")}>
+                <OIcon n="grid" s={20} />
+                <span>All My work views</span>
+                <OIcon n="next" s={18} />
+              </a>
+            )}
+            {officePhone ? (
+              <OfficePhone staff={staff} where="other" />
+            ) : (
             <MobileDock
               items={dock.map((k, i) => ({
                 key: k,
@@ -1052,6 +1103,7 @@ export default function WorkToday({ staff }: { staff: StaffIdentity }) {
                 onSelect: () => go(k),
               }))}
             />
+            )}
           </>
         )}
       </main>

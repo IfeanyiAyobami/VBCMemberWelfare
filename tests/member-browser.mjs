@@ -53,7 +53,7 @@ export async function runMemberBrowser(origin) {
       (await page.locator("#member-desk").count()) === 1,
     );
     await capture("members-dark-desktop");
-    await page.locator('input[type="search"]').fill("no-such-fixture");
+    await page.locator('.toolbar input[type="search"]').fill("no-such-fixture");
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await page
       .getByRole("heading", { name: "No members match this view" })
@@ -283,10 +283,8 @@ export async function runMemberBrowser(origin) {
     );
     await capture("member-profile-dark-desktop");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForFunction(
-      () =>
-        document.querySelector("#sidebar").getBoundingClientRect().right <= 1,
-    );
+    // v4.19: on phones the sidebar is replaced by the bottom bar and Menu sheet.
+    await page.locator(".op-dock").waitFor();
     check(
       "Mobile profile has no horizontal page overflow",
       await page.evaluate(
@@ -294,20 +292,13 @@ export async function runMemberBrowser(origin) {
       ),
     );
     await capture("member-profile-dark-mobile");
-    await page
-      .getByRole("button", { name: "Open navigation", exact: true })
-      .click();
+    await page.locator(".op-dock").getByRole("button", { name: "Menu", exact: true }).click();
     check(
-      "Mobile navigation opens",
-      await page
-        .locator("#sidebar")
-        .evaluate((node) => node.classList.contains("open")),
+      "Mobile menu opens",
+      await page.locator("dialog.op-menu[open]").count() === 1,
     );
-    await page
-      .getByRole("button", { name: "Close navigation", exact: true })
-      .last()
-      .click();
-    await page.getByRole("button", { name: "Switch to light mode" }).click();
+    await page.locator("dialog.op-menu").getByRole("button", { name: "Switch to light mode" }).click();
+    await page.locator("dialog.op-menu").getByRole("button", { name: "Close menu" }).click();
     check(
       "Light mode applies to live member profile",
       (await page.evaluate(() => document.documentElement.dataset.theme)) ===
@@ -331,9 +322,10 @@ export async function runMemberBrowser(origin) {
     );
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
-    await page.getByRole("link", { name: "All members", exact: false }).click();
-    await page.getByRole("heading", { name: "The church family" }).waitFor();
+    await page.locator(".op-profile").getByRole("link", { name: "All members", exact: false }).click();
+    await page.getByRole("heading", { name: "Members", exact: true }).waitFor();
     await page
+      .locator(".op-members-top")
       .getByRole("button", { name: "Add member", exact: false })
       .first()
       .click();
