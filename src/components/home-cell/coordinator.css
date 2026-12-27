@@ -443,3 +443,11 @@
   html body .cx-app .cx-tabs button{transition:none}
   html body .cx-app .cx-tabs:has(>button:nth-child(3)) button:nth-child(2){flex-grow:1.24}
 }
+
+/* Cell contact and handover use the same palette as weekly reports. */
+.cx-app .cx-cells{grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
+.cx-app .cx-reach{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;overflow-wrap:anywhere;min-width:0}
+.cx-app .cx-reach .cx-btn{white-space:normal;height:auto;line-height:1.4;padding:10px 14px}
+.cx-app .cx-reach .cx-note{white-space:pre-line}
+.cx-app .cx-reach .cx-btn[aria-pressed=true]{background:var(--ink);color:var(--on-ink)}
+.cx-app .cx-sheet > .cx-reach{flex:none}

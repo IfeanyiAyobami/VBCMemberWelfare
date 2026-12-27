@@ -1,4 +1,5 @@
 "use client";
+import ScreenTheme from "@/components/ScreenTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./care-v417.css";
 import ImportCare from "./ImportCare";
@@ -123,9 +124,9 @@ export default function ConvertCare() {
   return (
     <main className="cv-app">
       <div className="cv-wrap">
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><a className="cv-back" href="/followups">← Follow Through</a><ScreenTheme /></div>
         <div className="cv-top">
           <div>
-            <a className="cv-back" href="/followups">← Follow Through</a>
             <h1 className="cv-title">Recent converts</h1>
             <p className="cv-sub">People who recently became born again. This is not church membership.</p>
           </div>
@@ -347,12 +348,12 @@ function ConvertDetail({ id, coordinator, counsellors, send, onBack }: { id: str
       setBusy(false);
     }
   }
-  if (!d) return (<><button className="cv-back" onClick={onBack}>← Back</button>{err ? <p className="cv-alert" role="alert">{err}</p> : <p className="cv-empty">Loading…</p>}</>);
+  if (!d) return (<><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><button className="cv-back" onClick={onBack}>← Back</button><ScreenTheme /></div>{err ? <p className="cv-alert" role="alert">{err}</p> : <p className="cv-empty">Loading…</p>}</>);
   const nowLocal = () => { const n = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return n.toISOString().slice(0, 16); };
   const active = d.status === "active";
   return (
     <>
-      <button className="cv-back" onClick={onBack}>← Back to recent converts</button>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><button className="cv-back" onClick={onBack}>← Back to recent converts</button><ScreenTheme /></div>
       <section className="cv-card">
         <h1 className="cv-title" style={{ fontSize: 32 }}>{d.name}</h1>
         <div className="cv-row">

@@ -1,4 +1,5 @@
 "use client";
+import ScreenTheme from "@/components/ScreenTheme";
 import { useCallback, useEffect, useState } from "react";
 import "./care-v417.css";
 
@@ -59,7 +60,7 @@ export default function CareTeams() {
     <main className="cv-app">
       <div className="cv-wrap">
         <div>
-          <a className="cv-back" href="/followups">← Follow Through</a>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><a className="cv-back" href="/followups">← Follow Through</a><ScreenTheme /></div>
           <h1 className="cv-title">Care teams</h1>
           <p className="cv-sub">Visitation cares for visitors. Follow Through Friends care for new members (IHF) and, as counsellors, recent converts. One person can be on both teams.</p>
         </div>

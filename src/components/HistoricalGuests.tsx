@@ -1,4 +1,5 @@
 "use client";
+import ScreenTheme from "@/components/ScreenTheme";
 import { useEffect, useState, useRef } from "react";
 type Row = {
   row: number;
@@ -69,10 +70,12 @@ export default function HistoricalGuests() {
         maxWidth: 1200,
         margin: "auto",
         padding: 24,
-        color: "var(--text, #f5f4ff)",
+        color: "var(--vb-fg)",
+        background: "var(--vb-bg)",
+        minHeight: "100svh",
       }}
     >
-      <a href="/followups">← Follow Through dashboard</a>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><a href="/followups">← Follow Through dashboard</a><ScreenTheme /></div>
       <h1>Historical guest import</h1>
       <p>
         SPRING GUESTS 2025 · Original workbook details retained. New records

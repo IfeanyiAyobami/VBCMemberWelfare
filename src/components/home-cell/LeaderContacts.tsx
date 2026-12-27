@@ -12,11 +12,13 @@ type Contact = {
 };
 export default function LeaderContacts({
   scope = "",
+  cellId,
   onCreate,
   onNotice,
 }: {
   onNotice?: (message: string, kind: "error" | "success") => void;
   scope?: string;
+  cellId?: string;
   onCreate?: (entry: {
     cell_id: string;
     area_id: string;
@@ -76,11 +78,11 @@ export default function LeaderContacts({
   return (
     <section className="hc-panel">
       <header>
-        <h2>Cell Leaders & Contact Details</h2>
+        <h2>{cellId ? "Directory contact" : "Cell Leaders & Contact Details"}</h2>
       </header>
       <p className="hc-muted">
-        Names and contact details from the church directory. Login accounts are
-        created separately. Check phone numbers before creating access.
+        {cellId ? "Confirm the current leader’s name and phone here, even if they have no login. Editing this contact does not change access." :
+          "Names and contact details from the church directory. Login accounts are created separately. Check phone numbers before creating access."}
       </p>
       {error && (
         <p className="hc-alert" role="alert">
@@ -88,14 +90,14 @@ export default function LeaderContacts({
         </p>
       )}
       {message && <p role="status">{message}</p>}
-      <label>
+      {!cellId && <label>
         Search directory
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Name, home cell, area or phone"
         />
-      </label>
+      </label>}
       {edit && (
         <form
           className="hc-form-grid"
@@ -133,7 +135,7 @@ export default function LeaderContacts({
               ["team_details", "Assistants & treasurer", 3000],
               ["area_details", "Area leadership", 2000],
             ] as const
-          ).map(([key, label, max]) => (
+          ).filter(([key]) => !cellId || key === "leader_details").map(([key, label, max]) => (
             <label className="hc-full" key={key}>
               {label}
               <textarea
@@ -158,6 +160,7 @@ export default function LeaderContacts({
       )}
       <div className="hc-leader-list">
         {items
+          .filter((x) => !cellId || x.cell_id === cellId)
           .filter((x) =>
             (
               x.name +
@@ -180,13 +183,13 @@ export default function LeaderContacts({
               <p>
                 <b>Cell leader:</b> {x.leader_details || "Not provided"}
               </p>
-              <p>
+              {!cellId && <><p>
                 <b>Assistants & treasurer:</b>{" "}
                 {x.team_details || "Not provided"}
               </p>
               <p>
                 <b>Area leadership:</b> {x.area_details || "Not provided"}
-              </p>
+              </p></>}
               <div className="hc-leader-actions">
                 {manager && (
                   <button

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { journeyFixture } from "./journey-browser.mjs";
+async function checkCareTheme(page) {
+  const mode=await page.locator("html").getAttribute("data-theme");
+  const opposite=mode==="light"?"dark":"light";
+  await page.getByRole("button",{name:"Switch to "+opposite+" mode"}).click();
+  assert.equal(await page.locator("html").getAttribute("data-theme"),opposite);
+  await page.getByRole("button",{name:"Switch to "+mode+" mode"}).click();
+  assert.equal(await page.locator("html").getAttribute("data-theme"),mode);
+}
 // Screenshots for pages themed by <html data-theme>. Also records tiny text, short controls and overflow.
 async function cvShot(page, name, sizes) {
   const dir = process.env.HCO_SCREENSHOT_DIR;
@@ -149,6 +157,7 @@ export async function runCareV417Browser(page, origin) {
   await page.goto(origin + "/converts");
   await page.getByRole("heading", { name: /Recent converts/i }).waitFor();
   await page.getByText("Nobody here.").waitFor();
+  await checkCareTheme(page);
   await page.getByRole("button", { name: "Add a recent convert" }).click();
   const form = page.getByRole("form", { name: "Add a recent convert" });
   await form.getByLabel("First name").fill("Fictional");
@@ -174,6 +183,7 @@ export async function runCareV417Browser(page, origin) {
   await page.getByRole("heading", { name: "Fictional Newconvert" }).waitFor();
   assert(await page.getByText("Contact paused").count(), "Phone hidden when contact not agreed");
   await page.getByText("Became born again").waitFor();
+  await checkCareTheme(page);
   assert(await page.getByText(/29 Nov 2026 \(approximate\)/).count(), "Approximate date labelled");
   await page.getByRole("button", { name: "Edit these details" }).click();
   const profile = page.locator("form").filter({ has: page.getByText("Date born again", {exact:true}) });
@@ -246,6 +256,7 @@ export async function runCareV417Browser(page, origin) {
 
   // Care teams
   await page.goto(origin + "/care-teams");
+  await checkCareTheme(page);
   await page.getByRole("heading", { name: /Care teams/i }).waitFor();
   await page.getByRole("button", { name: "Add to Visitation" }).click();
   await page.getByText("Fictional Counsellor added to Visitation.").waitFor();

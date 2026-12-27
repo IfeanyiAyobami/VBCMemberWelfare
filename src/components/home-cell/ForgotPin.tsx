@@ -1,4 +1,5 @@
 "use client";
+import ScreenTheme from "@/components/ScreenTheme";
 // v4.15: a Home Cell leader resets a forgotten four-digit PIN with a code sent to the email on their account.
 import { useEffect, useState } from "react";
 import "./leader-app.css";
@@ -54,6 +55,7 @@ export default function ForgotPin() {
   return (
     <main className={`lx-app pin-login ${dark ? "lx-dark" : ""}`}>
       <section className="lx-screen pin-screen" aria-label="Reset your PIN">
+        <div style={{alignSelf:"flex-end"}}><ScreenTheme home={{dark, setDark}} /></div>
         <header className="pin-header">
           <h1 className="lx-title">Reset your PIN</h1>
           <p className="lx-small lx-muted" style={{ margin: 0 }}>

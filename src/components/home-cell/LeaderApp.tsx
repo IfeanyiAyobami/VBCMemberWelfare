@@ -1,4 +1,5 @@
 "use client";
+import ScreenTheme from "@/components/ScreenTheme";
 import LeaderInbox from "./LeaderInbox";
 import { greetingName } from "@/lib/home-cell/greeting-name";
 import { VerifyMember, useMemberChecks } from "./MemberVerification";
@@ -1433,6 +1434,7 @@ export default function LeaderApp() {
     const next = addDays(lastMeetingDate(cell, today), 7);
     body = (
       <div className="lx-center-col">
+        <div style={{alignSelf:"flex-end"}}><ScreenTheme home={{dark, setDark}} /></div>
         <div className="lx-bigtick">
           <Icon n="check" s={54} />
         </div>
@@ -1814,6 +1816,7 @@ export default function LeaderApp() {
     const next = reviewQueue.find((x) => x.id !== s.meetingId);
     body = (
       <div className="lx-center-col">
+        <div style={{alignSelf:"flex-end"}}><ScreenTheme home={{dark, setDark}} /></div>
         <div className="lx-bigtick">
           <Icon n="check" s={54} />
         </div>

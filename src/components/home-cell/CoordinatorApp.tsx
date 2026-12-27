@@ -1,5 +1,7 @@
 "use client";
 import LeaderInbox from "./LeaderInbox";
+import LeaderReach from "./LeaderReach";
+import { normalizeLoginPhone } from "@/lib/home-cell/identity";
 import { greetingName } from "@/lib/home-cell/greeting-name";
 import { useMonthlyReport } from "./useMonthlyReport";
 /* v4.14 — Coordinator app: every Home Cell Office feature in one simpler layout.
@@ -90,6 +92,7 @@ type Sheet =
   | { kind: "weekly"; cellId: string; date: string }
   | { kind: "area"; areaId: string; month: string }
   | { kind: "cell"; cellId: string }
+  | { kind: "reach"; cellId: string; message: string; action: "call" | "message"; back: Sheet }
   | { kind: "editCell"; cellId?: string }
   | { kind: "member"; id: string }
   | { kind: "new" }
@@ -246,7 +249,8 @@ export default function CoordinatorApp({
     [revision, setRevision] = useState(0),
     [reportTab, setReportTab] = useState<"weekly" | "monthly">("weekly"),
     [reportFilter, filterReports] = useState("all"),
-    [leaderSearch, findLeader] = useState(""),
+    [handover, setHandover] = useState<Cell | null>(null),
+    [unlinked, setUnlinked] = useState(false),
     [weekPick, setWeekPick] = useState(""),
     [monthPick, setMonthPick] = useState(() => previousMonth(todayIso())),
     [areaFilter, setAreaFilter] = useState("all"),
@@ -339,7 +343,8 @@ export default function CoordinatorApp({
   }, [load]);
 
   const go = (v: View) => {
-    if (RECORD.includes(view) && !RECORD.includes(v)) void load();
+    if ((RECORD.includes(view) && !RECORD.includes(v)) || view === "leaders") void load();
+    setHandover(null);
     setView(v);
     setSheet(null);
     setQ("");
@@ -1377,12 +1382,44 @@ export default function CoordinatorApp({
     );
   }
 
+  const manageLeaders = !!data && data.manager && !data.leaderLoginOnly && (admin || coordinator);
+  function changeLeader(c: Cell) {
+    go("leaders");
+    setHandover(c);
+  }
+  function contactButtons(c: Cell, date: string, status: string) {
+    const assigned = holders(data!, "cell_leader", r => r.cell_id === c.id);
+    if (!manageLeaders && assigned.length !== 1) return null;
+    const phone = assigned.length === 1 ? normalizeLoginPhone(assigned[0].phone || "") : null;
+    if (!manageLeaders && !phone) return null;
+    const reminder = status === "notsent" || status === "back";
+    const task = status === "back" ? "correct and resend" : "submit";
+    const message = (reminder
+      ? `Hello, please ${task} the ${c.name} report for ${longDate(date)}. If you need help or do not have a PIN yet, please reply to the Coordinator.`
+      : `Hello, I'm checking in about ${c.name}. Please reply if you need help accessing the Home Cell platform.`) +
+      `\nSign in: ${LOGIN}${SIGN}`;
+    const reach = (action: "call" | "message") =>
+      setSheet({kind:"reach", cellId:c.id, message, action, back:sheet});
+    const label = reminder ? "Remind Cell Leader" : "Message Leader";
+    return <>
+      {phone ? <>
+        <Wa label={label} phone={phone} text={message} cls="sm" />
+        <a className="cx-btn sm" href={"tel:" + phone}><Icon n="phone" s={16} /> Call Leader</a>
+      </> : <>
+        <button className="cx-btn wa sm" onClick={() => reach("message")}><Icon n="wa" s={16} /> {label}</button>
+        <button className="cx-btn sm" onClick={() => reach("call")}><Icon n="phone" s={16} /> Call Leader</button>
+      </>}
+      {manageLeaders && <button className="cx-btn sm" onClick={() => changeLeader(c)}>Change Leader</button>}
+    </>;
+  }
+
   /* Home cells */
   function Cells() {
     const s = cellQ.trim().toLowerCase();
     const list = cells.filter(
       (c) =>
         (areaFilter === "all" || c.area_id === areaFilter) &&
+        (!unlinked || !leaderOf(c.id)) &&
         (!s ||
           [
             c.name,
@@ -1416,6 +1453,11 @@ export default function CoordinatorApp({
           aria-label="Search home cells"
         />
         {AreaChips()}
+        {manageLeaders && <div className="cx-row">
+          <button className="cx-f" aria-pressed={unlinked} onClick={() => setUnlinked(!unlinked)}>
+            {unlinked ? "Show all leaders" : "No linked leader"}
+          </button>
+        </div>}
         {a && (
           <section
             className="cx-card cx-pad cx-row"
@@ -1477,14 +1519,7 @@ export default function CoordinatorApp({
                 >
                   This week <Chip s={cellStatus(c)} />
                 </button>
-                {leaderOf(c.id)?.phone && (
-                  <a
-                    className="cx-btn sm ghost"
-                    href={"tel:" + leaderOf(c.id)!.phone}
-                  >
-                    <Icon n="phone" s={18} /> Call
-                  </a>
-                )}
+                {contactButtons(c, thisWeek(c).date, cellStatus(c)[0])}
               </div>
             </article>
           ))}
@@ -2032,6 +2067,16 @@ export default function CoordinatorApp({
         Close
       </button>
     );
+    if (sheet.kind === "reach") {
+      const c = cellOf(sheet.cellId);
+      if (!c) return close;
+      return <>
+        <LeaderReach key={c.id} cell={c} scope={data!.scope} action={sheet.action} message={sheet.message}
+          leaders={holders(data!, "cell_leader", r => r.cell_id === c.id)}
+          onChangeLeader={manageLeaders ? () => changeLeader(c) : undefined} />
+        <button className="cx-btn block" onClick={() => setSheet(sheet.back)}>{sheet.back ? "Back" : "Close"}</button>
+      </>;
+    }
     if (sheet.kind === "weekly") {
       const c = cellOf(sheet.cellId)!;
       const w = weekView(data!, c, sheet.date);
@@ -2058,15 +2103,17 @@ export default function CoordinatorApp({
           </div>
           {["notsent","back","wait"].includes(st[0]) && (() => {
             const review = st[0] === "wait";
+            if (!review) return <div className="cx-row" style={{flexWrap:"wrap"}}>
+              {contactButtons(c, w.date, st[0])}
+            </div>;
             const ids=m && data!.independentReviewers?.[m.id];
-            const leader = review ? (ids ? data!.roles?.find(r=>r.role==="area_leader" && r.area_id===c.area_id && ids.includes(r.user_id)) : areaLeader(c.area_id)) : leaderOf(c.id);
-            if(review && ids && !leader) return <p className="cx-note">Needs independent review. {canApprove ? "You can review below." : "Ask an independent Church Administrator to review this report under Home Cell → Reports."}</p>;
-            const task = review ? "review" : st[0] === "back" ? "correct and resend" : "submit";
+            const leader = ids ? data!.roles?.find(r=>r.role==="area_leader" && r.area_id===c.area_id && ids.includes(r.user_id)) : areaLeader(c.area_id);
+            if(ids && !leader) return <p className="cx-note">Needs independent review. {canApprove ? "You can review below." : "Ask an independent Church Administrator to review this report under Home Cell → Reports."}</p>;
             return leader?.phone ? <div className="cx-row" style={{flexWrap:"wrap"}}>
-              <Wa label={review ? "Remind Area Leader" : "Remind Cell Leader"} phone={leader.phone}
-                text={`Hello ${leader.name}, please ${task} the ${c.name} report for ${longDate(w.date)}. Sign in: ${LOGIN}${SIGN}`} />
+              <Wa label="Remind Area Leader" phone={leader.phone}
+                text={`Hello ${leader.name}, please review the ${c.name} report for ${longDate(w.date)}. Sign in: ${LOGIN}${SIGN}`} />
               <a className="cx-btn" href={"tel:"+leader.phone}>Call {leader.name}</a>
-            </div> : <p className="cx-note">No {review ? "Area" : "Cell"} Leader phone saved. Check Leaders &amp; access.</p>;
+            </div> : <p className="cx-note">No Area Leader phone saved. Check Leaders &amp; access.</p>;
           })()}
           {data!.assignments.some(a=>a.role==="coordinator") && ["notsent","back","none"].includes(st[0]) &&
             today >= addDays(weekStart(w.date),9) &&
@@ -2476,12 +2523,7 @@ export default function CoordinatorApp({
           <Addr c={c} />
           <div className="cx-row" style={{ flexWrap: "wrap" }}>
             <Directions c={c} />
-            <button className="cx-btn" onClick={()=>{findLeader(c.name);go("leaders")}}>Change leader</button>
-            {leaderOf(c.id)?.phone && (
-              <a className="cx-btn sm" href={"tel:" + leaderOf(c.id)!.phone}>
-                <Icon n="phone" s={18} /> {leaderOf(c.id)!.phone}
-              </a>
-            )}
+            {contactButtons(c, w.date, cellStatus(c)[0])}
           </div>
           <div className="cx-card cx-pad">
             <b>People each week</b>
@@ -3033,8 +3075,7 @@ export default function CoordinatorApp({
       <>
         <Head label="People, roles and sign-in" title="Leaders & access" />
         <section className="cx-embed">
-          {leaderSearch && <p className="cx-note">For {leaderSearch}, add the new leader’s Cell Leader role, then remove only the outgoing leader’s assignment for this cell. Keep both accounts and their history.</p>}
-          <LeadershipAccounts initialSearch={leaderSearch} />
+          <LeadershipAccounts key={handover?.id || "all"} target={handover} onDone={() => go("cells")} />
         </section>
       </>
     );

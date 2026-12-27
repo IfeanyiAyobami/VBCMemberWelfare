@@ -1281,6 +1281,19 @@ try {
     await page.unroute("**" + endpoint, reject);
   }
   console.log("PASS shared PIN sign-in across three roles retains PIN and remember choice after 401");
+  async function checkMode(root) {
+    const container=page.locator(root).first();
+    const control=page.getByRole("button",{name:/Switch to (light|dark) mode/}).first();
+    await control.waitFor();
+    const current=()=>container.evaluate(e=>e.dataset.hcoTheme || (e.classList.contains("cx-dark") || e.classList.contains("lx-dark") ? "dark" : "light"));
+    const saved=await page.evaluate(()=>localStorage.getItem("hco-reference-theme"));
+    const initial=await current();
+    await control.click();
+    assert.notEqual(await current(),initial,root+" changes mode");
+    await control.click();
+    assert.equal(await current(),initial,root+" restores mode");
+    await page.evaluate(value => value === null ? localStorage.removeItem("hco-reference-theme") : localStorage.setItem("hco-reference-theme",value), saved);
+  }
   // Intercept both password flows. No email or account change should leave this fixture.
   await page.setViewportSize({ width: 369, height: 740 });
   const ok = route => route.fulfill({ json:{message:"Fixture only"} });
@@ -1288,6 +1301,7 @@ try {
   await page.goto(origin + "/home-cell/forgot-pin");
   const reset = page.locator(".pin-form");
   await reset.locator("input").fill("test+reset@example.test");
+  await checkMode(".pin-login");
   await reset.locator('[type="submit"]').click();
   await reset.locator('[autocomplete="one-time-code"]').fill("019283");
   const replacements = reset.locator('[autocomplete="new-password"]');
@@ -1304,6 +1318,7 @@ try {
   const passwordForm = page.locator(".hco-activation form");
   await passwordForm.locator('[name="password"]').fill("Fixture-Word-9!");
   await passwordForm.locator('[name="confirm"]').fill("Fixture-Word-8!");
+  await checkMode(".hco-activation");
   await passwordForm.getByRole("button", { name: "Save password" }).click();
   await page.getByText("The passwords do not match.").waitFor();
   await passwordForm.locator('[name="confirm"]').fill("Fixture-Word-9!");
@@ -1763,6 +1778,7 @@ try {
     await shot("08-cl-send");
     await page.getByRole("button", { name: /Send for approval/ }).click();
     await page.getByRole("heading", { name: "SENT. THANK YOU!" }).waitFor();
+    await checkMode(".lx-app");
     await shot("10-cl-sent");
     const order = writes.map((w) => w.action);
     assert.deepEqual(order.slice(0, 2), ["meeting", "finance"], "First item opened creates this week's meeting: " + order);
@@ -2029,6 +2045,7 @@ try {
     await shot("14-al-review");
     await page.getByRole("button", { name: /Approve/ }).click();
     await page.getByRole("heading", { name: "APPROVED" }).waitFor();
+    await checkMode(".lx-app");
     await shot("16-al-approved");
     assert.equal(writes[0].action, "approve");
     await noOverflow("Approved");
@@ -2271,6 +2288,42 @@ try {
       await page.getByRole("button", { name: "Not now" }).click();
       await page.locator(".cx-side").getByRole("button", { name: "Home cells" }).click();
       await page.getByText("White gate with a mango tree").waitFor();
+      const card = page.locator(".cx-cells article").filter({hasText:cell.name});
+      const linkedCard = page.locator(".cx-cells article").filter({hasText:cellB.name});
+      const contact = page.locator(".cx-sheet");
+      let contactText = "Test Leader (2020): 080 3555 0066";
+      const contacts = route => {
+        assert.equal(route.request().method(),"GET");
+        return route.fulfill({json:{manager:true,areas:[area],contacts:[
+          {...cellB,cell_id:cellB.id,leader_details:"Other 08035550077",version:1},
+          {...cell,cell_id:cell.id,leader_details:contactText,team_details:"Assistant 08035550088",version:1}
+        ]}});
+      };
+      await page.route("**/api/home-cell/contacts**",contacts);
+      assert.equal(await linkedCard.getByText("Call Leader").getAttribute("href"),"tel:+2348035550001");
+      await page.getByText("No linked leader",{exact:true}).click();
+      assert.equal(await linkedCard.count(),0);
+      await page.setViewportSize({width:320,height:740});
+      await noOverflow("Cell card contact buttons");
+      await checkMode(".cx-app");
+      await card.getByText("Remind Cell Leader").click();
+      const draft = contact.getByRole("link",{name:/open WhatsApp/});
+      const url = new URL(await draft.getAttribute("href"));
+      assert.equal(url.pathname,"/2348035550066");
+      assert.ok(url.searchParams.get("text").includes(cell.name));
+      assert.ok(url.searchParams.get("text").includes("https://welfarevbc.netlify.app/home-cell/login"));
+      await noOverflow("Directory number confirmation");
+      await contact.getByText("Close",{exact:true}).click();
+      contactText = "Two options: 08035550055 / 08035550044";
+      await card.getByText("Call Leader").click();
+      await contact.getByText(/Two options/).waitFor();
+      assert.equal(await contact.locator("a").count(),0);
+      await contact.getByText(/Directory · .*0044/).click();
+      assert.equal(await contact.getByRole("link").getAttribute("href"),"tel:+2348035550044");
+      await contact.getByText("Close",{exact:true}).click();
+      await page.setViewportSize({width:1440,height:1000});
+      await page.getByText("Show all leaders",{exact:true}).click();
+      console.log("PASS Home cells: linked shortcuts, pre-login directory, separate numbers, no cross-cell fallback");
       let createTries=0,createKey="";
       await page.route("**/api/home-cell/cells",async route=>{
         const b=route.request().postDataJSON();createTries++;
@@ -2297,9 +2350,43 @@ try {
       await missing.click();
       assert.equal(await missing.getAttribute("aria-pressed"),"true");
       assert.equal(await page.locator(".cx-list .cx-item").count(), await page.locator(".cx-list .cx-item").filter({hasText:"Not sent"}).count());
+      contactText = "";
+      await page.locator(".cx-list .cx-item").filter({hasText:cell.name}).first().click();
+      await contact.getByText("Remind Cell Leader").click();
+      await contact.getByText(/Enter the current leader/).waitFor();
+      await contact.getByRole("textbox").fill("123");
+      assert.equal(await draft.count(),0);
+      await contact.getByRole("textbox").fill("08035550099");
+      assert.equal(new URL(await draft.getAttribute("href")).pathname,"/2348035550099");
+      await contact.getByText("Back",{exact:true}).click();
+      await contact.getByText("Call Leader").waitFor();
+      await contact.getByText("Close",{exact:true}).click();
+      console.log("PASS Outstanding report: missing account and directory phone, validated one-time number");
       await page.getByRole("button",{name:/^Reports received ·/}).click();
       assert.equal(await page.locator(".cx-list .cx-item").filter({hasText:"Not sent"}).count(),0);
       console.log("PASS weekly outstanding and received filters");
+      await page.locator(".cx-side").getByRole("button",{name:"Home cells"}).click();
+      const dirMock=route=>route.fulfill({json:{cells:[cell,cellB],areas:[area]}});
+      const leadMock=route=>route.fulfill({json:{leaders:[
+        {id:uid(930),user_id:uid(931),role:"cell_leader",name:"Test successor",email:"test@example.test",cell_id:cellB.id,area_id:area.id}
+      ]}});
+      await page.route("**/api/home-cell/directory",dirMock);
+      await page.route("**/api/home-cell/leaders",leadMock);
+      await card.getByText("Change Leader").click();
+      await page.setViewportSize({width:390,height:844});
+      await page.getByLabel("Find the new leader").fill("successor");
+      await checkMode(".cx-app");
+      await page.getByText(/Assign · Test successor/).click();
+      await page.getByRole("dialog").getByText("Cell leader · "+cell.name+" · "+area.name,{exact:true}).waitFor();
+      await noOverflow("Cell handover");
+      await page.keyboard.press("Escape");
+      await page.getByText("Back to Home cells").click();
+      await card.waitFor();
+      await page.setViewportSize({width:1440,height:1000});
+      await page.unroute("**/api/home-cell/leaders",leadMock);
+      await page.unroute("**/api/home-cell/directory",dirMock);
+      await page.unroute("**/api/home-cell/contacts**",contacts);
+      console.log("PASS Change Leader preselects the exact cell and area for an existing leader");
       await page.locator(".cx-side").getByRole("button", { name: "Leaders & access" }).click();
       await page.getByRole("heading", { name: "Leaders & access" }).waitFor();
       await page.setViewportSize({ width: 390, height: 844 });

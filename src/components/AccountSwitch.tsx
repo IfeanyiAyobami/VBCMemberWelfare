@@ -1,4 +1,5 @@
 "use client";
+import ScreenTheme from "@/components/ScreenTheme";
 import { useState } from "react";
 import { loadOutbox, clearFriendStorage } from "@/lib/journey/outbox";
 export default function AccountSwitch({
@@ -12,6 +13,7 @@ export default function AccountSwitch({
     [error, setError] = useState("");
   return (
     <main className="staff-account-switch">
+      <div style={{float:"right"}}><ScreenTheme /></div>
       <img src="/assets/image-7d4e31b34082.png" alt="Vine Branch Church" />
       <h1>Switch account</h1>
       <p>

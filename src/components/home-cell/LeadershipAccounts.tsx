@@ -87,7 +87,7 @@ function friendly(text: string) {
     ? "This change could not be saved. Refresh and check your permissions and the selected assignment."
     : text;
 }
-export default function LeadershipAccounts({initialSearch=""}: {initialSearch?:string} = {}) {
+export default function LeadershipAccounts({target, onDone}: {target?: Cell | null; onDone?: () => void} = {}) {
   const [areas, setAreas] = useState<Area[]>([]),
     [cells, setCells] = useState<Cell[]>([]),
     [items, setItems] = useState<Assignment[]>([]),
@@ -96,7 +96,7 @@ export default function LeadershipAccounts({initialSearch=""}: {initialSearch?:s
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("accounts"),
-    [search, setSearch] = useState(initialSearch),
+    [search, setSearch] = useState(""),
     [roleFilter, setRoleFilter] = useState(""),
     [statusFilter, setStatusFilter] = useState(""),
     [page, setPage] = useState(1),
@@ -216,9 +216,11 @@ export default function LeadershipAccounts({initialSearch=""}: {initialSearch?:s
         ? areas.find((a) => a.id === x.area_id)?.name || "Area"
         : "Church-wide";
   }
+  const handoverRole = target ? { role: "cell_leader", area_id: target.area_id, cell_id: target.id } : {};
+  const current = items.filter(x => x.role === "cell_leader" && x.cell_id === target?.id);
   function openCreate(entry?: Partial<Form>) {
     setSelected(null);
-    setForm({ ...blank, ...entry });
+    setForm({ ...blank, ...entry, ...handoverRole });
     setStep(0);
     setReason("");
     setMode("create");
@@ -238,6 +240,7 @@ export default function LeadershipAccounts({initialSearch=""}: {initialSearch?:s
         area_id:
           x.area_id || cells.find((c) => c.id === x.cell_id)?.area_id || "",
         cell_id: x.cell_id || "",
+        ...(action === "add_role" ? handoverRole : {}),
       });
     setMode(action);
   }
@@ -453,7 +456,9 @@ export default function LeadershipAccounts({initialSearch=""}: {initialSearch?:s
       : form.area_id
         ? scope(form)
         : "Choose an area";
-  const roleFields = (
+  const roleFields = target && mode !== "replace_role" ? (
+    <p className="la-note">Cell leader · {target.name} · {areas.find(a => a.id === target.area_id)?.name}</p>
+  ) : (
     <>
       <label>
         Leadership role
@@ -517,6 +522,39 @@ export default function LeadershipAccounts({initialSearch=""}: {initialSearch?:s
   );
   return (
     <div className="hc-leadership la-page">
+      {target ? <section className="cx-reach">
+        <h2>Change Leader · {target.name}</h2>
+        <p>Assign the new leader, then remove just the outgoing leader’s role here. Other roles and past reports stay in place.</p>
+        <b>Current Cell Leaders</b>
+        {loading ? <p role="status">Checking assignments…</p> : !cells.some(c => c.id === target.id) ?
+          <p role="alert">This cell could not be verified. Please reopen Home cells.</p> : <>
+          {!current.length && <p>No linked leader account.</p>}
+          {current.map(x => <div className="cx-row" style={{flexWrap:"wrap"}} key={x.id}>
+            <span>{x.name} · {x.phone || x.email}{x.suspended ? " (suspended)" : ""}</span>
+            <button className="cx-btn sm" disabled={busy} onClick={() => {
+              setSelected(x);setDetailTab("roles");setMode("manage");
+            }}>Manage</button>
+            <button className="cx-btn sm" disabled={busy || x.user_id === actorId}
+              onClick={() => openAction("remove_role", x)}>Remove from this cell</button>
+          </div>)}
+          <label className="cx-field">Find the new leader
+            <input type="search" className="cx-input" placeholder="Name, phone or email" value={search}
+              onChange={e => setSearch(e.target.value)} />
+          </label>
+          {search.trim() && rows.slice(0,8).map(([x]) => {
+            const linked = current.some(row => row.user_id === x.user_id);
+            return <button key={x.user_id} className="cx-btn"
+              disabled={linked || x.suspended || busy || x.user_id === actorId}
+              onClick={() => openAction("add_role", x)}>
+              {linked ? "Already assigned" : x.suspended ? "Suspended" : "Assign"} · {x.name} · {x.phone || x.email}
+            </button>;
+          })}
+          {search.trim() && !rows.length && <p>No matching leader account.</p>}
+          <button className="cx-btn navy" disabled={busy} onClick={() => openCreate()}>+ Add leader</button>
+          <LeaderContacts cellId={target.id} />
+        </>}
+        <button className="cx-btn" disabled={busy} onClick={onDone}>Back to Home cells</button>
+      </section> : <>
       <section className="la-intro">
         <div>
           <span className="la-eyebrow">PEOPLE & PERMISSIONS</span>
@@ -764,6 +802,7 @@ export default function LeadershipAccounts({initialSearch=""}: {initialSearch?:s
           </p>
         </div>
       </aside>
+      </>}
       {mode === "manage" && selected && (
         <AccountDialog
           title={selected.name}

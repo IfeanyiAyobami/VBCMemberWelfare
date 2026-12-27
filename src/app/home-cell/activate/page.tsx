@@ -1,4 +1,5 @@
 "use client";
+import ScreenTheme from "@/components/ScreenTheme";
 import { useEffect, useState, type FormEvent } from "react";
 import "../login/login.css";
 export default function Activate() {
@@ -69,6 +70,7 @@ export default function Activate() {
       style={{ display: "grid", placeItems: "center", padding: 24 }}
     >
       <section className="hcl-card">
+        <div style={{float:"right"}}><ScreenTheme home={{dark, setDark}} /></div>
         <img
           src="/assets/image-7d4e31b34082.png"
           alt="Vine Branch Church"
