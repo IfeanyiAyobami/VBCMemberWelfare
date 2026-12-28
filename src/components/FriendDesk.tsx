@@ -23,6 +23,8 @@ import {
 import FriendRegistration from "./FriendRegistration";
 import "./friend.css";
 import MobileDock, { ActionSheet } from "./mobile/MobileDock";
+import { OIcon, usePhone } from "./office/OfficePhone";
+import { FollowBar, FollowDock, FollowHello, FollowTag } from "./journey/FollowPhone";
 
 /* ---------- dates (church time is Africa/Lagos) ---------- */
 const TZ = "Africa/Lagos";
@@ -288,6 +290,8 @@ export default function FriendDesk({
   onSignOut: () => Promise<boolean>;
 }) {
   const uid = staff.user_id;
+  // v4.20: phones and tablets get the approved Follow Through phone design (28 Dec 2026).
+  const phone = usePhone();
   const [choosingContact, setChoosingContact] = useState(false);
   const [showAllStory, setShowAllStory] = useState(false);
   const [people, setPeople] = useState<JourneyPerson[]>([]),
@@ -699,7 +703,25 @@ export default function FriendDesk({
 
   /* ---------- rendering helpers ---------- */
   const actionButtons = (p: JourneyPerson, big = false) =>
-    canContact(p) ? (
+    phone && !big ? (
+      <div className="ft-card-actions">
+        {canContact(p) && (
+          <>
+            <a className="ft-icon-btn" href={"tel:" + p.phone} aria-label={"Call " + p.name} onClick={() => setTimeout(() => begin(p, "phone"), 400)}>
+              <PhoneIcon />
+            </a>
+            <a className="ft-icon-btn ft-wa" href={waLink(p)} target="_blank" rel="noopener noreferrer" aria-label={"WhatsApp " + p.name} onClick={() => setTimeout(() => begin(p, "whatsapp"), 400)}>
+              <WaIcon />
+            </a>
+          </>
+        )}
+        {p.followup_state === "active" && (
+          <button type="button" className="ft-log" onClick={() => begin(p, canContact(p) ? "phone" : "in_person")}>
+            Log contact
+          </button>
+        )}
+      </div>
+    ) : canContact(p) ? (
       <div className={"fm-actions" + (big ? " fm-actions-big" : "")}>
         <a
           className="fm-call"
@@ -766,7 +788,12 @@ export default function FriendDesk({
           {d && <span className={"fm-pill fm-" + d.tone}>{d.text}</span>}
         </button>
         {actionButtons(p)}
-        {!canContact(p) && contactBlock(p) && (
+        {!canContact(p) && contactBlock(p) && phone && (
+          <p className="fm-blocked">
+            <strong>{contactBlock(p)!.title}</strong> {contactBlock(p)!.text}
+          </p>
+        )}
+        {!canContact(p) && contactBlock(p) && !phone && (
           <>
             <p className="fm-blocked">
               <strong>{contactBlock(p)!.title}</strong> {contactBlock(p)!.text}
@@ -819,6 +846,26 @@ export default function FriendDesk({
   const person = openId
     ? people.find((p) => p.member_id === openId) || detail?.person || null
     : null;
+
+  async function signOutNow() {
+    const left = loadOutbox(uid).length;
+    if (
+      left &&
+      !confirm(
+        `${left} update(s) have not been sent yet. If you sign out now they will be lost. Sign out anyway?`,
+      )
+    )
+      return;
+    setLoggingOut(true);
+    setLogoutError("");
+    const ok = await onSignOut();
+    if (!ok) {
+      setLogoutError("Sign out could not finish. Please try again.");
+      setLoggingOut(false);
+      setOpenId(null);
+      setTab("help");
+    }
+  }
 
   /* ---------- screens ---------- */
   let screen: React.ReactNode;
@@ -1211,9 +1258,13 @@ export default function FriendDesk({
   } else if (tab === "done") {
     screen = (
       <main className="fm-main" aria-labelledby="fm-done-h">
-        <h1 id="fm-done-h" className="fm-title">
-          History
-        </h1>
+        {phone ? (
+          <FollowBar id="fm-done-h" title="History" backLabel="Today" onBack={() => setTab("today")} />
+        ) : (
+          <h1 id="fm-done-h" className="fm-title">
+            History
+          </h1>
+        )}
         <section className="fm-card"><h2>A person’s care history</h2><p className="fm-muted">Open their recorded visits, conversations and journey.</p><div className="care-action-list">{people.map(p=><button type="button" key={p.member_id} onClick={()=>void openPerson(p.member_id).then(()=>setProfileTab("history"))}>{p.name}</button>)}</div>{!people.length&&<p>No assigned people yet.</p>}</section>
         <h2 className="fm-label">MY UPDATES TODAY</h2>
         <p className="fm-muted">
@@ -1254,9 +1305,13 @@ export default function FriendDesk({
   } else if (tab === "help") {
     screen = (
       <main className="fm-main fm-help" aria-labelledby="fm-help-h">
-        <h1 id="fm-help-h" className="fm-title">
-          My account
-        </h1>
+        {phone ? (
+          <FollowBar id="fm-help-h" title="My account" backLabel="Today" onBack={() => setTab("today")} />
+        ) : (
+          <h1 id="fm-help-h" className="fm-title">
+            My account
+          </h1>
+        )}
         <div className="fm-card">
           <strong>{staff.display_name}</strong>
           <span className="fm-muted">
@@ -1292,23 +1347,7 @@ export default function FriendDesk({
           <button
             className="fm-secondary"
             disabled={loggingOut}
-            onClick={async () => {
-              const left = loadOutbox(uid).length;
-              if (
-                left &&
-                !confirm(
-                  `${left} update(s) have not been sent yet. If you sign out now they will be lost. Sign out anyway?`,
-                )
-              )
-                return;
-              setLoggingOut(true);
-              setLogoutError("");
-              const ok = await onSignOut();
-              if (!ok) {
-                setLogoutError("Sign out could not finish. Please try again.");
-                setLoggingOut(false);
-              }
-            }}
+            onClick={() => void signOutNow()}
           >
             {loggingOut ? "Signing out…" : "Log out"}
           </button>
@@ -1344,10 +1383,24 @@ export default function FriendDesk({
     );
     screen = (
       <main className="fm-main" aria-labelledby="fm-home-h">
-        <h1 id="fm-home-h" className="fm-title">
-          {tab === "today" ? "Today’s care" : "My people"}
-        </h1>
-        {tab==="today" && <a className="fm-register-short" style={{minHeight:48,display:"inline-flex",alignItems:"center"}} href="/today">My work today →</a>}
+        {phone && tab === "people" && (
+          <FollowBar
+            id="fm-home-h"
+            title="My people"
+            backLabel="Today"
+            onBack={() => setTab("today")}
+            right={
+              <button type="button" className="op-round op-round-violet" aria-label="Register a person" onClick={() => setRegistering(true)}>
+                <OIcon n="plus" s={22} />
+              </button>
+            }
+          />
+        )}
+        {!(phone && tab === "people") && (
+          <h1 id="fm-home-h" className={"fm-title" + (phone ? " fm-sr" : "")}>
+            {tab === "today" ? "Today’s care" : "My people"}
+          </h1>
+        )}
         {convertError && <p role="alert">Could not load recent converts. <button className="fm-link" onClick={()=>retryConverts(n=>n+1)}>Retry</button></p>}
         {tab === "people" && (
           <button
@@ -1384,6 +1437,35 @@ export default function FriendDesk({
           <p role="status">Loading your people…</p>
         ) : tab === "today" ? (
           <>
+            {phone && (() => {
+              const C = 2 * Math.PI * 41;
+              const doneShare = outstanding.length ? Math.min(1, doneToday.size / (doneToday.size + outstanding.length)) : 1;
+              return (
+                <>
+                  <button type="button" className="ft-ringcard" onClick={() => document.getElementById("fm-attention")?.scrollIntoView({ behavior: "smooth" })}>
+                    <span className="ft-ring">
+                      <svg aria-hidden="true" width="92" height="92" viewBox="0 0 92 92">
+                        <circle cx="46" cy="46" r="41" fill="none" stroke="var(--op-ring)" strokeWidth="10" />
+                        <circle cx="46" cy="46" r="41" fill="none" stroke={outstanding.length ? "#5B4CF0" : "#18AC90"} strokeWidth="10" strokeLinecap="round" strokeDasharray={`${C * (outstanding.length ? Math.max(doneShare, 0.04) : 1)} ${C}`} transform="rotate(-90 46 46)" />
+                      </svg>
+                      <b>{outstanding.length}<small>to call</small></b>
+                    </span>
+                    <span className="ft-ring-text">
+                      <small>TODAY</small>
+                      <strong>{outstanding.length ? `${outstanding.length} ${outstanding.length === 1 ? "person" : "people"} to contact` : "Nobody due right now"}</strong>
+                      <span>
+                        {overdue.length ? <FollowTag tone="red">{overdue.length} OVERDUE</FollowTag> : doneToday.size ? <FollowTag tone="green">{doneToday.size} DONE TODAY</FollowTag> : <FollowTag tone="green">ALL UP TO DATE</FollowTag>}
+                      </span>
+                    </span>
+                    <OIcon n="next" s={20} />
+                  </button>
+                  <div className="op-stats">
+                    <button type="button" className="op-stat" onClick={() => setTab("people")}><span className="op-disc t-violet"><OIcon n="people" s={20} /></span><span><small>My people</small><b>{people.length}</b></span></button>
+                    <button type="button" className="op-stat" onClick={() => { location.href = "/converts"; }}><span className="op-disc t-pink"><OIcon n="gift" s={20} /></span><span><small>Recent converts</small><b>{convertCount ?? "—"}</b></span></button>
+                  </div>
+                </>
+              );
+            })()}
             <div className="fm-metrics" aria-label="Your care summary">
               <button
                 onClick={() =>
@@ -1424,7 +1506,7 @@ export default function FriendDesk({
                 See all
               </button>
             </div>
-            {outstanding.map((p) => card(p, true))}
+            {outstanding.map((p) => card(p, !phone))}
             {!outstanding.length && (
               <div className="fm-card">
                 <strong>No contacts due right now</strong>
@@ -1451,7 +1533,7 @@ export default function FriendDesk({
                 {groups.later.slice(0, 3).map((p) => card(p, true))}
               </>
             )}
-            <h2 className="fm-subhead">Celebrate today</h2>
+            <h2 className="fm-subhead" id="fm-celebrate">Celebrate today</h2>
             {celebrationError ? (
               <p className="fm-muted" role="status">
                 {celebrationError}
@@ -1595,8 +1677,21 @@ export default function FriendDesk({
   );
 
   return (
-    <div className="fm-app">
-      <header className="fm-top fm-top-hello">
+    <div className={"fm-app" + (phone ? " ft-phone" : "")}>
+      {phone && !person && !saved && tab === "today" && (
+        <header className="ft-top">
+          <FollowHello
+            name={staff.display_name}
+            role="Follow Through Friend"
+            onSearch={() => {
+              setOpenId(null);
+              setTab("people");
+              window.setTimeout(() => document.querySelector<HTMLInputElement>(".fm-field input[type=search]")?.focus(), 60);
+            }}
+          />
+        </header>
+      )}
+      {!phone && <header className="fm-top fm-top-hello">
         <span className="fm-avatar" aria-hidden="true">
           {initials(staff.display_name)}
         </span>
@@ -1611,7 +1706,7 @@ export default function FriendDesk({
         >
           {dark ? "☀" : "☾"}
         </button>
-      </header>
+      </header>}
 
       {syncWarning && <p role="alert" className="fm-error">{syncWarning} <button onClick={()=>{setSyncWarning("");void flush()}}>Retry</button></p>}
       {screen}
@@ -1622,7 +1717,38 @@ export default function FriendDesk({
         />
       )}
 
-      {!saved && !step && !registering && (
+      {phone && !saved && !step && !registering && (
+        <FollowDock
+          label="Friend mode"
+          name={staff.display_name}
+          role="Follow Through Friend · assigned people only"
+          signingOut={loggingOut}
+          onSignOut={() => void signOutNow()}
+          tabs={[
+            { key: "today", icon: "home", label: "Today", on: !person && tab === "today", onClick: () => { setOpenId(null); setTab("today"); } },
+            { key: "people", icon: "people", label: "My people", on: !!person || tab === "people", onClick: () => { setOpenId(null); setTab("people"); } },
+            { key: "done", icon: "history", label: "History", on: !person && tab === "done", badge: waiting.length, onClick: () => { setOpenId(null); setTab("done"); } },
+          ]}
+          actions={[
+            { key: "contact", tone: "t-green", icon: "check", label: <>Log<br />contact</>, onClick: () => setChoosingContact(true) },
+            { key: "register", tone: "t-violet", icon: "plus", label: <>Register<br />a person</>, onClick: () => setRegistering(true) },
+            { key: "greet", tone: "t-pink", icon: "gift", label: <>Greet<br />today</>, onClick: () => { setOpenId(null); setTab("today"); window.setTimeout(() => document.getElementById("fm-celebrate")?.scrollIntoView({ behavior: "smooth" }), 60); } },
+          ]}
+          groups={[
+            { title: "My work", items: [
+              { key: "today", tone: "t-violet", icon: "home", label: "Today", on: !person && tab === "today", onClick: () => { setOpenId(null); setTab("today"); } },
+              { key: "people", tone: "t-blue", icon: "people", label: "My people", on: !person && tab === "people", onClick: () => { setOpenId(null); setTab("people"); } },
+              { key: "converts", tone: "t-pink", icon: "gift", label: "Recent converts", badge: convertCount || undefined, onClick: () => { location.href = "/converts"; } },
+              { key: "done", tone: "t-amber", icon: "history", label: "History", badge: waiting.length || undefined, on: !person && tab === "done", onClick: () => { setOpenId(null); setTab("done"); } },
+            ] },
+            { title: "Help & account", items: [
+              { key: "help", tone: "t-green", icon: "help", label: "How to use this app", on: !person && tab === "help", onClick: () => { setOpenId(null); setTab("help"); } },
+              { key: "switch", tone: "t-grey", icon: "lock", label: "Use a different account", onClick: () => { location.href = "/access"; } },
+            ] },
+          ]}
+        />
+      )}
+      {!phone && !saved && !step && !registering && (
         <MobileDock label="Friend mode" items={[
           {key:"today",label:"Today",icon:"home",active:!person&&tab==="today",onSelect:()=>{setOpenId(null);setTab("today")}},
           {key:"people",label:"My people",icon:"people",active:!person&&tab==="people",onSelect:()=>{setOpenId(null);setTab("people")}},

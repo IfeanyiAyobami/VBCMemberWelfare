@@ -1,0 +1,17 @@
+VBC Member Care v4.20.0 (over the "Church Office Overview" package, 0.29.1). Copy these into your project, then build.
+NEW  src/components/journey/FollowPhone.tsx
+NEW  src/components/journey/follow-phone.css
+NEW  VBC_v4_20_0_FOLLOW_THROUGH_PHONE.md
+NEW  VBC_v4_20_0_CHANGED_FILES.txt
+EDIT src/components/JourneyDesk.tsx
+EDIT src/components/FriendDesk.tsx
+EDIT src/components/office/OfficePhone.tsx
+EDIT src/components/home-cell/CoordinatorApp.tsx
+EDIT tests/journey-browser.mjs
+EDIT tests/friend-mode-browser.mjs
+EDIT tests/v41-browser.mjs
+EDIT tests/mobile-friend-ui.mjs
+EDIT tests/historical-ui.mjs
+EDIT CLAUDE.md
+EDIT package.json, package-lock.json (version 0.30.0 only)
+No SQL. No environment variables. No new dependencies.

@@ -10,7 +10,7 @@ const rows=[{row:2,name:'Fictional Historical Guest',phone:null,gender:'Female',
 const writes=[];let fail=false;
 global.fetch=async(_url,opts)=>{if(fail)return {ok:false,json:async()=>({message:'Coordinator access required.'})};if(opts?.method==='POST'){const row=JSON.parse(opts.body).row;writes.push(row);return {ok:true,json:async()=>({saved:row===2,memberId:row===2?'fictional-id':null,message:row===2?'Saved':'Possible existing person'})};}return {ok:true,json:async()=>({rows})};};
 const temp=new URL('../.historical-ui-check.mjs',import.meta.url);
-await writeFile(temp,ts.transpileModule(await readFile('src/components/HistoricalGuests.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText);
+await writeFile(temp,ts.transpileModule(await readFile('src/components/HistoricalGuests.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace('"@/components/ScreenTheme"','"data:text/javascript,export default ()=>null"'));
 const root=createRoot(document.getElementById('root'));
 try{
  const {default:Component}=await import(temp.href);

@@ -770,7 +770,7 @@ export default function CoordinatorApp({
                 .join("")}
             </span>
             <div>
-              <div className="cx-label">Dashboard</div>{admin && <a className="cx-btn" href="/today">My work today</a>}
+              <div className="cx-label">Dashboard</div>
               <div className="cx-mrole">Home Cell Coordinator</div>
               <h1 className="cx-title">{hello}</h1>
               <p className="cx-sub">Follow up, review and care for every home cell. {longDate(today)}.</p>

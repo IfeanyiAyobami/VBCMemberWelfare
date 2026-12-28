@@ -63,6 +63,8 @@ globalThis.fetch = async (url) =>
   Response.json(String(url).includes("friend-celebrations") ? {items:[]} : { items, total: items.length, policy: { service_types: [] } });
 const dockModule=await prepareMobileDock("friend");
 const temp = new URL("../.mobile-ui-test.mjs", import.meta.url);
+const officeStub = new URL("../.mobile-ui-office-stub.mjs", import.meta.url);
+const followStub = new URL("../.mobile-ui-follow-stub.mjs", import.meta.url);
 const code = ts
   .transpileModule(await readFile("src/components/FriendDesk.tsx", "utf8"), {
     compilerOptions: {
@@ -82,7 +84,12 @@ const code = ts
     'const FriendRegistration=({onClose})=>globalThis.__testReact.createElement("div",{role:"dialog"},globalThis.__testReact.createElement("button",{onClick:onClose},"Close registration"));',
   )
   .replace('import "./friend.css";', "")
-  .replace('"./mobile/MobileDock"',JSON.stringify(dockModule.specifier));
+  .replace('"./mobile/MobileDock"',JSON.stringify(dockModule.specifier))
+  // v4.20: this unit test covers the wide layout; the phone layer is checked in the browser suite.
+  .replace('"./office/OfficePhone"', JSON.stringify(officeStub.href))
+  .replace('"./journey/FollowPhone"', JSON.stringify(followStub.href));
+await writeFile(officeStub, "export const usePhone=()=>false;export const OIcon=()=>null;");
+await writeFile(followStub, "const none=()=>null;export const FollowBar=none,FollowDock=none,FollowHello=none,FollowTag=none;");
 await writeFile(temp, code);
 globalThis.__testReact = React;
 const root = createRoot(document.getElementById("root"));
@@ -167,6 +174,8 @@ try {
 } finally {
   await act(async () => root.unmount());
   await unlink(temp);
+  await unlink(officeStub).catch(() => {});
+  await unlink(followStub).catch(() => {});
   await dockModule.cleanup();
   dom.window.close();
 }

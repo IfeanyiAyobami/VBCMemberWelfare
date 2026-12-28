@@ -188,7 +188,9 @@ export async function runV41Browser(page, origin) {
   );
   await page.goto(origin + "/followups");
   await page.getByRole("heading", { name: "Today’s care" }).waitFor();
-  await page.getByRole("button", { name: "Import CSV", exact: true }).click();
+  // v4.20: on phones Import CSV is a quick action under Add.
+  await page.locator(".op-dock").getByRole("button", { name: "Add, open quick actions" }).click();
+  await page.getByRole("dialog", { name: "Quick actions" }).getByRole("button", { name: /Import\s*CSV/ }).click();
   const file = {
     name: "fictional.csv",
     mimeType: "text/csv",

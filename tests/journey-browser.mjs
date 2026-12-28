@@ -580,6 +580,46 @@ export async function runJourneyBrowser(page, origin) {
     await page.evaluate(() => document.documentElement.dataset.theme),
     "dark",
   );
+  // v4.20 phone design: person, Menu, Add, People and Log contact screens at 390px.
+  {
+    const dir = process.env.HCO_SCREENSHOT_DIR;
+    const back = page.url();
+    const snap = async (n) => {
+      if (!dir) return;
+      for (const t of ["light", "dark"]) {
+        await page.evaluate((x) => (document.documentElement.dataset.theme = x), t);
+        await page.waitForTimeout(120);
+        await page.screenshot({ path: `${dir}/ft-${n}-${t}-390.png`, fullPage: n === "person" || n === "people" });
+      }
+    };
+    await page.getByRole("heading", { name: "PERSON" }).or(page.getByRole("heading", { name: "Person" })).first().waitFor();
+    assert.equal(await page.locator(".vj-sidebar:visible, .vj-topbar:visible").count(), 0, "Phone hides the side menu and top bar");
+    await snap("person");
+    await page.locator(".op-dock").getByRole("button", { name: "Menu", exact: true }).click();
+    const menu = page.getByRole("dialog", { name: "Menu" });
+    await menu.getByRole("button", { name: "People register" }).waitFor();
+    assert(await menu.getByRole("button", { name: "Membership Sunday" }).isVisible(), "Menu lists the milestones");
+    await snap("menu");
+    await menu.getByRole("button", { name: "People register" }).click();
+    await page.getByRole("heading", { name: "People", exact: true }).waitFor();
+    await snap("people");
+    await page.locator(".op-dock").getByRole("button", { name: "Add, open quick actions" }).click();
+    const quick = page.getByRole("dialog", { name: "Quick actions" });
+    await quick.getByRole("button", { name: /Register\s*person/ }).waitFor();
+    await snap("actions");
+    await quick.getByRole("button", { name: "Close quick actions" }).click();
+    await page.locator(".op-dock").getByRole("button", { name: "Today", exact: true }).click();
+    await page.locator(".ft-hero").waitFor();
+    assert.equal(await page.getByRole("link", { name: /My work today/ }).count(), 0, "No My work today button");
+    await page.getByRole("button", { name: "Log outcome", exact: true }).first().click();
+    await page.getByRole("radio", { name: "Phone call" }).waitFor();
+    assert(await page.getByRole("radio", { name: "Phone call" }).isChecked(), "Log contact uses tap choices on phones");
+    await snap("log");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.evaluate(() => (document.documentElement.dataset.theme = "dark"));
+    await page.goto(back);
+    await page.getByRole("heading", { level: 1 }).first().waitFor();
+  }
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page
     .getByRole("button", { name: "Visit purpose", exact: true })

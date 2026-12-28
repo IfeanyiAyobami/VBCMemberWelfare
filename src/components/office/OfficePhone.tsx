@@ -34,6 +34,14 @@ const D: Record<string, string> = {
   phone: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2",
   mail: "M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM3.5 7l8.5 6 8.5-6",
   edit: "M4 20h4L19 9l-4-4L4 16z",
+  // v4.20 Follow Through phone screens
+  chart: "M4 20V10M10 20V4M16 20v-7M21 20H3",
+  upload: "M12 16V4M7 9l5-5 5 5M4 20h16",
+  wa: "M4 20l1.3-4A8 8 0 1 1 8 18.7z",
+  alert: "M12 7v6M12 16.5v.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+  help: "M9 9a3 3 0 1 1 4 2.8c-.7.3-1 .9-1 1.7M12 17h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+  lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+  history: "M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 8v4l3 2",
 };
 export function OIcon({ n, s = 22 }: { n: string; s?: number }) {
   return (
@@ -131,7 +139,7 @@ export function addProgramme() {
   }, 150);
 }
 
-function Sheet({ open, onClose, label, children, className = "" }: { open: boolean; onClose: () => void; label: string; children: ReactNode; className?: string }) {
+export function Sheet({ open, onClose, label, children, className = "" }: { open: boolean; onClose: () => void; label: string; children: ReactNode; className?: string }) {
   // Only in the page while open, so screens that check for an open dialog are unaffected.
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {

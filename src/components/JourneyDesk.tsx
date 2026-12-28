@@ -34,6 +34,8 @@ import FriendAccounts from "./FriendAccounts";
 import JourneyCelebrationDates from "./JourneyCelebrationDates";
 import JourneyRegister from "./JourneyRegister";
 import IhfProfile from "./journey/IhfProfile";
+import { OIcon, usePhone } from "./office/OfficePhone";
+import { ChoiceField, CoordinatorToday, FollowBar, FollowDock, FollowHello, type MenuItem, type QuickAction } from "./journey/FollowPhone";
 import {
   DirectRegistrationFields,
   IntegrationProfile,
@@ -543,6 +545,8 @@ export default function JourneyDesk({
     stats = snapshot?.stats || {};
   const overdueCount = stats.overdue || 0,
     unassignedCount = stats.unassigned || 0;
+  // v4.20: phones and tablets (900px and narrower) get the approved Follow Through phone design.
+  const phone = usePhone();
   const canCare = (p: JourneyPerson) =>
     !!caps?.coordinator || (!!caps?.friend && p.assigned_to === staff.user_id);
   function rowActions(p: JourneyPerson) {
@@ -792,19 +796,32 @@ export default function JourneyDesk({
       case "contact":
         return (
           <>
-            {select(
-              "method",
-              "Contact method",
-              ["phone", "whatsapp", "sms", "email", "in_person", "other"].map(
-                (x) => [x, pretty(x)],
-              ),
-              "phone",
+            {phone ? (
+              <ChoiceField
+                name="method"
+                label="How did you reach them?"
+                options={[["phone", "Phone call"], ["whatsapp", "WhatsApp"], ["in_person", "In person"], ["sms", "SMS"], ["email", "Email"], ["other", "Other"]]}
+                value="phone"
+              />
+            ) : (
+              select(
+                "method",
+                "Contact method",
+                ["phone", "whatsapp", "sms", "email", "in_person", "other"].map(
+                  (x) => [x, pretty(x)],
+                ),
+                "phone",
+              )
             )}
-            {select(
-              "outcome",
-              "What happened?",
-              Object.entries(outcomes),
-              "positive",
+            {phone ? (
+              <ChoiceField name="outcome" label="What happened?" options={Object.entries(outcomes)} value="positive" />
+            ) : (
+              select(
+                "outcome",
+                "What happened?",
+                Object.entries(outcomes),
+                "positive",
+              )
             )}
             {field(
               "occurredAt",
@@ -1922,8 +1939,52 @@ export default function JourneyDesk({
         )}
       </main>
     );
+  const roleName = caps?.coordinator
+    ? "Follow Through Coordinator"
+    : caps?.foundation
+      ? "Foundation Class Coordinator"
+      : "Follow Through Friend";
+  const allowed = (key: string) =>
+    ["friends", "cfc_leaders"].includes(key)
+      ? !!caps?.coordinator
+      : !caps || caps.coordinator || caps.friend || ["overview", "cfc", "care"].includes(key);
+  const canRegister = !!(caps?.coordinator || caps?.friend);
+  const late = rows.find((p) => p.next_due && Date.parse(p.next_due) < Date.now());
+  const firstOverdue = late ? { name: late.name, days: Math.max(0, Math.floor((Date.now() - Date.parse(late.next_due!)) / 86400000)) } : null;
+  const quick: QuickAction[] = [
+    ...(canRegister ? [{ key: "direct", tone: "t-violet", icon: "plus", label: <>Register<br />person</>, onClick: () => action("direct") }] : []),
+    { key: "log", tone: "t-green", icon: "check", label: <>Log<br />contact</>, onClick: () => setPalette(true) },
+    ...(caps?.coordinator ? [{ key: "assign", tone: "t-amber", icon: "people", label: <>Assign<br />Friend</>, onClick: () => navigate("visitors", "unassigned") }] : []),
+    ...(allowed("membership") ? [{ key: "membership", tone: "t-pink", icon: "cal", label: <>Member{"\u00AD"}ship<br />Sunday</>, onClick: () => navigate("membership") }] : []),
+    ...(allowed("attendance") ? [{ key: "attendance", tone: "t-blue", icon: "check", label: <>Record<br />attendance</>, onClick: () => navigate("attendance") }] : []),
+    ...(canRegister ? [{ key: "import", tone: "t-grey", icon: "upload", label: <>Import<br />CSV</>, onClick: () => setImporting(true) }] : []),
+  ];
+  const go = (key: string, tone: string, icon: string, badge?: number): MenuItem => ({ key, tone, icon, label: labels[key], badge, on: !selected && view === key, onClick: () => navigate(key) });
+  const link = (key: string, tone: string, icon: string, label: string, href: string, ext = false): MenuItem => ({ key, tone, icon, label, ext, onClick: () => { location.href = href; } });
+  const menuGroups = [
+    { title: "People", items: [go("overview", "t-violet", "home"), go("register", "t-violet", "people"), go("visitors", "t-blue", "people"), go("followups", "t-amber", "phone", overdueCount), go("care", "t-green", "home")].filter((m) => allowed(m.key)) },
+    { title: "Milestones", items: [go("attendance", "t-pink", "check"), go("membership", "t-green", "cal", stats.eligible), go("cfc", "t-amber", "card"), go("ministry", "t-blue", "people"), go("home_cells", "t-green", "home")].filter((m) => allowed(m.key)) },
+    { title: "Team", items: [
+      ...[go("friends", "t-violet", "people"), go("cfc_leaders", "t-blue", "people")].filter((m) => allowed(m.key)),
+      ...(caps?.coordinator ? [link("care-teams", "t-grey", "people", "Care teams", "/care-teams")] : []),
+      ...(caps?.coordinator || caps?.friend ? [link("converts", "t-pink", "gift", "Recent converts", "/converts")] : []),
+      ...(caps?.administrator ? [
+        { key: "role", tone: "t-grey", icon: "lock", label: "Team & access", onClick: () => action("role") },
+        { key: "policy", tone: "t-grey", icon: "filter", label: "Journey policy", onClick: () => action("policy") },
+      ] : []),
+    ] },
+    { title: "Reports", items: [go("reports", "t-violet", "chart")].filter((m) => allowed(m.key)) },
+    { title: "More", items: [
+      ...(caps?.coordinator ? [link("historical", "t-grey", "history", "Historical guests", "/historical-guests")] : []),
+      ...(staff.role !== "followup_worker" ? [
+        link("guests", "t-green", "card", "Guest submissions", "/guests"),
+        link("office", "t-grey", "home", "Member Care dashboard", "/overview", true),
+        link("homecell", "t-blue", "grid", "Home Cell Office", "/home-cell", true),
+      ] : []),
+    ] },
+  ];
   return (
-    <div className="vj-app">
+    <div className={"vj-app" + (phone ? " ft-phone" : "")}>
       <aside className={"vj-sidebar " + (menu ? "is-open" : "")}>
         <a
           className="vj-brand"
@@ -2081,6 +2142,25 @@ export default function JourneyDesk({
           </div>
         </header>
         <main className="vj-content" aria-busy={loading}>
+          {phone && (selected ? (
+            <FollowBar title="Person" backLabel={"Back to " + labels[view].toLowerCase()} onBack={closeProfile} />
+          ) : view === "overview" ? (
+            <>
+              <FollowHello name={staff.display_name} role={roleName} onSearch={() => setPalette(true)} />
+              <h1 className="ft-sr">Today’s care</h1>
+            </>
+          ) : (
+            <FollowBar
+              title={({ register: "People", reports: "Reports", friends: "Friends", cfc_leaders: "CFC Leaders", home_cells: "Home Cells", followups: "Contact queue", membership: "Membership", attendance: "Attendance", ministry: "Ministry" } as Record<string, string>)[view] || labels[view]}
+              backLabel="Today"
+              onBack={() => navigate("overview")}
+              right={view === "register" && (caps?.coordinator || caps?.friend) ? (
+                <button type="button" className="op-round op-round-violet" aria-label="Register a person" onClick={() => action("direct")}>
+                  <OIcon n="plus" s={22} />
+                </button>
+              ) : undefined}
+            />
+          ))}
           {!snapshot ? (
             <section className="vj-panel vj-loading">
               <h1>
@@ -2117,7 +2197,6 @@ export default function JourneyDesk({
                       : "VINE BRANCH CHURCH"}
                   </span>
                   <h1>{view === "overview" ? "Today’s care" : labels[view]}</h1>
-                  <a href="/today" className="vj-secondary">My work today →</a>
                   <p>
                     {view === "overview"
                       ? overdueCount
@@ -2169,6 +2248,19 @@ export default function JourneyDesk({
                 <JourneyReports snapshot={snapshot} onPerson={openPerson} />
               ) : (
                 <>
+                  {phone && view === "overview" && snapshot && (
+                    <CoordinatorToday
+                      stats={stats}
+                      firstOverdue={firstOverdue}
+                      onQueue={(f) => {
+                        setStage(f);
+                        setPage(0);
+                        document.getElementById("vj-queue")?.scrollIntoView({ behavior: "smooth" });
+                      }}
+                      onView={(v, f) => navigate(v, f)}
+                      actions={quick.slice(0, 4)}
+                    />
+                  )}
                   {view === "overview" && !loading && snapshot && <section className="care-summary" aria-label="Church care summary"><small>YOUR CHURCH CARE DESK</small><strong>{(stats.visitors||0)+(stats.care||0)}</strong><p>Visitors and new members receiving care</p><p>{overdueCount} overdue · {unassignedCount} awaiting a Friend</p><button type="button" onClick={()=>navigate(caps?.coordinator?"register":"cfc")}>View people</button></section>}
                   {view === "overview" && (
                     <div className="vj-metrics vj-metrics-today">
@@ -2524,7 +2616,23 @@ export default function JourneyDesk({
           </footer>
         </main>
       </div>
-      <MobileDock className="care-dock-office" label="Quick navigation" items={[
+      {phone && (
+        <FollowDock
+          label="Follow Through"
+          name={staff.display_name}
+          role={roleName}
+          onSignOut={() => void signout()}
+          disabled={!!modal}
+          tabs={[
+            { key: "overview", icon: "home", label: "Today", on: !selected && view === "overview", onClick: () => navigate("overview") },
+            { key: "people", icon: "people", label: caps?.coordinator ? "People" : "CFC", on: !selected && ["register", "visitors", "cfc"].includes(view) || !!selected, onClick: () => navigate(caps?.coordinator ? "register" : "cfc") },
+            { key: "reports", icon: caps?.coordinator || caps?.friend ? "chart" : "history", label: caps?.coordinator || caps?.friend ? "Reports" : "Care", on: !selected && ["reports", "care"].includes(view), onClick: () => navigate(caps?.coordinator || caps?.friend ? "reports" : "care") },
+          ]}
+          actions={quick}
+          groups={menuGroups}
+        />
+      )}
+      {!phone && <MobileDock className="care-dock-office" label="Quick navigation" items={[
         {key:"overview",label:"Today",icon:"home",active:!selected&&view==="overview",onSelect:()=>navigate("overview")},
         {key:"people",label:caps?.coordinator?"People":"CFC",icon:"people",active:!selected&&["register","visitors","cfc"].includes(view),onSelect:()=>navigate(caps?.coordinator?"register":"cfc")},
         {key:"history",label:caps?.coordinator?"Reports":"Care",icon:"history",active:!selected&&["reports","care"].includes(view),onSelect:()=>navigate(caps?.coordinator?"reports":"care")},
@@ -2538,7 +2646,7 @@ export default function JourneyDesk({
         ]:[]),
         {key:"find",label:"Find a person",icon:"people",onSelect:()=>setPalette(true)},
         {key:"more",label:"All tools & account",icon:"more",onSelect:()=>setMenu(true)},
-      ]}/>
+      ]}/>}
 
       <CommandPalette
         open={palette}

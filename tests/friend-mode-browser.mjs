@@ -118,7 +118,7 @@ export async function runFriendModeBrowser(page, origin) {
     // Pick someone the Friend may contact.
     const card = page
       .locator(".fm-card")
-      .filter({ has: page.getByRole("link", { name: "Call", exact: true }) })
+      .filter({ has: page.getByRole("link", { name: /^Call\b/ }) })
       .first();
     await card.waitFor();
     const name = (await card.locator("strong").first().innerText()).trim();
@@ -126,7 +126,7 @@ export async function runFriendModeBrowser(page, origin) {
     assert(
       (
         await card
-          .getByRole("link", { name: "Call", exact: true })
+          .getByRole("link", { name: /^Call\b/ })
           .getAttribute("href")
       ).startsWith("tel:"),
       "Call opens the phone dialler",
@@ -260,7 +260,9 @@ export async function runFriendModeBrowser(page, origin) {
       .getByRole("button", { name: "History", exact: true })
       .click();
     await page.getByText("Came to church", { exact: false }).first().waitFor();
-    await page.getByRole("button", { name: "Help", exact: true }).click();
+    // v4.20: on phones Help sits in the Menu sheet.
+    await page.locator(".op-dock").getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "How to use this app" }).click();
     assert.equal(
       await page.getByRole("button", { name: /full view/i }).count(),
       0,
@@ -268,7 +270,7 @@ export async function runFriendModeBrowser(page, origin) {
     await page.evaluate(() => localStorage.setItem("vbc-friend-mode", "off"));
     await page.goto(origin + "/followups#friends");
     // The Friend app reopens on the tab last used; what matters is that it stays Friend-only.
-    await page.locator(".care-dock").waitFor();
+    await page.locator(".op-dock").waitFor();
     assert.equal(await page.locator(".vj-sidebar").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
