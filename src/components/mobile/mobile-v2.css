@@ -302,20 +302,25 @@ html body .lx-app .lx-tasklist .lx-st{font-size:13px;font-weight:600;color:var(-
 html body .lx-app .lx-tasklist .lx-st.ok{color:var(--m-ok)}
 html body .lx-app .lx-weekpick{margin-top:-4px}
 
-/* Leader: Who came? */
-html body .lx-app .lx-attbar{display:flex;gap:8px}
-html body .lx-app .lx-attbar .lx-btn{flex:1;min-height:48px;border-radius:16px;font-size:15px;font-weight:600}
-html body .lx-app .lx-attbar .lx-count{display:flex;align-items:center;gap:6px;padding:0 14px;border-radius:16px;background:var(--m-card);box-shadow:0 6px 18px rgba(20,24,70,.05);font-size:14px;white-space:nowrap}
+/* Let the totals occupy their own line before the toolbar can overflow. */
+html body .lx-app .lx-attbar{display:flex;flex-wrap:wrap;min-width:0;gap:8px}
+html body .lx-app .lx-attbar .lx-btn{flex:1 1 12rem;min-width:0;min-height:48px;border-radius:16px;font-size:15px;font-weight:600}
+html body .lx-app .lx-attbar .lx-count{display:block;flex:2 1 17rem;min-width:0;align-content:center;text-align:center;padding:12px 8px;border-radius:16px;background:var(--m-card);box-shadow:0 6px 18px rgba(20,24,70,.05);font-size:14px;white-space:normal;text-wrap:balance}
 html body .lx-app .lx-attbar .lx-count b.c{color:var(--m-ok)}
 html body .lx-app .lx-attbar .lx-count b.a{color:var(--m-bad)}
 html body .lx-app .lx-att-hint{margin:-6px 0 0;font-size:13px;color:var(--m-muted)}
 html body .lx-app .lx-card.lx-list{padding:6px 14px;border-radius:22px;box-shadow:0 8px 24px rgba(20,24,70,.06)}
-html body .lx-app .lx-att{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--m-line)}
+html body .lx-app .lx-att{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--m-line)}
+html body .lx-app .lx-list:has(.lx-an){container-type:inline-size}
+@container (max-width: 340px){
+  html body .lx-app .lx-att:has(.lx-an) .lx-seg{flex-basis:100%}
+  html body .lx-app .lx-att:has(.lx-an) .lx-seg button{flex:1;min-width:0}
+}
 html body .lx-app .lx-att:first-child{border-top:0}
 html body .lx-app .lx-att .lx-av{width:40px;height:40px;flex:none;font-size:13px}
-html body .lx-app .lx-att .lx-an{flex:1;min-width:0;font-size:15px;font-weight:600}
-html body .lx-app .lx-att .lx-seg{display:flex;gap:4px;padding:3px;border-radius:999px;background:var(--m-bg);flex:none}
-html body .lx-app .lx-att .lx-seg button{min-height:44px;padding:0 12px;border:0;border-radius:999px;background:transparent;font-size:13px;font-weight:600;color:var(--m-muted)}
+html body .lx-app .lx-att .lx-an{flex:1 1 8rem;overflow-wrap:anywhere;min-width:0;font-size:15px;font-weight:600}
+html body .lx-app .lx-att .lx-seg{display:flex;max-width:100%;gap:4px;padding:3px;border-radius:999px;background:var(--m-bg);flex:none}
+html body .lx-app .lx-att .lx-seg button{min-height:48px;overflow-wrap:anywhere;padding:0 12px;border:0;border-radius:999px;background:transparent;font-size:13px;font-weight:600;color:var(--m-muted)}
 html body .lx-app .lx-att .lx-seg .on.c{background:#1d7a4c;color:#fff}
 html body .lx-app .lx-att .lx-seg .on.a{background:#c4252e;color:#fff}
 html body .lx-app .lx-stick{margin:auto -20px 0;padding:14px 20px 22px;background:linear-gradient(180deg,transparent,var(--m-bg) 30%)}

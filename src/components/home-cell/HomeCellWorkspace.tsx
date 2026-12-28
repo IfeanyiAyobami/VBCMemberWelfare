@@ -1,4 +1,6 @@
 "use client";
+
+import { useTheme } from "../useTheme";
 import Link from "next/link";
 import { registerMembers } from "@/lib/home-cell/attendance-register";
 import {
@@ -232,7 +234,7 @@ export default function HomeCellWorkspace({
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
     [menu, setMenu] = useState(false),
-    [darkState, setDark] = useState(true),
+    [darkState, setDark] = useTheme(),
     [keepFull, setKeepFull] = useState(false),
     [scope, setScope] = useState(""),
     [area, setArea] = useState(""),
@@ -333,7 +335,6 @@ export default function HomeCellWorkspace({
   }, [historyCell, scope, data]);
   useEffect(() => {
     try {
-      setDark(localStorage.getItem("hco-reference-theme") !== "light");
       // Keep the classic layout while someone is using it (?full=1), so its links don't jump between designs.
       setKeepFull(new URLSearchParams(location.search).get("full") === "1");
     } catch {}
@@ -784,13 +785,7 @@ export default function HomeCellWorkspace({
           <button
             className="hc-icon-button"
             aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-            onClick={() => {
-              localStorage.setItem(
-                "hco-reference-theme",
-                dark ? "light" : "dark",
-              );
-              setDark(!dark);
-            }}
+            onClick={() => setDark(!dark)}
           >
             {dark ? "☀" : "☾"}
           </button>

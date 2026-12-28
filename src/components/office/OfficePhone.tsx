@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { StaffIdentity } from "@/lib/auth/types";
-import { THEME_STORAGE_KEY } from "@/lib/theme.js";
+import { useTheme } from "../useTheme";
 import "./office-phone.css";
 
 export type OfficeWhere = "overview" | "members" | "guests" | "celebrations" | "programmes" | "profile" | "other";
@@ -159,25 +159,15 @@ export function usePhone() {
   }, []);
   return phone;
 }
-export function useLagosDark() {
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    const read = () => setDark(document.documentElement.getAttribute("data-theme") !== "light");
-    read();
-    const o = new MutationObserver(read);
-    o.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    return () => o.disconnect();
-  }, []);
-  return dark;
-}
-export function toggleTheme() {
-  const t = document.getElementById("theme-toggle");
-  if (t && !(t as HTMLButtonElement).disabled) return t.click();
-  const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
-  document.documentElement.setAttribute("data-theme", next);
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, next);
-  } catch {}
+export function OfficeTheme({ glass = false }: { glass?: boolean }) {
+  const [dark, setDark] = useTheme();
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
+  return (
+    <button type="button" className={(glass ? "op-glass" : "op-round") + " op-theme"}
+      title={label} aria-label={label} aria-pressed={dark} onClick={() => setDark(!dark)}>
+      <OIcon n={dark ? "sun" : "moon"} s={20} />
+    </button>
+  );
 }
 
 /** Bottom bar + sheets. Rendered into <body> so a screen redraw never removes it. */
@@ -186,7 +176,6 @@ export default function OfficePhone({ staff, where, onAddMember, onAddGuest }: {
   const [sheet, setSheet] = useState<"" | "actions" | "menu">("");
   const [leaving, setLeaving] = useState(false);
   const home = useWorkHome(staff);
-  const dark = useLagosDark();
   const phone = usePhone();
   useEffect(() => setMounted(true), []);
   if (!mounted || !phone) return null;
@@ -248,7 +237,8 @@ export default function OfficePhone({ staff, where, onAddMember, onAddGuest }: {
       </nav>
       <Sheet open={sheet === "actions"} onClose={close} label="Quick actions">
         <div className="op-sheet-head">
-          <h2>Quick actions</h2>
+          <h2 style={{marginRight:"auto"}}>Quick actions</h2>
+          <OfficeTheme />
           <button type="button" className="op-round" aria-label="Close quick actions" onClick={close}><OIcon n="close" s={20} /></button>
         </div>
         <div className="op-qgrid">
@@ -264,7 +254,7 @@ export default function OfficePhone({ staff, where, onAddMember, onAddGuest }: {
         <section className="op-prof">
           <div className="op-prof-top">
             <button type="button" className="op-glass" aria-label="Close menu" onClick={close}><OIcon n="close" s={20} /></button>
-            <button type="button" className="op-glass" aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} onClick={toggleTheme}><OIcon n={dark ? "sun" : "moon"} s={20} /></button>
+            <OfficeTheme glass />
           </div>
           <span className="op-photo big">{initialsOf(staff.display_name)}</span>
           <strong>{staff.display_name}</strong>
@@ -282,7 +272,15 @@ export default function OfficePhone({ staff, where, onAddMember, onAddGuest }: {
         <div className="op-mlist">
           {mi("t-green", "check", "Follow Through", () => window.location.assign("/followups"), ft || undefined, true)}
           {mi("t-blue", "grid", "Home Cell Office", () => window.location.assign("/home-cell"), 0, true)}
-          {mi("t-grey", "more", "Coming soon · sample screens", () => officeGo("/campaigns"))}
+        </div>
+        <p className="op-mhead">Preview tools · sample data</p>
+        <div className="op-mlist">
+          {mi("t-violet", "mail", "Campaigns", () => officeGo("/campaigns"))}
+          {mi("t-blue", "card", "Newsletters", () => officeGo("/newsletters"))}
+          {mi("t-green", "grid", "Templates", () => officeGo("/templates"))}
+          {mi("t-amber", "cal", "Automations", () => officeGo("/automations"))}
+          {mi("t-pink", "task", "Delivery log", () => officeGo("/delivery"))}
+          {mi("t-grey", "filter", "Settings", () => officeGo("/settings"))}
         </div>
         <button type="button" className="op-signout" disabled={leaving} onClick={() => void signOut()}>
           <OIcon n="out" s={18} /> {leaving ? "Leaving…" : "Sign out"}
@@ -301,7 +299,8 @@ export function OfficeBar({ title, back = "/overview", backLabel = "Overview", r
         <OIcon n="back" s={20} />
       </button>
       <h1>{title}</h1>
-      {right || <span className="op-round-gap" aria-hidden="true" />}
+      {right}
+      <OfficeTheme />
     </div>
   );
 }

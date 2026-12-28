@@ -114,6 +114,8 @@ export async function runGuestBrowser(origin) {
   }
   try {
     await signIn();
+    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await page.locator("html[data-theme='dark']").waitFor();
     await capture("guests-dark-desktop");
     await card();
     check(
@@ -199,18 +201,17 @@ export async function runGuestBrowser(origin) {
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     );
-    // v4.19: on phones the theme switch and Sign out live in the Menu sheet.
-    await page.locator(".op-dock").getByRole("button", { name: "Menu", exact: true }).click();
-    await page.locator("dialog.op-menu").getByRole("button", { name: "Switch to light mode" }).click();
-    await page.locator("dialog.op-menu").getByRole("button", { name: "Close menu" }).click();
+    await page.locator(".op-bar .op-theme").click();
     await capture("guest-linked-light-mobile");
     check(
       "Guest review supports light mode",
       (await page.locator("html").getAttribute("data-theme")) === "light",
     );
     await page.locator(".op-dock").getByRole("button", { name: "Menu", exact: true }).click();
+    await page.locator("dialog.op-menu").getByRole("button", { name: "Switch to dark mode" }).click();
     await page.locator("dialog.op-menu").getByRole("button", { name: "Sign out", exact: true }).click();
     await page.waitForURL("**/access");
+    check("Sign-out retains the chosen dark theme", (await page.locator("html").getAttribute("data-theme")) === "dark");
     await signIn("viewer@example.test");
     check(
       "Viewer has no intake button",
@@ -228,6 +229,8 @@ export async function runGuestBrowser(origin) {
         !(await sheet.getByRole("button", { name: "Add member" }).count()) &&
         !(await sheet.getByRole("button", { name: "Guest card", exact: true }).count()),
     );
+    await sheet.getByRole("button", { name: "Switch to light mode" }).click();
+    check("Quick actions switch updates the shared mode", (await page.locator("html").getAttribute("data-theme")) === "light");
     await sheet.getByRole("button", { name: "Close quick actions" }).click();
     const widget = await readFile(
       "wordpress/vbc-care-bridge/elementor-guest-form.html",

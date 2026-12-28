@@ -20,7 +20,7 @@ function ok(condition, name) {
   assert(condition, name);
   count++;
 }
-function boot(saved, blocked = false) {
+function boot(saved, blocked = false, legacy = null) {
   const vc = new VirtualConsole();
   vc.on("jsdomError", (error) => errors.push(error.message));
   const dom = new JSDOM(html, {
@@ -34,6 +34,7 @@ function boot(saved, blocked = false) {
     this.open = false;
   };
   if (saved) w.localStorage.setItem("vbc-care-theme", saved);
+  if (legacy) w.localStorage.setItem("hco-reference-theme", legacy);
   if (blocked)
     Object.defineProperty(w, "localStorage", {
       get() {
@@ -43,7 +44,7 @@ function boot(saved, blocked = false) {
   w.eval(w.document.getElementById("care-theme-init").textContent);
   ok(
     w.document.documentElement.dataset.theme ===
-      (saved === "light" && !blocked ? "light" : "dark"),
+      ((saved ?? legacy) === "dark" && !blocked ? "dark" : "light"),
     "Pre-paint preference and default",
   );
   w.eval(app);
@@ -80,50 +81,62 @@ for (const saved of [undefined, "light", "dark", "invalid-value"]) {
   );
   dom.window.close();
 }
+for (const saved of [undefined, "light"]) {
+  const dom = boot(saved, false, "dark");
+  const storage = dom.window.localStorage;
+  ok(storage.getItem("vbc-care-theme") === (saved || "dark"), "Adopt older preference only when needed");
+  ok(storage.getItem("hco-reference-theme") === null, "Retire the separate Home Cell preference");
+  dom.window.disposeCare();
+  dom.window.close();
+}
 const blocked = boot(undefined, true);
 blocked.window.document.getElementById("theme-toggle").click();
 ok(
-  blocked.window.document.documentElement.dataset.theme === "light",
+  blocked.window.document.documentElement.dataset.theme === "dark",
   "Toggle works without browser storage",
 );
 blocked.window.disposeCare();
 blocked.window.close();
-const tabs = boot("light"),
-  tw = tabs.window;
-tw.dispatchEvent(
-  new tw.StorageEvent("storage", { key: "unrelated", newValue: "dark" }),
-);
-ok(
-  tw.document.documentElement.dataset.theme === "light",
-  "Ignore unrelated storage changes",
-);
-tw.dispatchEvent(
-  new tw.StorageEvent("storage", { key: "vbc-care-theme", newValue: "dark" }),
-);
-ok(
-  tw.document.documentElement.dataset.theme === "dark",
-  "Theme follows other tab",
-);
-ok(
-  tw.document.getElementById("theme-toggle").getAttribute("aria-label") ===
-    "Switch to light mode",
-  "Cross-tab accessible label",
-);
-tw.dispatchEvent(new tw.StorageEvent("storage", { key: null, newValue: null }));
-ok(
-  tw.document.documentElement.dataset.theme === "dark",
-  "Cleared preference returns to default",
-);
-tw.disposeCare();
-tw.close();
-ok(errors.length === 0, "No theme runtime errors: " + errors.join("; "));
-console.log(
-  JSON.stringify({
-    assertions: count,
-    defaultDark: true,
-    persistence: true,
-    blockedStorage: true,
-    lifecycleCleanup: true,
-    runtimeErrors: errors,
-  }),
-);
+async function checkTabs() {
+  const tabs = boot("light"),
+    tw = tabs.window;
+  tw.dispatchEvent(
+    new tw.StorageEvent("storage", { key: "unrelated", newValue: "dark" }),
+  );
+  ok(
+    tw.document.documentElement.dataset.theme === "light",
+    "Ignore unrelated storage changes",
+  );
+  tw.dispatchEvent(
+    new tw.StorageEvent("storage", { key: "vbc-care-theme", newValue: "dark" }),
+  );
+  ok(
+    tw.document.documentElement.dataset.theme === "dark",
+    "Theme follows other tab",
+  );
+  await Promise.resolve();
+  ok(
+    tw.document.getElementById("theme-toggle").getAttribute("aria-label") ===
+      "Switch to light mode",
+    "Cross-tab accessible label",
+  );
+  tw.dispatchEvent(new tw.StorageEvent("storage", { key: null, newValue: null }));
+  ok(
+    tw.document.documentElement.dataset.theme === "light",
+    "Cleared preference returns to default",
+  );
+  tw.disposeCare();
+  tw.close();
+  ok(errors.length === 0, "No theme runtime errors: " + errors.join("; "));
+  console.log(
+    JSON.stringify({
+      assertions: count,
+      defaultLight: true,
+      persistence: true,
+      blockedStorage: true,
+      lifecycleCleanup: true,
+      runtimeErrors: errors,
+    }),
+  );
+}
+checkTabs().catch(e=>{console.error(e);process.exitCode=1;});

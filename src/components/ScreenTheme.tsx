@@ -1,35 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { THEME_STORAGE_KEY } from "@/lib/theme.js";
+import { useTheme } from "./useTheme";
 
-/** Standalone pages use the same setting as their parent workspace. */
-export default function ScreenTheme({ home }: {
-  home?: { dark: boolean; setDark: (dark: boolean) => void }
-}) {
-  const [officeDark, setOfficeDark] = useState(true);
-  const isOffice = !home;
-  useEffect(() => {
-    if (!isOffice) return;
-    const root = document.documentElement;
-    const sync = () => setOfficeDark(root.dataset.theme === "dark");
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
-    return () => observer.disconnect();
-  }, [isOffice]);
-  const dark = home?.dark ?? officeDark;
+export default function ScreenTheme() {
+  const [dark, setDark] = useTheme();
   const label = dark ? "Switch to light mode" : "Switch to dark mode";
-  function toggle() {
-    const value = dark ? "light" : "dark";
-    if (home) home.setDark(!dark);
-    else document.documentElement.dataset.theme = value;
-    try {
-      localStorage.setItem(home ? "hco-reference-theme" : THEME_STORAGE_KEY, value);
-    } catch { /* This screen still works if storage is disabled. */ }
-  }
   return (
-    <button type="button" aria-label={label} title={label} onClick={toggle}
+    <button type="button" aria-label={label} title={label} aria-pressed={dark} onClick={() => setDark(!dark)}
       style={{display:"inline-grid",placeItems:"center",width:48,height:48,padding:0,flex:"none",
         borderRadius:"50%",border:"1px solid currentColor",cursor:"pointer",
         background:dark ? "#11166a" : "#fff", color:dark ? "#fff" : "#000956"}}>

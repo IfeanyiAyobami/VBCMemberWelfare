@@ -1,4 +1,7 @@
 "use client";
+
+import ScreenTheme from "../ScreenTheme";
+import { useTheme } from "../useTheme";
 import LeaderInbox from "./LeaderInbox";
 import LeaderReach from "./LeaderReach";
 import { normalizeLoginPhone } from "@/lib/home-cell/identity";
@@ -244,7 +247,7 @@ export default function CoordinatorApp({
     [view, setView] = useState<View>(initialView),
     [ovFilter, setOvFilter] = useState<"all" | "wait" | "notsent">("all"),
     [sheet, setSheet] = useState<Sheet>(null),
-    [dark, setDark] = useState(false),
+    [dark, setDark] = useTheme(),
     [q, setQ] = useState(""),
     [revision, setRevision] = useState(0),
     [reportTab, setReportTab] = useState<"weekly" | "monthly">("weekly"),
@@ -289,22 +292,13 @@ export default function CoordinatorApp({
 
   useEffect(() => {
     try {
-      setDark(localStorage.getItem("hco-reference-theme") === "dark");
       const h = location.hash.slice(1) as View;
       if (NAV.some((g) => g.items.some(([v]) => v === h))) setView(h);
     } catch {
       /* defaults */
     }
   }, []);
-  const toggleTheme = () =>
-    setDark((d) => {
-      try {
-        localStorage.setItem("hco-reference-theme", d ? "light" : "dark");
-      } catch {
-        /* preference only */
-      }
-      return !d;
-    });
+  const toggleTheme = () => setDark(!dark);
 
   const load = useCallback(async () => {
     const from = [addDays(today, -70), prevMonth].sort()[0];
@@ -467,6 +461,7 @@ export default function CoordinatorApp({
     return (
       <div className={"cx-app" + (dark ? " cx-dark" : "")}>
         <main className="cx-main" style={{ margin: 14 }}>
+          <div style={{textAlign:"right"}}><ScreenTheme /></div>
           <p role="status">Loading the Home Cell Office…</p>
         </main>
       </div>
@@ -475,6 +470,7 @@ export default function CoordinatorApp({
     return (
       <div className={"cx-app" + (dark ? " cx-dark" : "")}>
         <main className="cx-main" style={{ margin: 14 }}>
+          <div style={{textAlign:"right"}}><ScreenTheme /></div>
           <h1 className="cx-title">Home Cell Office</h1>
           <p className="cx-alert" role="alert">
             {error || "Couldn't load."}

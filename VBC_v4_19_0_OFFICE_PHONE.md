@@ -35,7 +35,7 @@ Untouched, as CLAUDE.md requires: `src/lib/care-runtime.js`, `src/app/care-offic
 The phone markup is added only at phone widths, so desktop pages contain no copies of it. The sheets are in the page only while they are open.
 
 ## v4.19.1: fixes from the Church Office mobile review (27 Dec 2026)
-1. **Celebrations stuck with no programmes.** Still in the protected runtime; see below. A tested one-line guard is supplied separately (`VBC_v4_19_1_OPTIONAL_runtime_guard.zip`) and is not in this package.
+1. **Empty programmes.** The shared theme update below includes the empty-list fix.
 2. **"All clear" while guest cards wait.** The Overview ring and My work today now count every queue in `/api/work` home: guest cards to review, the office checks (`operations`, e.g. new members to place) and care tasks. The ring is split by queue, leads with the first one ("4 guest cards to review") and says "All clear" only when every queue is empty. Overdue care tasks show as a red tag.
 3. **Viewer shortcuts that led nowhere.** Viewers get Find member (opens Members with the search box focused), View guest cards and Programmes in place of Add member, Guest card and New event, both on the Overview and in the + sheet. The Programmes + shows only when `/api/programmes` says the person can edit. The server checks are unchanged.
 4. **Guest card filters.** Pending, Needs relinking and All stay as chips; More filters adds Member created, Linked to member and Rejected. An active search shows "Showing results for …" with Clear, even when the search box is closed. With no matches the list says "No matching guest cards" and the pager is hidden.
@@ -44,8 +44,13 @@ The phone markup is added only at phone widths, so desktop pages contain no copi
 
 7. **Light/dark switch on the Overview.** A round sun/moon button sits next to the bell in the Overview header (it is also in the Menu). The name no longer breaks mid-word at 320px.
 
-## Known problem in the protected runtime (not fixed)
-When there are no programmes, opening Celebrations throws `Cannot read properties of undefined (reading 'title')` in `src/lib/care-runtime.js` (the template preview uses `events[0].title`), and the page stays on "Loading saved member celebrations…". It happens on desktop too. The file is protected, so it is reported here. The optional guard gives the template neutral wording ("our next programme") when no programme exists; with it applied, the browser suite runs with no page errors and Celebrations loads.
+## Shared theme update · 28 December 2026
+
+The first visit is light even on a dark device. Use the sun or moon in any workspace to change it. Church Office phones also include switches in the Menu and Quick actions. The preference remains in that browser on this site after reload, workspace changes and signing out. It is not an account setting: another browser or device can have a different choice. Clearing site storage restores the light default.
+
+All areas use vbc-care-theme. A previously saved office preference wins; when absent, an explicit Home Cell preference carries over once. With browser storage blocked, the switch works for the current document.
+
+The programme preview leaves unfilled programme fields as placeholders and omits the event card while the programme list is empty. No messages are sent. No migration or extra service is required.
 
 ## Checks
-`npx tsc --noEmit`, the build, `tests/home-cell-browser.mjs` (111 PASS, including new phone checks at 320 and 390px) and `tests/auth-integration.mjs --browser` (210 PASS, including the viewer quick actions check, including the member and guest browser checks) pass. The browser screenshots are saved as `office-<screen>-<theme>-390.png` when `HCO_SCREENSHOT_DIR` is set. The My work screenshot uses made-up home figures, because the fixture has no `/api/work`.
+Use the production fixture from docs/v4.12/CLAUDE_CODE_BRIEF.md §5. The browser suite exercises direct visits to 21 Church Office routes, mobile theme button size and visibility, desktop access, cross-tab sync and the first-visit default. Run tests/auth-integration.mjs --browser against the same fixture port separately to check member and guest profiles, sign-out and quick actions.

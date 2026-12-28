@@ -167,10 +167,18 @@
     gap: 8px;
     margin-bottom: 14px;
   }
+  .op-profile-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .op-profile .op-prof-top { margin-bottom: 4px; }
   .op-bar h1 {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
     margin: 0;
-    font: 600 17px/1.2 Poppins, system-ui, sans-serif;
-    letter-spacing: 0.06em !important;
+    font: 600 clamp(13px, 4vw, 17px)/1.2 Poppins, system-ui, sans-serif;
+    letter-spacing: 0.04em !important;
     text-transform: uppercase !important;
     color: var(--op-head);
     text-align: center;
@@ -519,6 +527,7 @@
   }
   .op-sheet-head {
     display: flex;
+    gap: 6px;
     align-items: center;
     justify-content: space-between;
   }
@@ -2278,4 +2287,65 @@
     word-break: normal;
     hyphens: auto;
   }
+}
+
+/* Live Office: direct links, account creation and saved programme agenda. */
+#navigation .office-preview-label {
+  margin: 14px 12px 4px; padding-top: 14px;
+  border-top: 1px solid currentColor;
+  font: 500 12px/1.5 Poppins,sans-serif; opacity:.85;
+}
+#care-app .vbc-quick-panel .vbc-panel-head {flex-wrap:wrap; gap:12px}
+#care-app .oca-open, .oca button {
+  font: 600 13px/1.45 Poppins,sans-serif;
+  border:1px solid var(--vb-line-strong); border-radius:13px;
+  background:var(--vb-surface-2);color:var(--vb-fg);
+  min-height:48px; padding:10px 14px; cursor:pointer;
+}
+#care-app .oca-open {display:inline-flex; align-items:center; justify-content:center; gap:8px; background:var(--vb-ready-bg);color:var(--vb-ready-fg);border-color:transparent}
+#care-app .oca-open svg {flex:none}
+#care-app .oca-open:hover,.oca button:hover {border-color:var(--vb-focus)}
+.oca {
+  position:fixed; inset:0; margin:auto; padding:clamp(18px,4vw,30px);
+  box-sizing:border-box; width:min(460px,94vw); max-height:90dvh;
+  border-radius:22px; border:1px solid var(--vb-line); background:var(--vb-surface);
+  color:var(--vb-fg); box-shadow:0 24px 96px #0004;
+  font:400 14px/1.55 Poppins,sans-serif; overflow-wrap:anywhere;
+}
+.oca::backdrop {background:rgba(3,7,38,.6);backdrop-filter:blur(3px)}
+.oca h2 {font:700 22px/1.3 Poppins,sans-serif;margin:0;color:inherit}
+.oca p {margin:10px 0 18px;color:var(--vb-muted)}
+.oca .oca-kicker {font-size:12px;letter-spacing:.12em;color:var(--vb-link);font-weight:600;margin:0 0 6px}
+.oca label {display:block;color:inherit;font-weight:500;margin:14px 0}
+.oca input:not([type=checkbox]) {
+  box-sizing:border-box;width:100%;min-width:0;margin-top:6px;min-height:48px;
+  border:1px solid var(--vb-line-strong); border-radius:12px;
+  padding:9px 12px;color:var(--vb-fg);background:var(--vb-bg);font:400 16px Poppins,sans-serif;
+}
+.oca .oca-verify {display:flex;gap:12px;align-items:center;min-height:48px;cursor:pointer;font-size:13px}
+.oca .oca-verify input {margin:0;flex:0 0 21px;height:21px;accent-color:var(--vb-primary)}
+.oca [role=alert] {color:var(--vb-overdue-fg);background:var(--vb-overdue-bg);padding:12px;border-radius:12px}
+.oca .oca-actions {display:flex;flex-wrap:wrap; gap:10px;margin-top:20px}
+.oca .oca-main {flex:1;background:#5745da;border-color:transparent;color:white}
+.oca button:disabled {opacity:.65;cursor:wait}
+.office-agenda .vbc-upcoming-body time {color:var(--vb-link);font:600 12px/1.55 Poppins,sans-serif;overflow-wrap:anywhere}
+.office-agenda .vbc-upcoming-body small {font-size:12px}
+@media (min-width:901px) {
+  .office-agenda .op-week,.office-agenda .office-range {display:none}
+  #care-app .office-agenda .vbc-upcoming-grid {grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}
+  #care-app .office-agenda .vbc-upcoming-art {flex-basis:clamp(80px,30%,160px)}
+  #care-app .office-agenda .vbc-upcoming-art:not(:has(img)) {flex-basis:74px}
+  #care-app .office-agenda .vbc-upcoming-art:not(:has(img)) .vbc-upcoming-date {top:50%;right:50%;transform:translate(50%,-50%)}
+  #care-app .vbc-overview .vbc-metric-content {grid-template-rows:minmax(34px,auto) 38px auto}
+  #care-app .vbc-overview .vbc-metric-content > :is(span,small) {white-space:normal;overflow-wrap:anywhere;overflow:visible;letter-spacing:normal;font-size:12px}
+  #care-app .vbc-overview .vbc-overview-hero {background-image:linear-gradient(90deg,#04083cf7,#0b0e4de6 50%,#090d43aa),url("/assets/vine-branch-building.jpg")}
+  #care-app .vbc-quick-grid > a b {font-size:0}
+  #care-app .vbc-quick-grid > a b::after {content:"→";font:600 16px Arial,sans-serif}
+  #care-app .office-agenda .vbc-upcoming-art img {position:absolute;inset:0}
+  #care-app .office-agenda .vbc-upcoming-body strong {font:600 17px/1.35 Poppins,sans-serif}
+}
+@media(max-width:900px){
+  #care-app .oca-open {width:100%;margin-block:5px}
+  #care-app .office-range {margin:4px 0 10px;font-size:13px;color:var(--op-muted)}
+  #care-app .office-agenda .vbc-upcoming-grid {padding:0}
 }

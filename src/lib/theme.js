@@ -3,13 +3,49 @@ export const THEME_STORAGE_KEY = "vbc-care-theme";
 
 // Runs before first paint in Next.js and in the standalone HTML export.
 export const themeBootstrap = `(() => {
-  let theme = 'dark';
+  const key = '${THEME_STORAGE_KEY}';
+  const root = document.documentElement;
+  const apply = value => {
+    root.dataset.theme = value === "dark" ? "dark" : "light";
+  };
+  apply("light");
   try {
-    const saved = localStorage.getItem('${THEME_STORAGE_KEY}');
-    if (saved === 'light' || saved === 'dark') theme = saved;
+    const saved = localStorage.getItem(key);
+    // Honour a previously chosen Home Cell theme when the office has no preference.
+    const legacy = localStorage.getItem("hco-reference-theme");
+    apply(saved ?? legacy);
+    if (legacy !== null) {
+      if (saved === null) localStorage.setItem(key, root.dataset.theme);
+      localStorage.removeItem("hco-reference-theme");
+    }
   } catch {}
-  document.documentElement.setAttribute('data-theme', theme);
+  window.addEventListener("storage", event => {
+    if (event.key === key || event.key === null) apply(event.newValue);
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) {
+      try { apply(localStorage.getItem(key)); } catch {}
+    }
+  });
 })();`;
+
+export function isDarkTheme() {
+  return document.documentElement.dataset.theme === "dark";
+}
+
+export function setDarkTheme(dark) {
+  const value = dark ? "dark" : "light";
+  document.documentElement.dataset.theme = value;
+  try { localStorage.setItem(THEME_STORAGE_KEY, value); } catch {}
+}
+
+export function subscribeTheme(sync) {
+  const observer = new window.MutationObserver(sync);
+  observer.observe(document.documentElement, {
+    attributes: true, attributeFilter: ["data-theme"],
+  });
+  return () => observer.disconnect();
+}
 
 export function mountThemeToggle(root) {
   const button = root.querySelector("#theme-toggle");
@@ -20,8 +56,7 @@ export function mountThemeToggle(root) {
   const moon = '<path d="M20.9 13.2A9 9 0 0 1 10.8 3.1 9 9 0 1 0 20.9 13.2Z"/>';
 
   function sync() {
-    const dark =
-      document.documentElement.getAttribute("data-theme") !== "light";
+    const dark = isDarkTheme();
     const label = dark ? "Switch to light mode" : "Switch to dark mode";
     button.setAttribute("aria-label", label);
     button.setAttribute("aria-pressed", String(dark));
@@ -30,36 +65,14 @@ export function mountThemeToggle(root) {
   }
 
   function toggle() {
-    const theme =
-      document.documentElement.getAttribute("data-theme") === "light"
-        ? "dark"
-        : "light";
-    document.documentElement.setAttribute("data-theme", theme);
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {}
+    setDarkTheme(!isDarkTheme());
     sync();
-  }
-
-  function storageChanged(event) {
-    if (event.key !== THEME_STORAGE_KEY && event.key !== null) return;
-    const theme = event.newValue === "light" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", theme);
-    sync();
-  }
-
-  if (!document.documentElement.hasAttribute("data-theme")) {
-    let theme = "dark";
-    try {
-      if (localStorage.getItem(THEME_STORAGE_KEY) === "light") theme = "light";
-    } catch {}
-    document.documentElement.setAttribute("data-theme", theme);
   }
   sync();
+  const unsubscribe = subscribeTheme(sync);
   button.addEventListener("click", toggle);
-  window.addEventListener("storage", storageChanged);
   return () => {
     button.removeEventListener("click", toggle);
-    window.removeEventListener("storage", storageChanged);
+    unsubscribe();
   };
 }

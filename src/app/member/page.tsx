@@ -1,9 +1,19 @@
 "use client";
 
+import { useTheme } from "../../components/useTheme";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Requests from "./Requests";
 import Progress from "./Progress";
 import "./member.css";
+import {
+  SignInScreen,
+  SignIcon,
+  Identifier,
+  SignSecret,
+  RememberDevice,
+  SignInButton,
+} from "../../components/SignIn";
 
 type Step = "login" | "contact" | "code" | "pin" | "done";
 type Profile = { name: string; cell: string | null; channel: string };
@@ -41,15 +51,12 @@ export default function MemberPortal() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const [seconds, setSeconds] = useState(0);
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useTheme();
   const [member, setMember] = useState<Profile | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const activate = purpose === "activate";
   const email = contact.includes("@");
   useEffect(() => {
-    try {
-      setDark(localStorage.getItem("hco-reference-theme") === "dark");
-    } catch {}
     let alive = true;
     request()
       .then((d) => {
@@ -165,16 +172,76 @@ export default function MemberPortal() {
       setBusy(false);
     }
   }
+
+  if (!member && step === "login") {
+    return (
+      <SignInScreen
+        title="Member Portal"
+        icon="user"
+        description="Sign in with your personal PIN."
+      >
+        <form onSubmit={submit} aria-busy={busy} aria-label="Member sign-in">
+          <fieldset disabled={busy}>
+            <h2 className="vsi-sr" ref={heading} tabIndex={-1}>
+              Member sign-in
+            </h2>
+            <Identifier
+              id="member-contact"
+              label="Registered phone or email"
+              name="identifier"
+              placeholder="Enter your phone or email"
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+            />
+            <SignSecret
+              id="member-pin"
+              label="4-digit member PIN"
+              name="pin"
+              pin
+              forgot={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPurpose("reset");
+                    go("contact");
+                  }}
+                >
+                  Forgot your PIN?
+                </button>
+              }
+            />
+            <RememberDevice
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+            />
+            {error && <div role="alert">{error}</div>}
+            <SignInButton busy={busy} />
+            <div className="vsi-links">
+              <button
+                type="button"
+                className="vsi-outline"
+                onClick={() => {
+                  setPurpose("activate");
+                  go("contact");
+                }}
+              >
+                Activate my account <SignIcon name="next" />
+              </button>
+              <a href="/access">
+                Staff sign-in <SignIcon name="next" />
+              </a>
+            </div>
+          </fieldset>
+        </form>
+      </SignInScreen>
+    );
+  }
   const pinInput = (confirm = false) => (
     <label>
-      {confirm
-        ? "Confirm your PIN"
-        : step === "login"
-          ? "4-digit member PIN"
-          : "New 4-digit PIN"}
+      {confirm ? "Confirm your PIN" : "New 4-digit PIN"}
       <input
         name={confirm ? "confirm" : "pin"}
-        autoComplete={step === "login" ? "current-password" : "new-password"}
+        autoComplete="new-password"
         type={show ? "text" : "password"}
         pattern="[0-9]{4}"
         inputMode="numeric"
@@ -202,15 +269,7 @@ export default function MemberPortal() {
           <button
             type="button"
             aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-            onClick={() => {
-              setDark(!dark);
-              try {
-                localStorage.setItem(
-                  "hco-reference-theme",
-                  dark ? "light" : "dark",
-                );
-              } catch {}
-            }}
+            onClick={() => setDark(!dark)}
           >
             {dark ? "Light" : "Dark"}
           </button>
@@ -220,11 +279,9 @@ export default function MemberPortal() {
             <span>
               {member
                 ? "MY ACCOUNT"
-                : step === "login"
-                  ? "WELCOME BACK"
-                  : activate
-                    ? "ACTIVATE ACCOUNT"
-                    : "RESET MEMBER PIN"}
+                : activate
+                  ? "ACTIVATE ACCOUNT"
+                  : "RESET MEMBER PIN"}
             </span>
             <h1 tabIndex={-1} ref={heading}>
               {member
@@ -244,7 +301,12 @@ export default function MemberPortal() {
               </div>
             )}
           </div>
-          {member && <><Progress key={member.name+member.channel}/><Requests key={"requests"+member.name+member.channel}/></>}
+          {member && (
+            <>
+              <Progress key={member.name + member.channel} />
+              <Requests key={"requests" + member.name + member.channel} />
+            </>
+          )}
           <form
             key={member ? "member" : step}
             onSubmit={submit}
@@ -260,19 +322,16 @@ export default function MemberPortal() {
                     <dt>Verified by</dt>
                     <dd>{member.channel}</dd>
                   </dl>
-                  
                 </>
               ) : (
                 <>
-                  {(step === "contact" || step === "login") && (
+                  {step === "contact" && (
                     <>
-                      {step === "contact" && (
-                        <p>
-                          {activate
-                            ? "Activation is optional. Use your own email or phone number already on your church record."
-                            : "Use the contact you verified when you activated your account."}
-                        </p>
-                      )}
+                      <p>
+                        {activate
+                          ? "Activation is optional. Use your own email or phone number already on your church record."
+                          : "Use the contact you verified when you activated your account."}
+                      </p>
                       <label>
                         Registered phone or email
                         <input
@@ -311,17 +370,15 @@ export default function MemberPortal() {
                       </label>
                     </>
                   )}
-                  {(step === "pin" || step === "login") && (
+                  {step === "pin" && (
                     <>
-                      {step === "pin" && (
-                        <p>
-                          Contact verified. Choose a private PIN within five
-                          minutes. Avoid simple patterns and don’t reuse a
-                          leader PIN.
-                        </p>
-                      )}
+                      <p>
+                        Contact verified. Choose a private PIN within five
+                        minutes. Avoid simple patterns and don’t reuse a leader
+                        PIN.
+                      </p>
                       {pinInput()}
-                      {step === "pin" && pinInput(true)}
+                      {pinInput(true)}
                       <button
                         className="mp-show"
                         type="button"
@@ -330,16 +387,6 @@ export default function MemberPortal() {
                         {show ? "Hide" : "Show"} PIN
                       </button>
                     </>
-                  )}
-                  {step === "login" && (
-                    <label className="mp-remember">
-                      <input
-                        type="checkbox"
-                        checked={remember}
-                        onChange={(e) => setRemember(e.target.checked)}
-                      />
-                      Keep me signed in on this device
-                    </label>
                   )}
                   {step === "done" && (
                     <p role="status">
@@ -358,15 +405,13 @@ export default function MemberPortal() {
                     ? "Please wait…"
                     : member
                       ? "Sign out"
-                      : step === "login"
-                        ? "Sign in"
-                        : step === "contact"
-                          ? "Send verification code"
-                          : step === "code"
-                            ? "Verify code"
-                            : activate
-                              ? "Activate my account"
-                              : "Save new PIN"}
+                      : step === "contact"
+                        ? "Send verification code"
+                        : step === "code"
+                          ? "Verify code"
+                          : activate
+                            ? "Activate my account"
+                            : "Save new PIN"}
                 </button>
               ) : (
                 <button
@@ -376,30 +421,6 @@ export default function MemberPortal() {
                 >
                   Go to sign-in
                 </button>
-              )}
-              {!member && step === "login" && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPurpose("reset");
-                      go("contact");
-                    }}
-                  >
-                    Forgot your PIN?
-                  </button>
-                  <div className="mp-divider">First time here?</div>
-                  <button
-                    type="button"
-                    className="mp-outline"
-                    onClick={() => {
-                      setPurpose("activate");
-                      go("contact");
-                    }}
-                  >
-                    Activate my account
-                  </button>
-                </>
               )}
               {!member && step === "code" && (
                 <>
@@ -438,7 +459,7 @@ export default function MemberPortal() {
                   </p>
                 </>
               )}
-              {!member && step !== "login" && step !== "done" && (
+              {!member && step !== "done" && (
                 <button type="button" onClick={() => go("login")}>
                   Back to sign-in
                 </button>

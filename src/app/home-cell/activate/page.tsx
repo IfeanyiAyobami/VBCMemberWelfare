@@ -1,18 +1,15 @@
 "use client";
+
+import { useTheme } from "../../../components/useTheme";
 import ScreenTheme from "@/components/ScreenTheme";
 import { useEffect, useState, type FormEvent } from "react";
 import "../login/login.css";
 export default function Activate() {
   const [ready, setReady] = useState(false),
-    [dark, setDark] = useState(false),
+    [dark] = useTheme(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   useEffect(() => {
-    try {
-      setDark(localStorage.getItem("hco-reference-theme") === "dark");
-    } catch {
-      // Use the Home Cell light default when device storage is unavailable.
-    }
     const p = new URLSearchParams(location.hash.slice(1));
     const access_token = p.get("access_token"),
       refresh_token = p.get("refresh_token"),
@@ -70,7 +67,7 @@ export default function Activate() {
       style={{ display: "grid", placeItems: "center", padding: 24 }}
     >
       <section className="hcl-card">
-        <div style={{float:"right"}}><ScreenTheme home={{dark, setDark}} /></div>
+        <div style={{float:"right"}}><ScreenTheme /></div>
         <img
           src="/assets/image-7d4e31b34082.png"
           alt="Vine Branch Church"

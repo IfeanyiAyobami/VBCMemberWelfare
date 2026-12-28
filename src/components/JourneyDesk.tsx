@@ -1,4 +1,7 @@
 "use client";
+
+import ScreenTheme from "./ScreenTheme";
+import { useTheme } from "./useTheme";
 import { clearFriendStorage } from "@/lib/journey/outbox";
 import {
   useEffect,
@@ -295,7 +298,7 @@ export default function JourneyDesk({
     [modal, setModal] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [formError, setFormError] = useState(""),
-    [dark, setDark] = useState(true),
+    [dark, setDark] = useTheme(),
     [menu, setMenu] = useState(false),
     [pending, setPending] = useState<string | null>(null),
     [palette, setPalette] = useState(false),
@@ -353,17 +356,6 @@ export default function JourneyDesk({
   useEffect(() => {
     void load();
   }, [load]);
-  useEffect(() => {
-    const sync = () =>
-      setDark(document.documentElement.dataset.theme !== "light");
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
-    return () => observer.disconnect();
-  }, []);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(""), 6500);
@@ -459,13 +451,7 @@ export default function JourneyDesk({
     replay.current = null;
     setModal(name);
   }
-  function theme() {
-    const value = dark ? "light" : "dark";
-    document.documentElement.dataset.theme = value;
-    try {
-      localStorage.setItem("vbc-care-theme", value);
-    } catch {}
-  }
+  const theme = () => setDark(!dark);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy || !snapshot) return;
@@ -1924,6 +1910,7 @@ export default function JourneyDesk({
   if (!caps && staff.role === "followup_worker")
     return (
       <main className="fm-app fm-main">
+        <div style={{textAlign:"right"}}><ScreenTheme /></div>
         <h1 className="fm-title">Follow Through</h1>
         <p role={error ? "alert" : "status"}>
           {error || "Verifying your dashboard access…"}

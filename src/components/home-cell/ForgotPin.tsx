@@ -1,15 +1,19 @@
 "use client";
+
+import { useTheme } from "../useTheme";
 import ScreenTheme from "@/components/ScreenTheme";
 // v4.15: a Home Cell leader resets a forgotten four-digit PIN with a code sent to the email on their account.
 import { useEffect, useState } from "react";
 import "./leader-app.css";
 import "../../app/friend-login/pin-login.css";
 
-const themeKey = "hco-reference-theme";
 const only = (v: string, n: number) => v.replace(/\D/g, "").slice(0, n);
 
 export default function ForgotPin() {
-  const [dark, setDark] = useState(false);
+  const [dark] = useTheme();
+  // Wait for the change handler before accepting typing or autofill on slow phones.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [step, setStep] = useState<"ask" | "code" | "done">("ask");
   const [identifier, setIdentifier] = useState("");
   const [code, setCode] = useState("");
@@ -18,11 +22,6 @@ export default function ForgotPin() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  useEffect(() => {
-    try {
-      setDark(localStorage.getItem(themeKey) === "dark");
-    } catch {}
-  }, []);
   async function call(path: string, body: Record<string, string>) {
     setBusy(true);
     setError("");
@@ -55,7 +54,7 @@ export default function ForgotPin() {
   return (
     <main className={`lx-app pin-login ${dark ? "lx-dark" : ""}`}>
       <section className="lx-screen pin-screen" aria-label="Reset your PIN">
-        <div style={{alignSelf:"flex-end"}}><ScreenTheme home={{dark, setDark}} /></div>
+        <div style={{alignSelf:"flex-end"}}><ScreenTheme /></div>
         <header className="pin-header">
           <h1 className="lx-title">Reset your PIN</h1>
           <p className="lx-small lx-muted" style={{ margin: 0 }}>
@@ -78,7 +77,7 @@ export default function ForgotPin() {
           <form className="pin-form" onSubmit={sendCode}>
             <label className="lx-field">
               <span>Email or phone number you sign in with</span>
-              <input inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" maxLength={254} required />
+              <input disabled={!ready} inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" maxLength={254} required />
             </label>
             <button className="lx-btn lx-primary" type="submit" disabled={busy || !identifier.trim()}>
               {busy ? "Sending…" : "Email me a code"}

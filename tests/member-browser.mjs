@@ -52,6 +52,8 @@ export async function runMemberBrowser(origin) {
       "Real directory loads",
       (await page.locator("#member-desk").count()) === 1,
     );
+    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await page.locator("html[data-theme='dark']").waitFor();
     await capture("members-dark-desktop");
     await page.locator('.toolbar input[type="search"]').fill("no-such-fixture");
     await page.getByRole("button", { name: "Search", exact: true }).click();
@@ -291,6 +293,10 @@ export async function runMemberBrowser(origin) {
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     );
+    await page.locator(".op-profile .op-theme").click();
+    await page.locator("html[data-theme='light']").waitFor();
+    await page.locator(".op-profile .op-theme").click();
+    await page.locator("html[data-theme='dark']").waitFor();
     await capture("member-profile-dark-mobile");
     await page.locator(".op-dock").getByRole("button", { name: "Menu", exact: true }).click();
     check(

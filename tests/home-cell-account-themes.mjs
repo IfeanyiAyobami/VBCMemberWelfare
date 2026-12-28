@@ -4,7 +4,7 @@ import fs from 'node:fs';
 // Called from the existing authenticated browser fixture. No password is saved
 // or reset here: we inspect the real management/replacement dialogs only.
 export async function runHomeCellAccountThemes(page, origin) {
-  const saved = await page.evaluate(() => localStorage.getItem('hco-reference-theme'));
+  const saved = await page.evaluate(() => localStorage.getItem('vbc-care-theme'));
   const savedGlobal = await page.evaluate(() => document.documentElement.dataset.theme);
   const originalURL = page.url();
   const target = {
@@ -18,7 +18,7 @@ export async function runHomeCellAccountThemes(page, origin) {
   await page.route('**/api/home-cell/leaders',handler);
   try {
     for (const classic of [false,true]) for (const theme of ['light','dark']) {
-      await page.evaluate(theme => localStorage.setItem('hco-reference-theme',theme),theme);
+      await page.evaluate(theme => localStorage.setItem('vbc-care-theme',theme),theme);
       await page.setViewportSize({width:1440,height:1000});
       await page.goto(origin+(classic?'/home-cell/leaders?full=1':'/home-cell'));
       if(!classic) await page.locator('.cx-side').getByRole('button',{name:'Leaders & access',exact:true}).click();
@@ -26,8 +26,7 @@ export async function runHomeCellAccountThemes(page, origin) {
       await page.getByRole('button',{name:'Security & access',exact:true}).click();
       await page.getByRole('button',{name:'Generate replacement password',exact:true}).click();
       await page.setViewportSize({width:390,height:844});
-      // Intentionally put the Church Office into the OTHER theme.
-      await page.evaluate(theme=>{document.documentElement.dataset.theme=theme==='dark'?'light':'dark'},theme);
+      assert.equal(await page.locator("html").getAttribute("data-theme"),theme,"Office and Home Cell use one theme");
       const dialog = page.locator('dialog.la-dialog[open]').last();
       const metrics = await dialog.evaluate(dialog => {
         const rgb = value => (value.match(/[\d.]+/g)||[]).slice(0,3).map(Number);
@@ -55,12 +54,12 @@ export async function runHomeCellAccountThemes(page, origin) {
       for(const sample of metrics.contrast) assert(sample.ratio>=4.5,`${classic?'Classic':'Coordinator'} ${theme}: ${sample.text} has ${sample.ratio.toFixed(2)} contrast`);
       const directory=process.env.HCO_SCREENSHOT_DIR;
       if(directory){fs.mkdirSync(directory,{recursive:true});await page.screenshot({path:directory+`/password-${classic?'classic':'coordinator'}-${theme}-390.png`,animations:'disabled'})}
-      console.log(`PASS Home Cell ${classic?'classic':'coordinator'} ${theme} password dialog: independent theme, AA text contrast, 48px targets and phone layout`);
+      console.log(`PASS Home Cell ${classic?'classic':'coordinator'} ${theme} password dialog: shared theme, AA text contrast, 48px targets and phone layout`);
       await page.getByRole('button',{name:'Close dialog',exact:true}).click();
     }
   } finally {
     await page.unroute('**/api/home-cell/leaders',handler);
-    await page.evaluate(({saved,savedGlobal})=>{if(saved===null)localStorage.removeItem('hco-reference-theme');else localStorage.setItem('hco-reference-theme',saved);document.documentElement.dataset.theme=savedGlobal},{saved,savedGlobal});
+    await page.evaluate(({saved,savedGlobal})=>{if(saved===null)localStorage.removeItem('vbc-care-theme');else localStorage.setItem('vbc-care-theme',saved);document.documentElement.dataset.theme=savedGlobal},{saved,savedGlobal});
     await page.setViewportSize({width:1440,height:1000});
     await page.goto(originalURL);
   }

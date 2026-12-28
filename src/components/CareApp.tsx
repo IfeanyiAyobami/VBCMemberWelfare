@@ -7,7 +7,7 @@ import type { StaffIdentity } from "@/lib/auth/types";
 import { isMemberId } from "@/lib/members/model";
 import OfficeCarePhone from "@/components/office/OfficeCarePhone";
 
-/** The reviewed UI remains a simulation; staff authentication is real. */
+/** Staff workspace with a separate group of preview tools. */
 export default function CareApp({ staff }: { staff: StaffIdentity }) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -97,7 +97,7 @@ export default function CareApp({ staff }: { staff: StaffIdentity }) {
             return false;
           }
           const data = await response.json();
-          if (data.staff?.user_id !== staff.user_id) {
+          if (data.staff?.user_id !== staff.user_id || data.staff.role !== staff.role) {
             node.replaceChildren();
             window.location.reload();
             return false;
@@ -138,8 +138,18 @@ export default function CareApp({ staff }: { staff: StaffIdentity }) {
       memberDirectorySaved: true,
     });
     showIdentity(staff);
-    // Live staff workspace: preview screens are grouped under "Coming soon",
-    // so the permanent review banner is no longer needed.
+    // The legacy shell redraws the sidebar after each navigation.
+    function expandTools(){
+      const group = nav?.querySelector("details.nav-soon");
+      if (!group) return;
+      const label = document.createElement("p");
+      label.className = "office-preview-label";
+      label.textContent = "Preview tools · sample data";
+      group.replaceWith(label, ...Array.from(group.querySelectorAll("a.nav-item")));
+    }
+    expandTools();
+    const navigation = new MutationObserver(expandTools);
+    if(nav) navigation.observe(nav, {childList:true});
     node.querySelector(".demo-bar")?.remove();
 
     async function logout(event: MouseEvent) {
@@ -186,6 +196,7 @@ export default function CareApp({ staff }: { staff: StaffIdentity }) {
     window.addEventListener("pageshow", onPageShow);
     return () => {
       disposed = true;
+      navigation.disconnect();
       window.clearInterval(timer);
       notice?.remove();
       node.removeEventListener("click", logout);

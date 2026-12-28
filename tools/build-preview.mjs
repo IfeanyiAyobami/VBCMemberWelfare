@@ -43,7 +43,7 @@ const script =
     "</script",
     "<\\/script",
   );
-const html = `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Vine Branch · Frontend Review</title><script id="care-theme-init">${themeBootstrap}</script><style>${css}</style></head><body><div id="care-app">${shell}</div><script>${script}</script></body></html>`;
+const html = `<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Vine Branch · Frontend Review</title><script id="care-theme-init">${themeBootstrap}</script><style>${css}</style></head><body><div id="care-app">${shell}</div><script>${script}</script></body></html>`;
 await writeFile(join(root, "preview.html"), html);
 console.log(
   "Built self-contained preview.html (fonts, graphics, CSS and JS included).",

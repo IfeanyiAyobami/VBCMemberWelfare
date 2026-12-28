@@ -173,6 +173,7 @@ const cfcPreview = {
 };
 const verifiedRows = new Map();
 const memberChecks = [];
+const setupKeys = new Map();
 const mock = createServer(async (req, res) => {
   const url = new URL(req.url, "http://fixture.invalid");
   if (unavailable)
@@ -180,6 +181,35 @@ const mock = createServer(async (req, res) => {
   const auth = tokens.get(
     (req.headers.authorization || "").replace(/^Bearer /i, ""),
   );
+  if (url.pathname === "/auth/v1/admin/generate_link") {
+    let raw = ""; for await(const c of req) raw+=c;
+    const {email,type}=JSON.parse(raw);
+    if(type!=="recovery" || !users.has(email))return json(res,400,{});
+    const key=randomUUID();
+    setupKeys.set(key,email);
+    return json(res,200,{...userData(email,users.get(email)),hashed_token:key,verification_type:type});
+  }
+  if (url.pathname === "/auth/v1/verify") {
+    let raw = ""; for await(const c of req) raw+=c;
+    const {token_hash,type}=JSON.parse(raw);
+    const email=setupKeys.get(token_hash);
+    if(!email || type!=="recovery")return json(res,403,{message:"expired"});
+    setupKeys.delete(token_hash);
+    return json(res,200,issueSession(email,users.get(email)));
+  }
+  if(url.pathname==="/rest/v1/care_staff" && req.method==="POST"){
+    if(auth?.user.role!=="administrator" || !auth.user.active)return json(res,403,{});
+    let raw="";for await(const c of req)raw+=c;
+    const row=JSON.parse(raw);
+    const user=[...users.values()].find(u=>u.id===row.user_id);
+    if(!user || user.role || row.display_name==="Force grant failure")return json(res,409,{});
+    Object.assign(user,{role:row.role,active:row.is_active});
+    return json(res,201,null);
+  }
+  if(url.pathname.startsWith("/auth/v1/admin/users/") && req.method==="DELETE"){
+    for(const [email,user] of users)if(user.id===url.pathname.split("/").pop())users.delete(email);
+    return json(res,200,{});
+  }
   // v4.5 access checks: no fixture user is a module-only Coordinator.
   if (url.pathname === "/rest/v1/care_journey_roles") return json(res, 200, []);
   if (url.pathname === "/rest/v1/rpc/care_journey_restricted") return json(res, 200, false);
@@ -396,6 +426,8 @@ const mock = createServer(async (req, res) => {
     let raw = "";
     for await (const c of req) raw += c;
     const b = JSON.parse(raw);
+    if(b.app_metadata?.office_setup_pending && users.has(b.email))
+      return json(res,422,{message:"email exists",code:"email_exists"});
     const user = { id: randomUUID(), ...b };
     users.set(b.email || b.phone, user);
     return json(res, 200, userData(b.email, user));
@@ -1200,7 +1232,7 @@ try {
     fs.mkdirSync(qaDir, { recursive: true });
     const size = page.viewportSize();
     const dark = await page.locator(".lx-app.lx-dark").count();
-    const savedTheme = await page.evaluate(() => localStorage.getItem("hco-reference-theme"));
+    const savedTheme = await page.evaluate(() => localStorage.getItem("vbc-care-theme"));
     for (const theme of ["light", "dark"]) {
       const toggle = page.getByRole("button", { name: "Switch to " + theme + " mode" });
       if (await toggle.count()) await toggle.first().click();
@@ -1226,13 +1258,32 @@ try {
     const resetTheme = page.getByRole("button", { name: "Switch to " + (dark ? "dark" : "light") + " mode" });
     if (await resetTheme.count()) await resetTheme.first().click();
     else await page.locator(".lx-app").evaluate((e,d)=>e.classList.toggle("lx-dark",d),!!dark);
-    await page.evaluate(value => value === null ? localStorage.removeItem("hco-reference-theme") : localStorage.setItem("hco-reference-theme",value), savedTheme);
+    await page.evaluate(value => value === null ? localStorage.removeItem("vbc-care-theme") : localStorage.setItem("vbc-care-theme",value), savedTheme);
     await page.setViewportSize(size);
     await page.evaluate(() => window.scrollTo(0,0));
   };
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.emulateMedia({colorScheme:"dark"});
   await page.goto(origin + "/home-cell/login");
+  assert.equal(await page.locator("html").getAttribute("data-theme"),"light");
+  await page.locator(".pin-theme").click();
+  await page.locator(".lx-dark").waitFor();
+  const second = await context.newPage();
+  await second.setViewportSize({width:320,height:740});
+  for (const path of ["/cfc-login","/friend-login","/member","/home-cell/forgot-pin"]) {
+    await second.goto(origin + path);
+    await second.getByRole("button",{name:"Switch to light mode"}).waitFor({timeout:5000});
+    assert.equal(await second.locator("html").getAttribute("data-theme"),"dark",path);
+  }
+  await second.reload();
+  await second.getByRole("button",{name:"Switch to light mode"}).click();
+  await page.locator(".pin-theme[aria-label='Switch to dark mode']").waitFor({timeout:5000});
+  await second.close();
+  await page.reload();
+  assert.equal(await page.locator("html").getAttribute("data-theme"),"light");
+  await page.emulateMedia({colorScheme:"light"});
+  console.log("PASS light default on dark device, shared preference across login, portal, recovery, reload and tabs");
   if (process.env.HCO_SCREENSHOT_DIR) {
     fs.mkdirSync(process.env.HCO_SCREENSHOT_DIR, { recursive: true });
     for (const width of [1440, 390]) {
@@ -1265,7 +1316,7 @@ try {
     assert.equal(await identifier.inputValue(), "member+test@example.test");
     await identifier.fill("08035550161");
     await pin.fill("0481");
-    await page.getByLabel("Keep me signed in on this phone").check();
+    await page.getByLabel("Keep me signed in on this device").check();
     await page.getByRole("button", { name: "Show PIN" }).click();
     assert.equal(await pin.getAttribute("type"), "text");
     await shot("01-login-" + name, [[390,844]]);
@@ -1277,7 +1328,7 @@ try {
     assert.deepEqual((await sent).postDataJSON(), { identifier:"08035550161", pin:"0481", remember:true });
     await page.getByRole("alert").filter({hasText:"PIN not accepted."}).waitFor();
     assert.equal(await pin.inputValue(), "0481");
-    assert(await page.getByLabel("Keep me signed in on this phone").isChecked());
+    assert(await page.getByLabel("Keep me signed in on this device").isChecked());
     await page.unroute("**" + endpoint, reject);
   }
   console.log("PASS shared PIN sign-in across three roles retains PIN and remember choice after 401");
@@ -1286,13 +1337,13 @@ try {
     const control=page.getByRole("button",{name:/Switch to (light|dark) mode/}).first();
     await control.waitFor();
     const current=()=>container.evaluate(e=>e.dataset.hcoTheme || (e.classList.contains("cx-dark") || e.classList.contains("lx-dark") ? "dark" : "light"));
-    const saved=await page.evaluate(()=>localStorage.getItem("hco-reference-theme"));
+    const saved=await page.evaluate(()=>localStorage.getItem("vbc-care-theme"));
     const initial=await current();
     await control.click();
     assert.notEqual(await current(),initial,root+" changes mode");
     await control.click();
     assert.equal(await current(),initial,root+" restores mode");
-    await page.evaluate(value => value === null ? localStorage.removeItem("hco-reference-theme") : localStorage.setItem("hco-reference-theme",value), saved);
+    await page.evaluate(value => value === null ? localStorage.removeItem("vbc-care-theme") : localStorage.setItem("vbc-care-theme",value), saved);
   }
   // Intercept both password flows. No email or account change should leave this fixture.
   await page.setViewportSize({ width: 369, height: 740 });
@@ -1410,6 +1461,11 @@ try {
     await work.close();
     console.log("PASS My work today and private review navigation at 320 and 390 in both themes");
   }
+  const { officeOverview }=await import("./office-overview.mjs");
+  await officeOverview(context,origin,browser);
+  assert(!users.has("failed@example.test"));
+  assert.equal(users.get("viewer@example.test").role,"viewer");
+  users.delete("newadmin@example.test");
   await runJourneyBrowser(page,origin);
   { const st = await runCareV417Browser(page,origin); await finishCareV417Browser(page,origin,st); }
   await runWhatsAppBrowser(page,origin);
@@ -1508,6 +1564,7 @@ try {
   ];
   if (process.env.HCO_SCREENSHOT_DIR)
     fs.mkdirSync(process.env.HCO_SCREENSHOT_DIR, { recursive: true });
+  await page.evaluate(()=>localStorage.setItem("vbc-care-theme","dark"));
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const section of process.env.HCO_LEADERS_ONLY ? [] : sections) {
@@ -1577,6 +1634,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log("PASS no browser runtime exceptions");
+  await page.evaluate(()=>localStorage.setItem("vbc-care-theme","light"));
   for (const role of ["coordinator", "area_leader", "cell_leader"]) {
     fixture.churchAdmin = false;
     fixture.manager = role !== "cell_leader";
@@ -1740,6 +1798,31 @@ try {
     await page.goto(origin+"/home-cell");
     await checkGreeting(".lx-hello-h");
     console.log("PASS Leader greeting: role email hides domain and fits narrow phones");
+
+    // Long names and a two-digit unmarked count used to push the toolbar off the phone.
+    reset([{ role: "cell_leader", cell_id: cell.id }]);
+    for (let i=0; i<21; i++) {
+      const id = uid(10100+i);
+      lf.memberships.push({id: uid(10200+i), cell_id:cell.id, member_id:id,
+        care_members:{...people[0],id,other_names:i===0?"Averylongunbrokenfirstnamefortesting":"Member "+i, surname:"Example"}});
+    }
+    await page.goto(origin+"/home-cell");
+    await page.getByRole("button", { name: /^Attendance/ }).click();
+    await page.locator(".lx-count").filter({hasText:"24 not marked"}).waitFor();
+    for (const width of [320,360,390,430]) {
+      await page.setViewportSize({width,height:780});
+      await page.evaluate(()=>document.fonts.ready);
+      await noOverflow("Attendance "+width);
+      assert(await page.locator(".lx-attbar, .lx-count, .lx-an, .lx-seg, .lx-seg button").evaluateAll(els=>els.every(el=>{
+        const r=el.getBoundingClientRect();
+        return r.left>=0 && r.right<=innerWidth+1 && el.scrollWidth<=el.clientWidth+1;
+      })), "Attendance totals, names and both options stay inside the phone at "+width);
+    }
+    await shot("attendance-unmarked", [[360,780]]);
+    await page.getByRole("button",{name:"Everyone came"}).click();
+    await page.getByRole("radio",{name:"Absent"}).first().click();
+    assert.match(await page.locator(".lx-count").textContent(), /23 came · 1 absent/);
+    console.log("PASS Mobile attendance with 24 people, long names and live totals");
 
     // ---- Cell Leader: any order, visitor reuse, send ----
     reset([{ role: "cell_leader", cell_id: cell.id }]);

@@ -111,7 +111,7 @@ const source = ts
       jsx: ts.JsxEmit.ReactJSX,
     },
   })
-  .outputText.replace(/^import ['"].*?css['"];?$/gm, "").replace('"./mobile/MobileDock"',JSON.stringify(dockModule.specifier));
+  .outputText.replace(/^import ['"].*?css['"];?$/gm, "").replace('"./useTheme"', '"./src/components/useTheme.ts"').replace('"./mobile/MobileDock"',JSON.stringify(dockModule.specifier));
 await writeFile(file, source);
 const root = createRoot(document.getElementById("root"));
 try {

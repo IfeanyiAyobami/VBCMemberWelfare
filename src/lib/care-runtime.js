@@ -952,6 +952,8 @@ export function mountCareUI(root, options = {}) {
     eventId = "e1",
   ) {
     const e = state.events.find((e) => e.id === eventId) || state.events[0];
+    // Leave programme placeholders intact while loading or when no programme exists.
+    if (!e) return { first_name: m.first };
     return {
       first_name: m.first,
       programme: e.title,
@@ -1333,7 +1335,7 @@ export function mountCareUI(root, options = {}) {
         sections += `<tr><td class="mail-pad" style="padding:2px 32px 24px;"><div style="font-size:12px;letter-spacing:1.6px;color:#a02028;font-weight:600;margin-bottom:9px;">MAKE ROOM IN YOUR DIARY</div><h2 style="font-size:24px;line-height:1.35;color:#000956;margin:0 0 16px;">Coming together</h2>${dates.map(eventEmailRow).join("")}</td></tr>`;
     }
     const programmeDetails =
-      kind === "Invitation"
+      kind === "Invitation" && event
         ? `<tr><td class="mail-pad" style="padding:24px 32px 0;">${eventEmailRow(event)}</td></tr>`
         : "";
     const quote = design.quote

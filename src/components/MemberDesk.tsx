@@ -13,7 +13,7 @@ import {
 import { mountThemeToggle } from "@/lib/theme.js";
 import type { StaffIdentity } from "@/lib/auth/types";
 import MemberCarePanels from "./MemberCarePanels";
-import OfficePhone, { OIcon, OfficeBar, usePhone } from "./office/OfficePhone";
+import OfficePhone, { OIcon, OfficeBar, OfficeTheme, usePhone } from "./office/OfficePhone";
 import GuestDesk from "./GuestDesk";
 import {
   MEMBER_STATUSES,
@@ -31,8 +31,8 @@ const navigation = [
   ["celebrations", "Celebrations"],
   ["programmes", "Programmes"],
 ];
-// Sample-data screens stay reachable but are grouped out of the main menu.
-const comingSoon = [
+// Each preview has its own visible navigation link.
+const previewLinks = [
   ["campaigns", "Campaigns"],
   ["newsletters", "Newsletters"],
   ["templates", "Templates"],
@@ -392,22 +392,13 @@ export default function MemberDesk({
                 {label}
               </a>
             ))}
-            <details className="nav-soon">
-              <summary>
-                Coming soon{" "}
-                <span className="nav-soon-count">{comingSoon.length}</span>
-              </summary>
-              <p>
-                Sample screens. They appear in the main menu once they use real
-                records.
-              </p>
-              {comingSoon.map(([path, label]) => (
-                <a key={path} href={"/" + path} className="nav-item">
-                  <Icon name={path} />
-                  {label}
-                </a>
-              ))}
-            </details>
+            <p className="office-preview-label">Preview tools · sample data</p>
+            {previewLinks.map(([path, label]) => (
+              <a key={path} href={"/" + path} className="nav-item">
+                <Icon name={path} />
+                {label}
+              </a>
+            ))}
           </nav>
           <div className="side-bottom">
             <a href="/followups">Follow Through assignments →</a>
@@ -459,11 +450,11 @@ export default function MemberDesk({
                 type="button"
                 className="theme-toggle icon-button"
                 id="theme-toggle"
-                aria-label="Switch to light mode"
-                aria-pressed="true"
+                aria-label="Switch to dark mode"
+                aria-pressed="false"
                 disabled={!hydrated}
               >
-                <span>Light mode</span>
+                <span>Dark mode</span>
               </button>
               <a
                 className="vbc-followup-shortcut"
@@ -481,6 +472,7 @@ export default function MemberDesk({
             </div>
           </header>
           <main id="main" ref={main} tabIndex={-1}>
+            {phone && (sessionProblem || (memberId && (loading || !member))) && <OfficeBar title="Members" />}
             {sessionProblem ? (
               <section className="card">
                 <div className="card-pad" role="alert">
@@ -955,11 +947,10 @@ function MemberProfile({
       <section className="op-prof">
         <div className="op-prof-top">
           <a className="op-glass" href="/members" aria-label="All members"><OIcon n="back" s={20} /></a>
-          {canEdit ? (
-            <button type="button" className="op-glass" aria-label="Edit profile" onClick={onEdit}><OIcon n="edit" s={20} /></button>
-          ) : (
-            <span className="op-round-gap" aria-hidden="true" />
-          )}
+          <div className="op-profile-actions">
+            {canEdit && <button type="button" className="op-glass" aria-label="Edit profile" onClick={onEdit}><OIcon n="edit" s={20} /></button>}
+            <OfficeTheme glass />
+          </div>
         </div>
         <span className="op-photo big">{initials(member)}</span>
         <strong>{member.first} {member.last}</strong>

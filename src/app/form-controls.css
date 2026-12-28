@@ -71,8 +71,7 @@ fieldset.vbc-milestone legend {
   }
 }
 
-/* A workspace can use a different mode from the outer Church Office.
-   Resolve these on the field, then reuse them in the top-layer menu. */
+/* Use the active workspace palette on the field and in its top-layer menu. */
 html body select {
   min-width: 0;
   max-width: 100%;

@@ -215,7 +215,9 @@ export default function GuestDesk({
           </a>
         </div>
       )}
-      {guestId ? (
+      {guestId && phone ? (
+        <OfficeBar title="Guest card" back="/guests" backLabel="All guest cards" />
+      ) : guestId ? (
         <a className="text-link" href="/guests">
           ← All guest cards
         </a>

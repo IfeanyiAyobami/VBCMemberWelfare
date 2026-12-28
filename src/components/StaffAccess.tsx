@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { mountThemeToggle } from "@/lib/theme.js";
+import {
+  SignInScreen,
+  SignIcon,
+  Identifier,
+  SignSecret,
+  RememberDevice,
+  SignInButton,
+} from "./SignIn";
 
 export default function StaffAccess({
   next = "/overview",
@@ -16,15 +23,9 @@ export default function StaffAccess({
   help?: boolean;
   workspaceLabel?: string;
 }) {
-  const root = useRef<HTMLDivElement>(null);
   const errorBox = useRef<HTMLDivElement>(null);
   const [error, setError] = useState(initialMessage);
   const [pending, setPending] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  useEffect(
-    () => (root.current ? mountThemeToggle(root.current) : undefined),
-    [],
-  );
   useEffect(() => {
     if (error) errorBox.current?.focus();
   }, [error]);
@@ -73,181 +74,79 @@ export default function StaffAccess({
   }
 
   return (
-    <div ref={root} className="staff-access">
-      <a className="skip" href="#staff-main">
-        Skip to sign in
-      </a>
-      <header className="staff-access-header">
-        <a href="https://vinebranchchurch.org/" className="staff-access-brand">
-          <img src="/assets/image-7d4e31b34082.png" alt="Vine Branch Church" />
-          <span>
-            VINE BRANCH<small>Member care</small>
-          </span>
-        </a>
-        <button
-          type="button"
-          id="theme-toggle"
-          className="theme-toggle icon-button"
-          aria-label="Switch to light mode"
-          aria-pressed="true"
-        >
-          <span>Light mode</span>
-        </button>
-      </header>
-      <main id="staff-main" className="staff-access-grid">
-        <section
-          className="staff-access-story"
-          aria-labelledby="staff-story-title"
-        >
-          <span className="eyebrow">THE CARE DESK</span>
-          <h1 id="staff-story-title">
-            Every person.
-            <br />
-            <span>Remembered.</span>
-          </h1>
+    <SignInScreen
+      title={
+        help ? "Staff sign-in help" : workspaceLabel || "Church Office Suite"
+      }
+      icon={help ? "lock" : workspaceLabel ? "team" : "office"}
+      recovery={help}
+      description={
+        help
+          ? "Self-service recovery email is not available for this account."
+          : workspaceLabel
+            ? "Sign in with your team email."
+            : "Sign in with your staff account."
+      }
+    >
+      {configurationMessage && (
+        <div role="alert">Connection setup needed. {configurationMessage}</div>
+      )}
+      {help ? (
+        <>
           <p>
-            A warm welcome. A birthday blessing. A message that says, “You
-            belong here.”
+            Contact the administrator who created your staff account and ask
+            them to reset your password.
           </p>
-          <div className="staff-access-values">
-            <span>
-              <i aria-hidden="true">01</i> Welcome with intention
-            </span>
-            <span>
-              <i aria-hidden="true">02</i> Celebrate their story
-            </span>
-            <span>
-              <i aria-hidden="true">03</i> Stay connected with care
-            </span>
-          </div>
-          <div className="staff-access-caption">
-            Vine Branch Church · Ibadan, Nigeria
-          </div>
-        </section>
-        <section className="card staff-access-card">
-          <div className="card-pad">
-            <span className="staff-lock" aria-hidden="true">
-              ✦
-            </span>
-            <div className="eyebrow">{workspaceLabel || "CHURCH OFFICE"}</div>
-            <h2>{help ? "Let’s get you back in." : "Welcome back."}</h2>
-            <p className="muted mt">
-              {help
-                ? "Your church administrator can help you regain access."
-                : workspaceLabel
-                  ? "Sign in to your Follow Through workspace."
-                  : "Sign in to care for our church family."}
-            </p>
-            {configurationMessage && (
-              <div className="notice red" role="alert">
-                <strong>Connection setup needed</strong>
-                <p className="mt">{configurationMessage}</p>
-              </div>
-            )}
-            {help ? (
-              <div className="staff-help">
-                <p>
-                  Contact the administrator who created your staff account and
-                  ask them to reset your Supabase Auth password.
-                </p>
-                <p className="hint">
-                  Self-service recovery email is being prepared for the next
-                  stage.
-                </p>
-                <a href="/access" className="btn primary w100">
-                  Return to sign in
-                </a>
-              </div>
-            ) : (
-              <form onSubmit={signIn} noValidate aria-busy={pending}>
-                {error && (
-                  <div
-                    ref={errorBox}
-                    className="notice red"
-                    role="alert"
-                    tabIndex={-1}
-                  >
-                    {error}
-                  </div>
-                )}
-                <div className="field">
-                  <label htmlFor="staff-email">
-                    Team email <span>*</span>
-                  </label>
-                  <input
-                    id="staff-email"
-                    name="email"
-                    type="email"
-                    placeholder="you@example.com"
-                    autoComplete="username"
-                    maxLength={254}
-                    required
-                    disabled={pending}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="staff-password">
-                    Password <span>*</span>
-                  </label>
-                  <div className="staff-password">
-                    <input
-                      id="staff-password"
-                      name="password"
-                      type={showPassword ? "text" : "password"}
-                      autoComplete="current-password"
-                      maxLength={1024}
-                      required
-                      disabled={pending}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      aria-label={
-                        showPassword ? "Hide password" : "Show password"
-                      }
-                      aria-pressed={showPassword}
-                    >
-                      {showPassword ? "Hide" : "Show"}
-                    </button>
-                  </div>
-                </div>
-                <label className="login-remember">
-                  <input type="checkbox" name="remember" /> Keep me logged in on
-                  this device
-                </label>
-                <p className="login-remember-note">
-                  Leave unchecked on a shared device.
-                </p>
-                <button
-                  className="btn primary w100"
-                  type="submit"
-                  disabled={pending || !!configurationMessage}
-                >
-                  {pending ? "Signing you in…" : "Sign in to the care desk"}
-                  <span aria-hidden="true"> →</span>
-                </button>
-                <a className="text-link staff-help-link" href="/access/recover">
-                  Need help signing in?
-                </a>
-              </form>
-            )}
-            <a className="text-link staff-help-link" href="/friend-login">
-              Follow Through Friend · four-digit PIN sign-in
-            </a>
-            <a className="text-link staff-help-link" href="/member">
-              Church member? Sign in or activate your account
-            </a>
-            <div className="staff-access-footnote">
-              <span aria-hidden="true">●</span> Access is reserved for approved
-              church staff.
+          <a href="/access" className="vsi-submit">
+            Return to sign in <SignIcon name="arrow" />
+          </a>
+        </>
+      ) : (
+        <form onSubmit={signIn} aria-busy={pending} noValidate>
+          {error && (
+            <div ref={errorBox} tabIndex={-1} role="alert">
+              {error}
             </div>
-          </div>
-        </section>
-      </main>
-      <footer className="staff-access-footer">
-        <span>Vine Branch Church · Member care</span>
-        <span>Vine Branch Church · Member Care</span>
-      </footer>
-    </div>
+          )}
+          <fieldset disabled={pending || !!configurationMessage}>
+            <Identifier
+              email
+              label="Team email"
+              id="staff-email"
+              name="email"
+              placeholder="Enter your team email"
+            />
+            <SignSecret
+              id="staff-password"
+              name="password"
+              label="Password"
+              forgot={<a href="/access/recover">Forgot password?</a>}
+            />
+            <RememberDevice />
+            <SignInButton
+              busy={pending}
+              label={
+                workspaceLabel
+                  ? "Sign in to Follow Through"
+                  : "Sign in to the care desk"
+              }
+            />
+          </fieldset>
+        </form>
+      )}
+      <div className="vsi-links">
+        <div className="vsi-divider">Other sign-ins</div>
+        <div className="vsi-choice">
+          <a href="/friend-login">
+            <SignIcon name="heart" />
+            Follow Through Friend
+          </a>
+          <a href="/member">
+            <SignIcon name="user" />
+            Member
+          </a>
+        </div>
+      </div>
+    </SignInScreen>
   );
 }

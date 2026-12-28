@@ -1,4 +1,6 @@
 "use client";
+
+import { useTheme } from "../useTheme";
 import { useEffect, useState, type ReactNode } from "react";
 import type { StaffIdentity } from "@/lib/auth/types";
 import MobileDock, { CareIcon } from "../mobile/MobileDock";
@@ -504,7 +506,7 @@ export default function WorkToday({ staff }: { staff: StaffIdentity }) {
     [days, D] = useState(30),
     [error, E] = useState(""),
     [rev, R] = useState(0),
-    [dark, T] = useState(true);
+    [dark, setDark] = useTheme();
   const [data, B] = useState<{ h: Home; body: unknown; time: string } | null>(
     null,
   );
@@ -512,7 +514,6 @@ export default function WorkToday({ staff }: { staff: StaffIdentity }) {
   useEffect(() => {
     const q = new URLSearchParams(location.search),
       v = q.get("view") || "home";
-    T(document.documentElement.dataset.theme === "dark");
     V(Object.hasOwn(labels, v) ? v : "home");
     I(q.get("person") || "");
     F(q.get("filter") || "");
@@ -751,14 +752,7 @@ export default function WorkToday({ staff }: { staff: StaffIdentity }) {
           <h1>{labels[view] || "Member Care"}</h1>
           <button
             className="wk-button"
-            onClick={() => {
-              const mode = dark ? "light" : "dark";
-              T(!dark);
-              document.documentElement.dataset.theme = mode;
-              try {
-                localStorage.setItem("vbc-care-theme", mode);
-              } catch {}
-            }}
+            onClick={() => setDark(!dark)}
           >
             {dark ? "Light" : "Dark"} mode
           </button>

@@ -1,4 +1,6 @@
 "use client";
+
+import { useTheme } from "./useTheme";
 import MobileDock from "./mobile/MobileDock";
 import { useEffect, useState } from "react";
 import "./home-cell/leader-app.css";
@@ -92,7 +94,7 @@ export default function CfcDashboard({
 }) {
   const [data, setData] = useState<CfcData | undefined>(initial),
     [tab, setTab] = useState("Classes"),
-    [dark, setDark] = useState(false),
+    [dark, setDark] = useTheme(),
     [search, setSearch] = useState(""),
     [adding, setAdding] = useState(false),
     [waitAdding, setWaitAdding] = useState(false),
@@ -122,9 +124,6 @@ export default function CfcDashboard({
   }
   useEffect(() => {
     void load().catch((e) => setError(e.message));
-    try {
-      setDark(localStorage.getItem("hco-reference-theme") === "dark");
-    } catch {}
   }, []);
   async function write(action: string, values: Record<string, unknown>) {
     const r = await fetch("/api/cfc", {
@@ -672,15 +671,7 @@ export default function CfcDashboard({
             type="button"
             className="lx-theme"
             aria-label={"Switch to " + (dark ? "light" : "dark") + " mode"}
-            onClick={() => {
-              setDark(!dark);
-              try {
-                localStorage.setItem(
-                  "hco-reference-theme",
-                  dark ? "light" : "dark",
-                );
-              } catch {}
-            }}
+            onClick={() => setDark(!dark)}
           >
             {dark ? "☀" : "☾"}
           </button>

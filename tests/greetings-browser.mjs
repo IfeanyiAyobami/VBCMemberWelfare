@@ -93,6 +93,51 @@ export async function greetingsMock(req, res, url, auth, json) {
   return false;
 }
 
+async function checkOfficeThemes(page, origin) {
+  const sp = await page.context().newPage();
+  const original = await page.locator("html").getAttribute("data-theme");
+  try {
+    await sp.route("**/api/work", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      today: new Date().toISOString().slice(0, 10), care: false, office: true, admin: false, coordinator: false,
+      guestQueue: 4, counts: null, total: 0, overdue: 0, tasks: [],
+      operations: { "New members to place": 4, "Reports awaiting review": 2, "Data review": 1 },
+      birthdays: [{ id: "f1", name: "Adaeze Fixture", occasion: "Birthday" }, { id: "f2", name: "Tunde Fixture", occasion: "Anniversary" }],
+    }) }));
+    // Direct visits must work even before the programme list is populated.
+    await sp.route("**/api/programmes", r => r.fulfill({ json: {items: [], canEdit:true} }));
+    const routes = ["overview", "members", "guests", "today", "programmes", "celebrations",
+      "campaigns", "newsletters", "templates", "automations", "delivery", "settings",
+      "settings/general", "settings/team", "settings/providers", "budget", "guide",
+      "join", "preferences", "import", "compose"];
+    let expected = original;
+    for (const route of routes) {
+      await sp.setViewportSize({ width: 320, height: 740 });
+      await sp.goto(origin + "/" + route);
+      const toggle = sp.locator(".op-theme:visible");
+      await toggle.first().waitFor({ timeout: 6500 }).catch(e => { throw Error(route + ": " + e.message); });
+      assert.equal(await toggle.count(), 1, route + " has one visible mobile theme button");
+      assert.equal(await sp.locator("html").getAttribute("data-theme"), expected, route);
+      for (const width of [320, 390]) {
+        await sp.setViewportSize({ width, height: 844 });
+        await sp.evaluate(() => document.fonts.ready);
+        const box = await toggle.boundingBox();
+        assert(box && box.x >= 0 && box.x+box.width <= width+1 && box.y >= 0 && box.y < 170 &&
+          box.height >= 48 && box.width >= 48, route+" theme button at "+width+"px "+JSON.stringify(box));
+      }
+      await toggle.click({timeout:3000});
+      expected = expected === "light" ? "dark" : "light";
+      await sp.locator('html[data-theme="'+expected+'"]').waitFor({timeout:3000});
+      await sp.setViewportSize({width:1440,height:900});
+      await sp.locator("#theme-toggle:visible, .wk-between .wk-button:visible").first().waitFor({timeout:3500});
+      console.log("PASS Office theme button 320/390/1440: " + route);
+    }
+    if (expected !== original) {
+      await sp.setViewportSize({width:390,height:844});
+      await sp.locator(".op-theme:visible").click();
+    }
+  } finally { await sp.close(); }
+}
+
 export async function runGreetingsBrowser(page, origin) {
   const errors = [];
   const listener = (e) => errors.push(e.message);
@@ -102,11 +147,9 @@ export async function runGreetingsBrowser(page, origin) {
     await page.goto(origin + "/overview");
     await page.getByRole("heading", { name: /EVERY PERSON MATTERS/ }).waitFor();
     assert.equal(await page.locator(".demo-bar").count(), 0, "No permanent preview banner");
-    assert(await page.locator(".nav-soon summary").isVisible(), "Previews grouped under Coming soon");
-    assert(
-      !(await page.locator("#navigation .nav-soon a[href='/campaigns']").isVisible()),
-      "Preview screens are folded away",
-    );
+    assert.equal(await page.locator("#navigation .nav-soon").count(),0);
+    for(const slug of ["campaigns","newsletters","templates","automations","delivery","settings"])
+      assert(await page.locator('#navigation > a[href="/'+slug+'"]').isVisible(),slug+" direct link");
     const row = page.locator(".vbc-greet-row").filter({ hasText: "Fixture Celebrant" });
     await row.getByRole("button", { name: "Send greeting", exact: true }).waitFor();
     const optout = page.locator(".vbc-greet-row").filter({ hasText: "Quiet Optout" });
@@ -116,7 +159,8 @@ export async function runGreetingsBrowser(page, origin) {
       0,
       "No greeting button for people who opted out",
     );
-    console.log("PASS Overview celebrations: Send greeting offered, opt-outs respected, previews folded away");
+    console.log("PASS Overview celebrations: Send greeting offered, opt-outs respected, preview tools linked directly");
+    await checkOfficeThemes(page, origin);
     if (process.env.HCO_SCREENSHOT_DIR) {
       // Overview at phone, tablet and desktop widths, light and dark.
       for (const [w, h] of [[390, 844], [834, 1112], [1440, 1000]]) {

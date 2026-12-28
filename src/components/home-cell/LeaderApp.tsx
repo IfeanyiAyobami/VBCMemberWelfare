@@ -1,4 +1,6 @@
 "use client";
+
+import { useTheme } from "../useTheme";
 import ScreenTheme from "@/components/ScreenTheme";
 import LeaderInbox from "./LeaderInbox";
 import { greetingName } from "@/lib/home-cell/greeting-name";
@@ -157,27 +159,11 @@ export default function LeaderApp() {
       "week" | "people" | "help" | "overview" | "report"
     >("week"),
     [extras, setExtras] = useState<Extras>(EMPTY_EXTRAS),
-    [dark, setDark] = useState(false),
+    [dark, setDark] = useTheme(),
     /* v4.18: the week list opens from "Past weeks", as in the approved design. */
     [pickerOpen, setPickerOpen] = useState(false);
 
-  useEffect(() => {
-    try {
-      setDark(localStorage.getItem("hco-reference-theme") === "dark");
-    } catch {
-      /* light by default */
-    }
-  }, []);
-  const toggleTheme = () => {
-    setDark((d) => {
-      try {
-        localStorage.setItem("hco-reference-theme", d ? "light" : "dark");
-      } catch {
-        /* preference only */
-      }
-      return !d;
-    });
-  };
+  const toggleTheme = () => setDark(!dark);
 
   const load = useCallback(async () => {
     const today = todayIso();
@@ -447,6 +433,7 @@ export default function LeaderApp() {
     return (
       <div className={"lx-app" + (dark ? " lx-dark" : "")}>
         <main className="lx-screen">
+          <div style={{alignSelf:"flex-end"}}><ScreenTheme /></div>
           <p className="lx-lead" role="status">
             Loading your week…
           </p>
@@ -457,6 +444,7 @@ export default function LeaderApp() {
     return (
       <div className={"lx-app" + (dark ? " lx-dark" : "")}>
         <main className="lx-screen">
+          <div style={{alignSelf:"flex-end"}}><ScreenTheme /></div>
           <h1 className="lx-title">This week</h1>
           <p className="lx-alert" role="alert">
             {error || "Couldn't load your week."}
@@ -1434,7 +1422,7 @@ export default function LeaderApp() {
     const next = addDays(lastMeetingDate(cell, today), 7);
     body = (
       <div className="lx-center-col">
-        <div style={{alignSelf:"flex-end"}}><ScreenTheme home={{dark, setDark}} /></div>
+        <div style={{alignSelf:"flex-end"}}><ScreenTheme /></div>
         <div className="lx-bigtick">
           <Icon n="check" s={54} />
         </div>
@@ -1475,7 +1463,7 @@ export default function LeaderApp() {
             go({ name: "people", notice: result.verified ? "Member details verified." : "Details saved. Verification is still pending." });
           }} />
       </>
-    ) : <button className="lx-btn" onClick={close}>Back to My people</button>;
+    ) : <><ScreenTheme /><button className="lx-btn" onClick={close}>Back to My people</button></>;
   } else if (s.name === "people") {
     const list = data.memberships.filter((ms) =>
       myCells.some((c) => c.id === ms.cell_id),
@@ -1816,7 +1804,7 @@ export default function LeaderApp() {
     const next = reviewQueue.find((x) => x.id !== s.meetingId);
     body = (
       <div className="lx-center-col">
-        <div style={{alignSelf:"flex-end"}}><ScreenTheme home={{dark, setDark}} /></div>
+        <div style={{alignSelf:"flex-end"}}><ScreenTheme /></div>
         <div className="lx-bigtick">
           <Icon n="check" s={54} />
         </div>
@@ -3056,7 +3044,7 @@ function ReviewScreen({ meetingId, ctx }: { meetingId: string; ctx: Ctx }) {
     summary,
   ];
   const m = data!.meetings.find((x) => x.id === meetingId);
-  if (!m) return <p className="lx-lead">This report is no longer waiting.</p>;
+  if (!m) return <><ScreenTheme /><p className="lx-lead">This report is no longer waiting.</p></>;
   const cell = cellById(m.cell_id);
   const w = weekView(data!, cell, m.meeting_date);
   const pos = reviewQueue.findIndex((x) => x.id === m.id) + 1;
@@ -3225,7 +3213,7 @@ function SendBackScreen({ meetingId, ctx }: { meetingId: string; ctx: Ctx }) {
   ];
   const m = data!.meetings.find((x) => x.id === meetingId);
   const [reason, setReason] = useState("");
-  if (!m) return <p className="lx-lead">This report is no longer waiting.</p>;
+  if (!m) return <><ScreenTheme /><p className="lx-lead">This report is no longer waiting.</p></>;
   const cell = cellById(m.cell_id);
   const leader = leaderOf(cell.id);
   const first = (leader?.name || "the leader").split(" ")[0];

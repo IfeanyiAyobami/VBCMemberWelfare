@@ -1,0 +1,527 @@
+/* Sign-in only. Colours and Poppins come from the shared Member Care tokens. */
+.vsi {
+  padding: 0;
+  max-width: none;
+  --vsi-title: var(--vb-navy);
+  --vsi-tint: var(--vb-surface-2);
+  --vsi-active: var(--vb-surface);
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  background: var(--vb-bg);
+  color: var(--vb-fg);
+  font: 400 14px/1.5 var(--vb-font);
+  overflow-wrap: anywhere;
+}
+[data-theme="dark"] .vsi {
+  --vsi-title: var(--vb-fg);
+  --vsi-tint: var(--vb-bg);
+  --vsi-active: var(--vb-surface-2);
+}
+.vsi-card {
+  background: var(--vb-surface);
+  min-width: 0;
+  width: 100%;
+  min-height: 100svh;
+}
+.vsi :is(button, a) {
+  font: inherit;
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 48px;
+}
+.vsi button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.vsi :is(a, button):focus-visible {
+  outline-color: var(--vb-focus);
+}
+.vsi svg,
+.vsi img {
+  flex: none;
+}
+.vsi :is(.vsi-identity, .vsi-theme) {
+  color: #fff;
+}
+.vsi-hero {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(120deg, var(--vb-navy) 15%, #1f3fb8 92%);
+  color: white;
+  padding: max(26px, env(safe-area-inset-top)) 25px 68px;
+}
+.vsi-photo,
+.vsi-photo:after,
+.vsi-hero:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.vsi-photo {
+  z-index: -2;
+  background: url("/assets/vine-branch-building.jpg") 31vw 0 / auto 100%
+    no-repeat;
+  mask-image: linear-gradient(90deg, transparent 32%, #0007 62%, #000 92%);
+}
+.vsi-photo:after {
+  background: #00095638;
+  mix-blend-mode: color;
+}
+.vsi-hero:after {
+  background:
+    linear-gradient(90deg, #00095677, transparent 90%),
+    linear-gradient(#00095677, transparent 60%, #00095633);
+  z-index: -1;
+}
+[data-theme="dark"] .vsi-hero {
+  background: var(--vb-navy);
+}
+[data-theme="dark"] .vsi-photo {
+  opacity: 0.78;
+}
+[data-theme="dark"] .vsi-hero:after {
+  background:
+    linear-gradient(90deg, #000956aa, transparent),
+    linear-gradient(#00095666, transparent 50%, #00095655);
+}
+.vsi-brand {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.vsi .vsi-identity {
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  gap: 10px;
+}
+.vsi-identity img {
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px #fff7;
+}
+.vsi .vsi-identity small {
+  color: inherit;
+  display: block;
+  font-size: 12px;
+  letter-spacing: 2px;
+  font-weight: 500;
+  text-transform: uppercase;
+  opacity: 0.91;
+}
+.vsi .vsi-theme {
+  position: static;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid #ffffff57;
+  width: 48px;
+  background: #00095659;
+  backdrop-filter: blur(10px);
+}
+.vsi .vsi-welcome {
+  margin: 21px 0 0;
+  font: 600 40px/1.06 var(--vb-font);
+  letter-spacing: -1.9px;
+  color: white;
+}
+.vsi-welcome span {
+  color: #ff505a;
+}
+.vsi h1 {
+  font: 600 20px/1.32 var(--vb-font);
+  letter-spacing: -0.7px;
+  text-transform: none;
+  color: var(--vsi-title);
+}
+.vsi h1.vsi-home {
+  margin-top: 7px;
+  color: white;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+.vsi-sheet {
+  position: relative;
+  margin-top: -19px;
+  padding: 13px 25px max(16px, env(safe-area-inset-bottom));
+  background: var(--vb-surface);
+  outline: none;
+  min-width: 0;
+}
+.vsi-curve {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% - 1px);
+  width: 100%;
+  height: 30px;
+  fill: var(--vb-surface);
+}
+.vsi-intro {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 2px 0 26px;
+}
+.vsi-intro > span {
+  display: grid;
+  place-items: center;
+  width: 47px;
+  height: 47px;
+  background: var(--vb-surface-2);
+  color: var(--vsi-title);
+  border-radius: 15px;
+  flex: none;
+}
+.vsi-intro svg {
+  width: 24px;
+  height: 24px;
+}
+.vsi-intro p {
+  font-size: 13px;
+  margin: 3px 0 0;
+  color: var(--vb-muted);
+}
+.vsi-options {
+  display: flex;
+  background: var(--vsi-tint);
+  padding: 5px;
+  border-radius: 17px;
+  gap: 2px;
+}
+.vsi-options button {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: -0.25px;
+  border-radius: 13px;
+  color: var(--vb-muted);
+}
+.vsi-options button[aria-pressed="true"] {
+  background: var(--vsi-active);
+  box-shadow: 0 2px 7px #25265314;
+  color: var(--vb-link);
+  font-weight: 600;
+}
+.vsi-options svg {
+  width: 18px;
+}
+.vsi-explain {
+  color: var(--vb-muted);
+  text-align: center;
+  margin: 10px 0 23px;
+  font-size: 12px;
+}
+
+.vsi fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.vsi .vsi-label,
+.vsi .vsi-secret label {
+  font-size: 14px;
+  color: var(--vsi-title);
+  font-weight: 500;
+  letter-spacing: -0.2px;
+  margin: 0;
+}
+.vsi .vsi-label {
+  display: block;
+  margin-bottom: 9px;
+}
+.vsi-secret {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 7px 0 -4px;
+}
+.vsi-secret :is(a, button),
+.vsi-links :is(a, button) {
+  color: var(--vb-link);
+  font-size: 13px;
+  font-weight: 500;
+}
+.vsi-field,
+.vsi-digits span {
+  border: 1px solid var(--vb-line);
+  border-radius: 15px;
+  background: var(--vb-bg);
+  display: flex;
+  align-items: center;
+  min-height: 55px;
+}
+.vsi-field {
+  gap: 12px;
+  padding: 0 5px 0 16px;
+  color: var(--vb-muted);
+}
+.vsi-field > svg {
+  width: 19px;
+}
+.vsi .vsi-field input {
+  flex: 1;
+  padding: 0;
+  min-width: 0;
+  color: var(--vb-fg);
+  border: none;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  min-height: 52px;
+  font: 400 16px/1.5 var(--vb-font);
+}
+.vsi-field input::placeholder {
+  color: var(--vb-muted);
+  font-size: 14px;
+  opacity: 1;
+}
+.vsi .vsi-reveal {
+  width: 48px;
+  flex: none;
+  color: var(--vb-muted);
+}
+.vsi-pin,
+.vsi-digits {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.vsi-digits {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  border-radius: 15px;
+}
+.vsi-digits span {
+  flex: 1;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--vsi-title);
+}
+.vsi-digits input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  font-size: 16px;
+}
+.vsi-field:focus-within,
+.vsi-digits:focus-within {
+  outline: 2px solid var(--vb-focus);
+  outline-offset: 2px;
+}
+.vsi .vsi-remember {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  margin: 11px 0 16px;
+  min-height: 48px;
+  font-size: 13px;
+  color: var(--vb-fg);
+  font-weight: 400;
+}
+.vsi .vsi-remember input {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--vsi-title);
+}
+.vsi .vsi-submit {
+  width: 100%;
+  padding: 10px;
+  min-height: 56px;
+  gap: 12px;
+  background: var(--vb-primary);
+  color: var(--vb-on-primary);
+  border-radius: 16px;
+  font-weight: 600;
+  font-size: 16px;
+  box-shadow: 0 8px 20px #e51b2526;
+}
+.vsi .vsi-submit:hover:not(:disabled) {
+  background: var(--vb-primary-hover);
+}
+.vsi-field + .vsi-submit {
+  margin-top: 18px;
+}
+.vsi-links {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  margin: 15px 0 0;
+  text-align: center;
+}
+.vsi-links svg {
+  width: 16px;
+  height: 16px;
+}
+.vsi-divider {
+  width: 100%;
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  color: var(--vb-muted);
+  font-size: 12px;
+}
+.vsi-divider:after,
+.vsi-divider:before {
+  content: "";
+  background: var(--vb-line);
+  height: 1px;
+  flex: 1;
+}
+.vsi-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.vsi-choice a + a:before {
+  content: "";
+  width: 1px;
+  height: 15px;
+  background: var(--vb-line);
+  margin-right: 7px;
+}
+.vsi-links p {
+  font-size: 12px;
+  color: var(--vb-muted);
+  margin: 0 0 7px;
+}
+.vsi-links .vsi-outline {
+  padding: 0 14px;
+  border: 1px solid var(--vb-line);
+  color: var(--vsi-title);
+  border-radius: 14px;
+  width: 100%;
+  min-height: 51px;
+}
+.vsi [role="alert"],
+.vsi [role="status"] {
+  border-radius: 14px;
+  background: var(--vb-overdue-bg);
+  color: var(--vb-overdue-fg);
+  padding: 13px;
+  margin: 14px 0;
+}
+.vsi [role="status"] {
+  background: var(--vb-info-bg);
+  color: var(--vb-info-fg);
+}
+.vsi-sr {
+  position: absolute;
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 380px) {
+  .vsi-sheet,
+  .vsi-hero {
+    padding-inline: 17px;
+  }
+  .vsi h1 {
+    font-size: 18px;
+  }
+  .vsi-intro {
+    gap: 10px;
+  }
+  .vsi-intro > span {
+    width: 41px;
+    height: 41px;
+  }
+  .vsi .vsi-identity {
+    font-size: 13px;
+  }
+  .vsi .vsi-remember,
+  .vsi-options button,
+  .vsi-choice a,
+  .vsi-intro p,
+  .vsi-secret button,
+  .vsi-secret a {
+    font-size: 12px;
+  }
+  .vsi-choice,
+  .vsi-options button,
+  .vsi-pin,
+  .vsi-digits {
+    gap: 6px;
+  }
+}
+@media (min-width: 510px) {
+  .vsi {
+    padding: 28px 20px;
+  }
+  .vsi-card {
+    max-width: 440px;
+    min-height: 0;
+    border-radius: 36px;
+    overflow: hidden;
+    box-shadow: 0 24px 80px #0009561f;
+  }
+  .vsi-photo {
+    background-position: 132px 0;
+  }
+}
+@media (min-width: 930px) {
+  .vsi-card {
+    max-width: 1096px;
+    min-height: 650px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .vsi .vsi-hero {
+    padding: 43px 40px;
+    background: var(--vb-navy);
+  }
+  .vsi-photo {
+    background-size: auto 70%;
+    background-position: 17% bottom;
+    mask-image: linear-gradient(transparent 31%, black 72%);
+  }
+  .vsi-hero:after {
+    background: linear-gradient(#00095600 35%, #00095644);
+  }
+  .vsi .vsi-welcome {
+    font-size: 66px;
+    margin-top: 61px;
+    letter-spacing: -3px;
+  }
+  .vsi-sheet {
+    display: grid;
+    place-items: center;
+    padding: 48px 36px;
+    margin: 0;
+  }
+  .vsi-curve {
+    display: none;
+  }
+  .vsi-body {
+    width: 100%;
+    max-width: 381px;
+    min-width: 0;
+  }
+  .vsi h1 {
+    font-size: 24px;
+  }
+  .vsi-intro p,
+  .vsi .vsi-label,
+  .vsi .vsi-secret label {
+    font-size: 15px;
+  }
+}
