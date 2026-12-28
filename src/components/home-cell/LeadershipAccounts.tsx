@@ -1,4 +1,5 @@
 "use client";
+import {Picker, linkCreated, type Member, LinkWorker} from "@/components/reconciliation/WorkerLinks";
 import LeaderContacts from "./LeaderContacts";
 import AuditHistory from "./AuditHistory";
 import AccountDialog from "./AccountDialog";
@@ -101,6 +102,7 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
     [statusFilter, setStatusFilter] = useState(""),
     [page, setPage] = useState(1),
     [revision, setRevision] = useState(0);
+  const [member,pick]=useState<Member|null>(null);
   const [mode, setMode] = useState<Mode>(null),
     [selected, setSelected] = useState<Assignment | null>(null),
     [detailTab, setDetailTab] = useState("roles"),
@@ -220,6 +222,7 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
   const current = items.filter(x => x.role === "cell_leader" && x.cell_id === target?.id);
   function openCreate(entry?: Partial<Form>) {
     setSelected(null);
+    pick(null);
     setForm({ ...blank, ...entry, ...handoverRole });
     setStep(0);
     setReason("");
@@ -287,13 +290,14 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
           data.message || "The change could not be saved. Try again.",
         );
       saved = true;
+      const warning = url==="/api/home-cell/leaders" && member ? await linkCreated("home",data.user_id,member) : "";
       setRevision((x) => x + 1);
       if (data.temporary_password || data.pin) {
         setCredentials({
           login: data.login || selected?.email || selected?.phone || "",
           password: data.pin || data.temporary_password,
           pin: !!data.pin,
-          warning: data.audit_pending ? data.message : undefined,
+          warning: [warning,data.audit_pending ? data.message : ""].filter(Boolean).join(" ") || undefined,
         });
         setAcknowledged(false);
         setRevealed(false);
@@ -302,7 +306,7 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
       } else {
         setMode(null);
         notify(
-          data.message || "The leadership change has been saved.",
+          warning || data.message || "The leadership change has been saved.",
           "Changes saved",
           "success",
         );
@@ -846,6 +850,7 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
               <div className="la-section-heading">
                 <div>
                   <h3>Current assignments</h3>
+                  <LinkWorker scope="home" worker={selected.user_id} onSaved={()=>{setRevision(x=>x+1);void refresh()}}/>
                   <p>Change one role without affecting the others.</p>
                 </div>
                 <button
@@ -1063,11 +1068,12 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
           <form className="la-form" onSubmit={submit} noValidate>
             {step === 0 ? (
               <>
+                <Picker scope="home" value={member} onPick={m=>{pick(m);setForm({...form,full_name:m?.name||"",email:m?.email||"",phone:m?.phone||""})}}/>
                 <label>
                   Full name
                   <input
                     maxLength={160}
-                    value={form.full_name}
+                    readOnly={!!member} value={form.full_name}
                     onChange={(e) =>
                       setForm({ ...form, full_name: e.target.value })
                     }

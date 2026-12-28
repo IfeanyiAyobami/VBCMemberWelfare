@@ -1,4 +1,5 @@
 "use client";
+import {Picker, linkCreated, type Member, LinkWorker} from "@/components/reconciliation/WorkerLinks";
 import { useState, useEffect } from "react";
 type Account = {
   user_id: string;
@@ -15,6 +16,7 @@ type Credential = {
   phone: string | null;
 };
 export default function CfcLeaderAccounts() {
+  const [member,pick]=useState<Member|null>(null);
   const [items, setItems] = useState<Account[]>([]),
     [name, setName] = useState(""),
     [email, setEmail] = useState(""),
@@ -42,9 +44,10 @@ export default function CfcLeaderAccounts() {
       });
       const d = await r.json();
       if (!r.ok) throw Error(d.message);
+      if(action==="create"&&member) setError(await linkCreated("cfc",d.user_id,member));
       setCredential(d);
       if (action === "create") {
-        setName("");
+        pick(null);setName("");
         setEmail("");
         setPhone("");
       }
@@ -97,10 +100,11 @@ export default function CfcLeaderAccounts() {
         </div>
       ) : (
         <>
+          <Picker scope="cfc" value={member} onPick={m=>{pick(m);setName(m?.name||"");setPhone(m?.phone||"");setEmail(m?.email||"")}}/>
           <label>
             Name
             <input
-              value={name}
+              readOnly={!!member} value={name}
               maxLength={120}
               onChange={(e) => setName(e.target.value)}
             />
@@ -109,7 +113,7 @@ export default function CfcLeaderAccounts() {
             Email (optional if phone supplied)
             <input
               type="email"
-              value={email}
+              readOnly={!!member?.email} value={email}
               maxLength={254}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -118,7 +122,7 @@ export default function CfcLeaderAccounts() {
             Phone (optional if email supplied)
             <input
               type="tel"
-              value={phone}
+              readOnly={!!member?.phone} value={phone}
               maxLength={30}
               onChange={(e) => setPhone(e.target.value)}
             />
@@ -152,6 +156,7 @@ export default function CfcLeaderAccounts() {
           }}
         >
           <strong>{x.name}</strong>
+          <LinkWorker scope="cfc" worker={x.user_id} onSaved={()=>void load().catch(e=>setError(e.message))}/>
           <button
             type="button"
             className="vj-secondary"

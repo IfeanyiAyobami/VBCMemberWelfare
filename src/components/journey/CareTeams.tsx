@@ -1,4 +1,5 @@
 "use client";
+import {LinkWorker} from "../reconciliation/WorkerLinks";
 import ScreenTheme from "@/components/ScreenTheme";
 import { useCallback, useEffect, useState } from "react";
 import "./care-v417.css";
@@ -88,6 +89,7 @@ export default function CareTeams() {
             <li key={w.id} className="cv-card">
               <div className="cv-row" style={{ justifyContent: "space-between" }}>
                 <h3>{w.name}</h3>
+                <LinkWorker scope="care" worker={w.id} onSaved={()=>void load()}/>
                 {w.overdue > 0 && <span className="cv-chip overdue">{w.overdue} overdue</span>}
               </div>
               <p className="cv-muted">Caring for {w.visitors} visitor(s), {w.new_members} new member(s), {w.converts} recent convert(s).</p>

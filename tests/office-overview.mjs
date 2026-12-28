@@ -129,6 +129,10 @@ export async function officeOverview(context, origin, browser) {
     await open.click();
     if (process.env.OFFICE_TEST_SHOTS)
       await page.screenshot({ path: "../admin.png" });
+    const searchMember=page.getByRole("button",{name:"Select from Church Members"});
+    await searchMember.click();
+    await page.getByLabel("Search by name, phone or email").waitFor();
+    await page.locator("dialog.rl-modal button").first().click();
     await page.getByLabel("Full name").fill(data.name);
     await page.getByLabel("Email address", { exact: true }).fill(data.email);
     await page.locator(".oca-verify input").check();

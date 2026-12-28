@@ -10,6 +10,7 @@ import MemberDesk from "@/components/MemberDesk";
 import StaffAccess from "@/components/StaffAccess";
 import { isCareRoute } from "@/lib/routes";
 import { getStaffSession } from "@/lib/auth/staff";
+import Centre from "@/components/reconciliation/Centre";
 import { isMemberId } from "@/lib/members/model";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,10 @@ export default async function CarePage({
   if (session.status === "unauthenticated")
     redirect("/access?next=" + encodeURIComponent("/" + (path || "overview")));
   // v4.17: Friends (Follow Through counsellors) may open recent-convert care; the database limits them to their own people.
+  if (path === "reconciliation") {
+    if (session.staff.role !== "administrator") redirect("/today");
+    return <Centre user={session.staff.user_id}/>;
+  }
   if (path === "today") return <WorkToday staff={session.staff} />;
   if (path === "converts") return <ConvertCare />;
   if (path === "care-teams") return <CareTeams />;

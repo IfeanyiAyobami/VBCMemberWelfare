@@ -247,6 +247,7 @@ export async function POST(req: NextRequest) {
     }
     return authJSON({
       saved: true,
+      user_id: userId,
       pin,
       name,
       email,

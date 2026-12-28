@@ -1,9 +1,12 @@
 "use client";
+import {Picker, linkCreated, type Member} from "@/components/reconciliation/WorkerLinks";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 export default function ChurchAdminDialog({ close }: { close: () => void }) {
   const modal = useRef<HTMLDialogElement>(null);
   const link = useRef<HTMLInputElement>(null);
+  const [member,pick]=useState<Member|null>(null);
+  const [name,setName]=useState("");
   const [setup, setSetup] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
@@ -36,6 +39,7 @@ export default function ChurchAdminDialog({ close }: { close: () => void }) {
       const data = await res.json();
       if (!res.ok || !data.setup)
         return setError(data.message || "Could not confirm account creation.");
+      if(member)setError(await linkCreated("office",data.user_id,member));
       setSetup(window.location.origin + data.setup);
     } catch {
       setError(
@@ -99,10 +103,11 @@ export default function ChurchAdminDialog({ close }: { close: () => void }) {
             This grants full Church Office access, including member records and
             administrator accounts.
           </p>
+          <Picker scope="office" value={member} onPick={m=>{pick(m);setName(m?.name||"");setEmail(m?.email||"")}}/>
           <label>
             Full name
             <input
-              name="name"
+              name="name" value={name} readOnly={!!member} onChange={e=>setName(e.target.value)}
               required
               minLength={2}
               maxLength={120}

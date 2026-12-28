@@ -392,6 +392,7 @@ export default function MemberDesk({
                 {label}
               </a>
             ))}
+            {staff.role==="administrator" && <a href="/reconciliation" className="nav-item"><Icon name="members" />Data reconciliation</a>}
             <p className="office-preview-label">Preview tools · sample data</p>
             {previewLinks.map(([path, label]) => (
               <a key={path} href={"/" + path} className="nav-item">

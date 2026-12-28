@@ -81,6 +81,13 @@ async function handleGET() {
         }),
       );
     }
+    const labels = await a.db.rpc("vbc_leader_labels",{ids:userIds});
+    if (Array.isArray(labels.data)) {
+      for (const row of labels.data) {
+        if (identities[row.uid] && typeof row.label === "string" && row.label.trim())
+          identities[row.uid].name = row.label;
+      }
+    }
     const usernameResult = await a.db
       .from("hco_phone_usernames")
       .select("user_id,phone")

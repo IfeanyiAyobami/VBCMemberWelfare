@@ -1,0 +1,179 @@
+.rl {
+  --rl-paper: #fff;
+  --rl-soft: #f4f4fc;
+  --rl-ink: #10134b;
+  --rl-line: #c5cae4;
+  --rl-link: #4334c1;
+  color: var(--rl-ink);
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-family: inherit;
+}
+html[data-theme="dark"] .rl {
+  --rl-paper: #12175c;
+  --rl-soft: #080c40;
+  --rl-ink: #f7f7ff;
+  --rl-line: #575d9f;
+  --rl-link: #d0caff;
+}
+.rl-page {
+  background: var(--rl-soft);
+  min-height: 100dvh;
+  padding: clamp(16px, 4vw, 48px);
+}
+.rl-page > .rl-stack {
+  max-width: 1120px;
+  margin: auto;
+  gap: 20px;
+}
+.rl-stack,
+.rl-grid,
+.rl-panel {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rl-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+}
+.rl-panel {
+  padding: 18px;
+  border: 1px solid var(--rl-line);
+  border-radius: 20px;
+  background: var(--rl-paper);
+  align-content: start;
+}
+.rl .rl-panel :is(h3, p),
+.rl-head h2 {
+  margin: 0;
+}
+.rl-head,
+.rl-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rl-head {
+  justify-content: space-between;
+}
+.rl-modal {
+  color-scheme: inherit;
+  border: 1px solid var(--rl-line);
+  background: var(--rl-paper);
+  color: var(--rl-ink);
+  padding: 0 20px 22px;
+  margin: auto;
+  border-radius: 22px;
+  width: min(510px, 94vw);
+  max-height: 88dvh;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+.rl-modal::backdrop {
+  background: #050829af;
+}
+.rl-modal .rl-head {
+  position: sticky;
+  top: 0;
+  background: var(--rl-paper);
+  padding: 14px 0;
+  z-index: 2;
+}
+.rl-modal h2 {
+  font-size: 20px;
+}
+.rl-modal h3,
+.rl-page h3 {
+  font-size: 18px;
+}
+.rl-page h1 {
+  font-size: clamp(26px, 5vw, 40px);
+  margin: 8px 0;
+}
+.rl :is(h1, h2, h3, p, small, strong, label, span, b) {
+  color: inherit;
+  line-height: 1.45;
+}
+.rl small {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rl-link);
+}
+.rl a {
+  color: var(--rl-link);
+  font-weight: 600;
+}
+html body .rl :is(input, textarea, button) {
+  min-height: 48px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--rl-line);
+  border-radius: 14px;
+  background: var(--rl-paper);
+  color: var(--rl-ink);
+  font: inherit;
+}
+html body .rl :is(input, textarea) {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  margin-top: 6px;
+}
+html body .rl button {
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+html body .rl button:is(.rl-primary, [aria-pressed="true"]) {
+  background: #5040d8;
+  color: white;
+  border-color: transparent;
+}
+html body .rl button.rl-choice {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  text-align: left;
+  font-weight: 400;
+  justify-content: start;
+}
+html body .rl :focus-visible {
+  outline: 3px solid var(--rl-link);
+  outline-offset: 2px;
+}
+html body .rl button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.rl [role="alert"] {
+  padding: 12px;
+  border: 1px solid var(--rl-line);
+  background: var(--rl-soft);
+  border-radius: 12px;
+}
+.rl-stack:has(> .rl-actions):not(.rl-page > *) {
+  margin: 12px 0;
+}
+.rl:not(.rl-modal, .rl-page) {
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--rl-soft);
+}
+.rl-modal :is(input, textarea)::placeholder {
+  color: var(--rl-ink);
+  opacity: 0.78;
+}
+
+@media (max-width:360px){
+ .rl-modal { padding-inline:14px; }
+ .rl-modal .rl-head { flex-wrap:nowrap; }
+ .rl-modal h2 { font-size:17px; }
+ .rl-modal .rl-head button { flex:none; }
+}

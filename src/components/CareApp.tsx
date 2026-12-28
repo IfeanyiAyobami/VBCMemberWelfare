@@ -145,6 +145,11 @@ export default function CareApp({ staff }: { staff: StaffIdentity }) {
       const label = document.createElement("p");
       label.className = "office-preview-label";
       label.textContent = "Preview tools · sample data";
+      if (staff.role === "administrator" && !nav?.querySelector('a[href="/reconciliation"]')) {
+        const link = document.createElement("a");
+        link.href="/reconciliation"; link.className="nav-item"; link.textContent="Data reconciliation";
+        group.before(link);
+      }
       group.replaceWith(label, ...Array.from(group.querySelectorAll("a.nav-item")));
     }
     expandTools();

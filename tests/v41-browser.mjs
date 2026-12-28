@@ -155,9 +155,13 @@ export async function runV41Browser(page, origin) {
   assert.equal(programmes[0].event_date, "2027-01-01");
   await page.goto(origin + "/overview");
   await page
-    .locator(".vbc-upcoming-card")
+    .locator(".office-agenda .vbc-upcoming-card")
     .filter({ hasText: "Fictional weekly service" })
     .waitFor();
+  // Wait for the dated agenda to replace its interim fallback, then check
+  // that the saved programme appears exactly once across both containers.
+  await page.waitForFunction(() => [...document.querySelectorAll(".vbc-upcoming-card")]
+    .filter(c => c.textContent.includes("Fictional weekly service")).length === 1);
   failRead = true;
   await page.goto(origin + "/programmes");
   await page

@@ -1,5 +1,6 @@
 "use client";
-import {Lookup} from "./work/CareActions";
+import {Picker, linkCreated, type Member, LinkWorker} from "@/components/reconciliation/WorkerLinks";
+
 import { useState, useEffect } from "react";
 type Account = {
   user_id: string;
@@ -16,7 +17,8 @@ type Credential = {
   phone: string | null;
 };
 export default function FriendAccounts({adminId}:{adminId?:string}={}) {
-const [memberId,select]=useState("");
+
+  const [member,pick]=useState<Member|null>(null);
   const [items, setItems] = useState<Account[]>([]),
     [name, setName] = useState(""),
     [email, setEmail] = useState(""),
@@ -40,13 +42,14 @@ const [memberId,select]=useState("");
       const r = await fetch("/api/journey/friends", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, userId, name, email, phone, memberId:action==="create"?memberId:undefined }),
+        body: JSON.stringify({ action, userId, name, email, phone, memberId:action==="create"&&adminId?member?.id:undefined }),
       });
       const d = await r.json();
       if (!r.ok) throw Error(d.message);
+      if(action==="create"&&member) setError(await linkCreated("care",d.user_id,member));
       setCredential(d);
       if (action === "create") {
-        select("");setName("");
+        pick(null);setName("");
         setEmail("");
         setPhone("");
       }
@@ -99,12 +102,11 @@ const [memberId,select]=useState("");
         </div>
       ) : (
         <>
-          {adminId&&<><Lookup user={adminId} friend onPick={m=>{select(m.id);setName(m.name);setPhone(m.phone||"");setEmail(m.email||"")}}/>
-          {memberId?<button type="button" className="vj-primary" onClick={()=>{select("");setName("");setPhone("");setEmail("")}}>Clear selected member</button>:<a href="/today?view=actions">Verify administrator access</a>}</>}
+          <Picker scope="care" value={member} onPick={m=>{pick(m);setName(m?.name||"");setPhone(m?.phone||"");setEmail(m?.email||"")}}/>
           <label>
             Name
             <input
-              readOnly={!!memberId} value={name}
+              readOnly={!!member} value={name}
               maxLength={120}
               onChange={(e) => setName(e.target.value)}
             />
@@ -113,7 +115,7 @@ const [memberId,select]=useState("");
             Email (optional if phone supplied)
             <input
               type="email"
-              readOnly={!!memberId} value={email}
+              readOnly={!!member?.email} value={email}
               maxLength={254}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -122,7 +124,7 @@ const [memberId,select]=useState("");
             Phone (optional if email supplied)
             <input
               type="tel"
-              readOnly={!!memberId} value={phone}
+              readOnly={!!member?.phone} value={phone}
               maxLength={30}
               onChange={(e) => setPhone(e.target.value)}
             />
@@ -147,6 +149,7 @@ const [memberId,select]=useState("");
           }}
         >
           <strong>{x.name}</strong>
+          <LinkWorker scope="care" worker={x.user_id} onSaved={()=>void load().catch(e=>setError(e.message))}/>
           <p>
             {x.email} {x.phone} ·{" "}
             {x.failures >= 20

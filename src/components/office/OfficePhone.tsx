@@ -279,6 +279,7 @@ export default function OfficePhone({ staff, where, onAddMember, onAddGuest }: {
         <p className="op-mhead">Workspaces</p>
         <div className="op-mlist">
           {mi("t-green", "check", "Follow Through", () => window.location.assign("/followups"), ft || undefined, true)}
+          {staff.role==="administrator" && mi("t-violet", "people", "Data reconciliation", () => window.location.assign("/reconciliation"))}
           {mi("t-blue", "grid", "Home Cell Office", () => window.location.assign("/home-cell"), 0, true)}
         </div>
         <p className="op-mhead">Preview tools · sample data</p>

@@ -1466,6 +1466,8 @@ try {
   assert(!users.has("failed@example.test"));
   assert.equal(users.get("viewer@example.test").role,"viewer");
   users.delete("newadmin@example.test");
+  const {reviewBrowser}=await import("./reconciliation-browser.mjs");
+  await reviewBrowser(context,origin);
   await runJourneyBrowser(page,origin);
   { const st = await runCareV417Browser(page,origin); await finishCareV417Browser(page,origin,st); }
   await runWhatsAppBrowser(page,origin);

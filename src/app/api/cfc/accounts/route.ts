@@ -114,6 +114,7 @@ export async function POST(req: NextRequest) {
     if (result.error || result.data !== true) throw Error("SAVE");
     created = undefined;
     return authJSON({
+      user_id: target,
       pin,
       name,
       email,

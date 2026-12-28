@@ -23,7 +23,7 @@ export default function MemberOnboarding({cells,scope,onSaved}:{cells:Cell[];sco
   catch(e){if(gen===generation.current)setError(e instanceof Error?e.message:'Preview failed.');}finally{setBusy(false);}
  }
  return <section className="hc-panel"><header><h2>Add / Assign Home Cell Members</h2></header>
- <p className="hc-muted">Existing records are reused. Moving a member from another home cell requires coordinator or church administrator approval.</p>
+ <p className="hc-muted">Find an existing Church Office member first. The Home Cell uses the same directory profile. Existing records are reused. Moving a member from another home cell requires coordinator or church administrator approval.</p>
  {error&&<p className="hc-alert" role="alert">{error}</p>}{message&&<p className="hc-feedback" role="status">{message}</p>}
  <fieldset disabled={busy} className="hc-onboarding-fields">
  <label>Assign to home cell<select value={cell} onChange={e=>{setCell(e.target.value);invalidate();}}><option value="">Select home cell</option>{cells.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>

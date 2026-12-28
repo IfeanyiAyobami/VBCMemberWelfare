@@ -135,6 +135,7 @@ export async function runFriendModeBrowser(page, origin) {
     // Conversation in three choices.
     await card.locator(".fm-card-open").click();
     await page.getByRole("heading", { name, exact: true }).waitFor();
+    assert.equal(await page.getByRole("button",{name:"Log contact",exact:true}).count(),1,"Only one visible Log contact button on the profile");
     await fmShot("fm-person");
     await page.getByRole("button", { name: "More options" }).click();
     await page.getByRole("button", { name: /We talked in person/ }).click();

@@ -1,6 +1,7 @@
 export const careScreens = [
   "overview",
   "today",
+  "reconciliation",
   "members",
   "guests",
   "followups",

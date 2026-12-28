@@ -96,6 +96,7 @@ export async function POST(req: NextRequest) {
       committed = true;
       return authJSON(
         {
+          user_id: id,
           setup:
             "/access/setup#" +
             encodeURIComponent(link.data.properties.hashed_token),

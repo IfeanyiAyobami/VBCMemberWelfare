@@ -188,7 +188,7 @@ function Reason() {
     </label>
   );
 }
-function Verify({ user, refresh }: { user: string; refresh: () => void }) {
+export function Verify({ user, refresh }: { user: string; refresh: () => void }) {
   const [setup, S] = useState<{ factor: string; secret?: string } | null>(null),
     [msg, M] = useState(""),
     [busy, B] = useState(false);

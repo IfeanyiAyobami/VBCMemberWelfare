@@ -43,7 +43,7 @@
     border-radius: 999px;
     background: #d7261e;
     color: #fff;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     line-height: 18px;
   }
@@ -209,14 +209,23 @@
     margin: 0 auto;
     background: none;
   }
+  /* Panels are cards with room inside; only the contact queue sits straight on the page (its rows are cards). */
   html body .vj-app.ft-phone .vj-panel {
+    background: var(--op-card);
+    border: 1px solid var(--op-bd);
+    border-radius: 22px;
+    box-shadow: var(--op-sh);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  html body .vj-app.ft-phone .vj-panel#vj-queue {
     background: transparent;
     border: 0;
     box-shadow: none;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
   }
   html body .vj-app.ft-phone .vj-panel-head {
     display: flex;
@@ -366,12 +375,13 @@
     border-radius: 999px;
     background: var(--op-red);
     color: var(--op-red-ink);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
-  html[data-theme="dark"] body .vj-app.ft-phone .vj-overdue { background: #d7261e; color: #fff; }
+  /* White on church red in dark mode; an older rule recolours small text, so this one wins outright. */
+  html[data-theme="dark"] body .vj-app.ft-phone .vj-overdue { background: #d7261e; color: #fff !important; -webkit-text-fill-color: #fff; }
   html body .vj-app.ft-phone .vj-row-actions {
     display: flex;
     gap: 8px;
@@ -385,14 +395,14 @@
     border-radius: 50%;
     border: 0;
     background: var(--op-soft);
-    color: #5b4cf0;
+    color: var(--op-violet-ink);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex: none;
   }
   html body .vj-app.ft-phone .vj-row-actions .vj-square.vj-wa {
-    background: #128c4a;
+    background: #08753d;
     color: #fff;
   }
   html body .vj-app.ft-phone .vj-row-actions :is(.vj-primary, .vj-secondary:not(.vj-square)) {
@@ -462,10 +472,14 @@
     color: var(--op-fg);
     min-width: 0;
     overflow-wrap: anywhere;
+    text-align: left;
+    justify-content: flex-start;
+    gap: 3px;
   }
   html body .vj-app.ft-phone .vj-register-table td::before {
+    opacity: 1;
     content: attr(data-label);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--op-muted);
   }
@@ -830,7 +844,7 @@
     flex: none;
     padding: 3px 8px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -857,7 +871,7 @@
     border-radius: 50%;
     flex: none;
     background: var(--op-soft);
-    color: #5b4cf0;
+    color: var(--op-violet-ink);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -867,7 +881,7 @@
     height: 18px;
   }
   .ft-icon-btn.ft-wa {
-    background: #128c4a;
+    background: #08753d;
     color: #fff;
   }
   .ft-log {
@@ -1071,5 +1085,163 @@
     overflow-wrap: break-word;
     hyphens: manual;
     min-width: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  html:not([data-theme="dark"]) body .ft-phone { --op-muted: #535979; }
+  html body .ft-phone :is(.vj-person, .vj-worker, .fm-card-text, .vj-profile-head, .fm-profile-card, .ft-hero, .vj-register-name) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  html body .ft-phone :is(.vj-row-actions, .ft-card-actions, .vj-profile-actions, .fm-profile-actions) {
+    flex-wrap: wrap;
+  }
+  html body .ft-phone :is(.vj-row-actions > *, .ft-card-actions > *, .vj-tabs button, .vj-quickbar > *, .vj-panel-head .vj-icon, .op-top button) {
+    min-height: 48px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  html body .ft-phone :is(.vj-row-actions .vj-square,.ft-icon-btn,.vj-panel-head .vj-icon,.op-top button) {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+  }
+  html body .ft-phone .vj-quickbar {
+    bottom: calc(106px + env(safe-area-inset-bottom,0px));
+    gap: 5px;
+    padding: 7px;
+    background: var(--op-card);
+  }
+  html body .ft-phone .vj-quickbar > * { font-size: 12px; padding-inline: 4px; min-width: 0; }
+  html body .ft-phone .vj-content:has(.vj-quickbar) { padding-bottom: calc(180px + env(safe-area-inset-bottom,0px)); }
+  html body .ft-phone :is(input,select,textarea,button,a) { scroll-margin-block: 90px 196px; }
+  html body .ft-phone :is(input,textarea)::placeholder { color: var(--op-muted); opacity: 1; }
+  html body .ft-phone .vj-register-table td small { color: var(--op-muted); opacity: 1; }
+  html body .ft-phone .fm-pill { max-width: 42%; white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-width: 375px) {
+  html body .vj-app.ft-phone .vj-person-row {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-areas: "who" "stage" "friend" "next";
+  }
+  html body .vj-app.ft-phone .vj-person-row > .vj-row-next { padding-left: 56px; text-align: left; }
+  html body .vj-app.ft-phone .vj-person-row > .vj-row-next > span { align-items: flex-start; }
+  html body .ft-phone .vj-quickbar svg { display: none; }
+}
+
+
+@media (max-width:900px) {
+  html body .fm-app.ft-phone .fm-profile-card .fm-person-sub { color: #e1e4ff; opacity: 1; }
+  html body .fm-app.ft-phone .fm-profile-card .fm-profile-actions { display:flex; justify-content:center; align-items:center; gap:8px; }
+  /* The phone contact row already provides the method-aware Log contact. */
+  html body .fm-app.ft-phone .fm-profile-actions .ft-card-actions { width:100%; margin:0; }
+  html body .fm-app.ft-phone .fm-profile-actions .ft-card-actions + .fm-log { display:none; }
+  html body .fm-app.ft-phone .fm-profile-actions .ft-card-actions:empty { display:none; }
+  html body .fm-app.ft-phone .fm-profile-actions .ft-log { flex:1 1 92px; padding:6px; }
+  html body .ft-phone :is(.vj-friend-accounts, .vj-cfc-accounts) { min-width:0; overflow-wrap:anywhere; }
+  html body .ft-phone :is(.vj-friend-accounts, .vj-cfc-accounts) :is(p,strong,h3,h4,label,input,button) { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+  html body .ft-phone :is(.vj-friend-accounts, .vj-cfc-accounts) .rl-actions button { flex:1 1 100%; }
+  html body .ft-phone :is(.vj-friend-accounts, .vj-cfc-accounts) > button { width:100%; font-size:14px; font-weight:600; }
+  html body .ft-phone :is(.vj-friend-accounts, .vj-cfc-accounts) > p { color:var(--op-muted); }
+  html body .ft-phone .op-tab-label { white-space:normal; overflow-wrap:normal; text-align:center; }
+  html body .ft-phone .op-tab { min-width:0; }
+  html body .vj-app.ft-phone .vj-register-table td { align-items:flex-start; }
+  html body .vj-app.ft-phone .vj-tabs button { min-height:48px; }
+  /* Quiet background beneath the fixed controls, so page text cannot show through their gaps. */
+  html body .ft-phone:has(.op-dock)::after {
+    content:""; position:fixed; pointer-events:none; inset:auto 0 0;
+    height:calc(115px + env(safe-area-inset-bottom,0px)); z-index:35;
+    background:linear-gradient(transparent, var(--op-bg) 20px);
+  }
+  html body .vj-app.ft-phone:has(.vj-quickbar)::after { height:calc(189px + env(safe-area-inset-bottom,0px)); }
+  html body .fm-app.ft-phone .fm-profile-card .fm-person-chips { flex-wrap:wrap; justify-content:center; }
+  html body .fm-app.ft-phone .fm-profile-card .fm-pill {max-width:100%}
+  html body .fm-app.ft-phone .fm-blocked {color:var(--op-amber-ink)}
+  html body .fm-app.ft-phone .ft-log {color:#fff}
+  /* Journey cards on the person screen (Foundation classes, Continuing care, Membership). */
+  html body .vj-app.ft-phone .vj-track {
+    position: relative;
+    gap: 6px;
+    padding: 18px 16px;
+  }
+  html body .vj-app.ft-phone .vj-track :is(.vj-eyebrow, h2) {
+    padding-right: 52px;
+    margin: 0;
+    overflow-wrap: break-word;
+  }
+  html body .vj-app.ft-phone .vj-track .vj-eyebrow {
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    line-height: 1.4;
+  }
+  html body .vj-app.ft-phone .vj-track h2 {
+    font-size: 17px;
+    line-height: 1.3;
+  }
+  html body .vj-app.ft-phone .vj-track p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--op-muted);
+    overflow-wrap: break-word;
+  }
+  html body .vj-app.ft-phone .vj-track-icon {
+    top: 16px;
+    right: 16px;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  html body .vj-app.ft-phone .vj-week-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+    margin: 6px 0 2px;
+  }
+  html body .vj-app.ft-phone .vj-week-grid > span {
+    height: 40px;
+    min-width: 0;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+  html body .vj-app.ft-phone .vj-care-dates {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin: 6px 0;
+    padding: 12px 0;
+  }
+  html body .vj-app.ft-phone .vj-care-dates > div {
+    flex: 1 1 120px;
+    min-width: 0;
+  }
+  html body .vj-app.ft-phone .vj-care-dates > svg {
+    flex: none;
+  }
+  html body .vj-app.ft-phone .vj-care-dates small {
+    font-size: 12px;
+    color: var(--op-muted);
+  }
+  html body .vj-app.ft-phone .vj-care-dates strong {
+    font-size: 15px;
+  }
+  html body .vj-app.ft-phone .vj-track .vj-actions {
+    margin-top: 6px;
+  }
+  html body .vj-app.ft-phone .vj-track .vj-actions > * {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+  html body .vj-app.ft-phone .vj-track-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  /* The journey list already sits in a card: no second card inside it. */
+  html body .vj-app.ft-phone .vj-panel .vj-milestones {
+    background: none;
+    box-shadow: none;
+    border: 0;
+    padding: 0;
   }
 }
