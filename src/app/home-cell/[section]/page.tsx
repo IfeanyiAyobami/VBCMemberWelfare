@@ -36,6 +36,8 @@ export default async function Page({
   if (a.user.app_metadata?.hco_password_change_required === true)
     redirect("/home-cell/activate?temporary=1");
   const q = await searchParams;
+  // v4.21: Cell and Area Leaders use their own app. The old full-office pages open only with an explicit ?full=1.
+  if (q.full !== "1" && isLeaderOnly(a.assignments, a.churchAdmin)) redirect("/home-cell");
   if (q.full !== "1" && !isLeaderOnly(a.assignments, a.churchAdmin))
     return <CoordinatorApp initialView={VIEW[section as Section]} />;
   return <HomeCellWorkspace section={section as Section} />;

@@ -60,6 +60,9 @@ import ServiceAttendance from "./ServiceAttendance";
 import CellMoney from "./CellMoney";
 import "./leader-app.css";
 import MobileDock from "../mobile/MobileDock";
+import { usePhone } from "../office/OfficePhone";
+import { FollowDock, FollowHello } from "../journey/FollowPhone";
+import MemberOnboarding from "./MemberOnboarding";
 import { registerMembers } from "@/lib/home-cell/attendance-register";
 
 /** "1 person", "2 people". */
@@ -91,7 +94,8 @@ type Screen =
   | { name: "photos"; cellId: string }
   | { name: "overview" }
   | { name: "areaReport"; month: string }
-  | { name: "editCell"; cellId: string };
+  | { name: "editCell"; cellId: string }
+  | { name: "addPerson" };
 
 const KIND_LABEL: Record<Kind, string> = {
   offering: "Offering",
@@ -164,6 +168,8 @@ export default function LeaderApp() {
     [pickerOpen, setPickerOpen] = useState(false);
 
   const toggleTheme = () => setDark(!dark);
+  // v4.21: phones and tablets get the Church Office / Follow Through phone look (28 Dec 2026).
+  const phone = usePhone();
 
   const load = useCallback(async () => {
     const today = todayIso();
@@ -356,7 +362,11 @@ export default function LeaderApp() {
     onBack?: () => void;
     hello?: boolean;
     title?: string;
-  }) => (
+  }) => phone && hello && !back ? (
+    <header className="lx-top ft-lx-hello">
+      <FollowHello nameClass="lx-hello-h" name={myName || "Leader"} role={sub} onSearch={() => go({ name: isCell ? "people" : "cells" })} />
+    </header>
+  ) : (
     <header className={"lx-top" + (hello && !back ? " lx-top-hello" : "")}>
       {back && (
         <button
@@ -400,6 +410,14 @@ export default function LeaderApp() {
     </header>
   );
   const coord = coordinators(myCells[0]?.area_id || myAreas[0])[0];
+  async function signOut() {
+    const r = await fetch("/api/auth/logout", { method: "POST" });
+    if (r.ok) location.assign("/home-cell/login");
+    else {
+      setError("Sign-out failed. Please retry.");
+      go({ name: "help" });
+    }
+  }
   const HelpBar = () => (
     <button className="lx-helpbar" onClick={() => go({ name: "help" })}>
       <Icon n="phone" s={20} />
@@ -414,7 +432,63 @@ export default function LeaderApp() {
         {error}
       </p>
     ) : null;
-  const Tabs = () => <MobileDock label="Main" items={[
+  const one = myCells.length === 1 ? myCells[0] : null;
+  const Tabs = () => phone ? (
+    <FollowDock
+      label="Main"
+      name={myName || "Leader"}
+      role={isCell && isArea ? "Area Leader + Cell Leader" : isArea ? `${areaName(myAreas[0])} · Area Leader` : `${myCells[0]?.name || "Your cell"} · Cell Leader`}
+      onSignOut={() => void signOut()}
+      tabs={[
+        { key: "week", icon: "home", label: "This week", on: screen.name === "home", onClick: () => { setTab("week"); go({ name: "home" }); } },
+        { key: "people", icon: "people", label: isCell ? "My people" : "Cells", on: ["people", "cells", "addPerson"].includes(screen.name), onClick: () => { setTab("people"); go({ name: isCell ? "people" : "cells" }); } },
+        { key: "history", icon: "history", label: "History", on: screen.name === "history", badge: isArea ? reviewQueue.length : 0, onClick: () => go({ name: "history", area: !isCell && isArea }) },
+      ]}
+      actions={[
+        ...(one ? [
+          { key: "came", tone: "t-violet", icon: "people", label: <>Who<br />came?</>, onClick: () => go({ name: "attendance", cellId: one.id }) },
+          { key: "visitor", tone: "t-amber", icon: "plus", label: <>Add a<br />visitor</>, onClick: () => go({ name: "visitors", cellId: one.id }) },
+          { key: "money", tone: "t-green", icon: "card", label: <>Record<br />money</>, onClick: () => go({ name: "money", cellId: one.id, kind: "offering" }) },
+          { key: "photos", tone: "t-blue", icon: "cal", label: <>Add<br />photos</>, onClick: () => go({ name: "photos", cellId: one.id }) },
+          { key: "send", tone: "t-pink", icon: "check", label: <>Check<br />&amp; send</>, onClick: () => go({ name: "send", cellId: one.id }) },
+          { key: "none", tone: "t-grey", icon: "close", label: <>No meeting<br />this week</>, onClick: () => go({ name: "noMeeting", cellId: one.id, date: currentWeek(one).date }) },
+        ] : isCell ? [
+          { key: "week", tone: "t-violet", icon: "home", label: <>Record a<br />week</>, onClick: () => go({ name: "home" }) },
+        ] : []),
+        ...(isArea && reviewQueue[0] ? [{ key: "review", tone: "t-violet", icon: "check", label: <>Review<br />reports</>, onClick: () => go({ name: "review", meetingId: reviewQueue[0].id }) }] : []),
+        ...(isArea && extras.ready ? [
+          { key: "overview", tone: "t-blue", icon: "grid", label: <>Area<br />overview</>, onClick: () => { setTab("overview"); go({ name: "overview" }); } },
+          { key: "report", tone: "t-green", icon: "chart", label: <>Monthly<br />report</>, onClick: () => { setTab("report"); go({ name: "areaReport", month: previousMonth(today) }); } },
+        ] : []),
+        ...(isCell ? [{ key: "add", tone: "t-amber", icon: "people", label: <>Add<br />someone</>, onClick: () => go({ name: "addPerson" }) }] : []),
+      ]}
+      groups={[
+        { title: isCell ? "My cell" : "My area", items: [
+          { key: "week", tone: "t-violet", icon: "home", label: "This week", on: screen.name === "home", onClick: () => go({ name: "home" }) },
+          ...(isCell ? [{ key: "people", tone: "t-blue", icon: "people", label: "My people", on: screen.name === "people", onClick: () => go({ name: "people" }) }] : []),
+          { key: "history", tone: "t-amber", icon: "history", label: isCell ? "My sent reports" : "Reports by week", onClick: () => go({ name: "history", area: !isCell && isArea }) },
+          ...(isCell ? [{ key: "money", tone: "t-green", icon: "card", label: "Cell money", onClick: () => go({ name: "cellMoney" }) }] : []),
+        ] },
+        ...(isArea ? [{ title: "Area", items: [
+          { key: "cells", tone: "t-blue", icon: "grid", label: "Cells", on: screen.name === "cells", onClick: () => go({ name: "cells" }) },
+          ...(reviewQueue[0] ? [{ key: "review", tone: "t-violet", icon: "check", label: "Reports waiting for you", badge: reviewQueue.length, onClick: () => go({ name: "review", meetingId: reviewQueue[0].id }) }] : []),
+          ...(extras.ready ? [
+            { key: "overview", tone: "t-green", icon: "chart", label: "Area overview", onClick: () => { setTab("overview"); go({ name: "overview" }); } },
+            { key: "report", tone: "t-amber", icon: "history", label: "Monthly area report", onClick: () => { setTab("report"); go({ name: "areaReport", month: previousMonth(today) }); } },
+          ] : []),
+          { key: "checkon", tone: "t-pink", icon: "people", label: "People to check on", onClick: () => go({ name: "checkOn" }) },
+        ] }] : []),
+        { title: "Church", items: [
+          { key: "services", tone: "t-blue", icon: "check", label: "Service attendance", onClick: () => go({ name: "services" }) },
+          ...(coord?.phone ? [{ key: "coord", tone: "t-green", icon: "phone", label: "Call my Coordinator", onClick: () => { location.href = "tel:" + coord.phone; } }] : []),
+        ] },
+        { title: "Help & account", items: [
+          { key: "help", tone: "t-violet", icon: "help", label: "How to use this app", on: screen.name === "help", onClick: () => { setTab("help"); go({ name: "help" }); } },
+          ...(data?.pinLogin ? [{ key: "pin", tone: "t-grey", icon: "lock", label: "Change my PIN", onClick: () => go({ name: "pin" }) }] : []),
+        ] },
+      ]}
+    />
+  ) : <MobileDock label="Main" items={[
     {key:"week",label:"This week",icon:"home",active:screen.name==="home",onSelect:()=>{setTab("week");go({name:"home"})}},
     {key:"people",label:isCell?"My people":"Cells",icon:isCell?"people":"cells",active:["people","cells"].includes(screen.name),onSelect:()=>{setTab("people");go({name:isCell?"people":"cells"})}},
     {key:"history",label:"History",icon:"history",active:screen.name==="history",onSelect:()=>go({name:"history",area:!isCell&&isArea})},
@@ -1343,6 +1417,17 @@ export default function LeaderApp() {
         onBack={() => go({ name: "home" })}
       />
     );
+  } else if (s.name === "addPerson") {
+    // v4.21: adding someone stays inside the Cell Leader app (it used to open the old full office).
+    body = (
+      <>
+        <Header sub={myCells.map((c) => c.name).join(", ")} back="My people" onBack={() => go({ name: "people" })} />
+        <h1 className="lx-title">Add someone</h1>
+        <div className="lx-onboard">
+          <MemberOnboarding cells={myCells} scope="" onSaved={async () => { await load(); }} />
+        </div>
+      </>
+    );
   } else if (s.name === "cellMoney") {
     showTabs = false;
     body = (
@@ -1476,9 +1561,9 @@ export default function LeaderApp() {
         <h1 className="lx-title">My people</h1>
         {s.notice && <p className="lx-notice" role="status">{s.notice}</p>}
         <PeopleList list={list} ctx={ctx} />
-        <a className="lx-btn" href="/home-cell/members">
+        <button className="lx-btn" onClick={() => go({ name: "addPerson" })}>
           <Icon n="plus" s={20} /> Add someone to my cell
-        </a>
+        </button>
         {isArea && (
           <button className="lx-rowlink" onClick={() => go({ name: "cells" })}>
             <Icon n="cells" />
@@ -1940,15 +2025,11 @@ export default function LeaderApp() {
         )}
         <button
           className="lx-btn"
-          onClick={async () => {
-            const r = await fetch("/api/auth/logout", { method: "POST" });
-            if (r.ok) location.assign("/home-cell/login");
-            else setError("Sign-out failed. Please retry.");
-          }}
+          onClick={() => void signOut()}
         >
           Sign out
         </button>
-        {!data?.leaderLoginOnly && (
+        {!data?.leaderLoginOnly && !(data?.assignments || []).every((a) => a.role === "cell_leader" || a.role === "area_leader") && (
           <p className="lx-small lx-muted lx-center" style={{ margin: 0 }}>
             Need something that isn&rsquo;t here?{" "}
             <a className="lx-inline-link" href="/home-cell?full=1">
@@ -1971,7 +2052,7 @@ export default function LeaderApp() {
 
   /* ---------- sub-screens with their own state ---------- */
   return (
-    <div className={"lx-app" + (dark ? " lx-dark" : "")}>
+    <div className={"lx-app" + (dark ? " lx-dark" : "") + (phone ? " ft-lx" : "")}>
       <main className="lx-screen">
         {body}
         {!showTabs && s.name !== "visitors" && <HelpBar />}

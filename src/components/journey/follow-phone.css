@@ -1244,4 +1244,209 @@
     border: 0;
     padding: 0;
   }
+
+  /* ---------- Cell Leader and Area Leader app (v4.21) ---------- */
+  html body .lx-app.ft-lx {
+    --bg: var(--op-bg);
+    --card: var(--op-card);
+    --fg: var(--op-fg);
+    --muted: var(--op-muted);
+    --line: var(--op-line, #e6e4f5);
+    --m-bg: var(--op-bg);
+    --m-card: var(--op-card);
+    background: var(--op-bg);
+  }
+  html body .lx-app.ft-lx .lx-screen {
+    padding-bottom: calc(130px + env(safe-area-inset-bottom, 0px));
+  }
+  html body .lx-app.ft-lx .lx-top.ft-lx-hello {
+    display: block;
+    margin: 0 -20px;
+    padding: calc(24px + env(safe-area-inset-top, 0px)) 20px 0;
+    background: none;
+    border: 0;
+    position: static;
+  }
+  html body .lx-app.ft-lx .ft-lx-hello .op-hello {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  html body .lx-app.ft-lx :is(.lx-back, .lx-theme) {
+    border: 1px solid var(--op-bd);
+    box-shadow: var(--op-sh);
+    background: var(--op-card);
+  }
+  html body .lx-app.ft-lx .lx-progress {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(135deg, #1b1f7a 0%, #0e1250 70%);
+    border-radius: 26px;
+  }
+  html body .lx-app.ft-lx.lx-dark .lx-progress {
+    background: linear-gradient(135deg, #2a2fa6 0%, #1a1f86 70%);
+  }
+  html body .lx-app.ft-lx .lx-progress::after {
+    content: "";
+    position: absolute;
+    right: -30px;
+    top: -40px;
+    width: 140px;
+    height: 140px;
+    border-radius: 30px;
+    background: rgba(255, 255, 255, 0.06);
+    transform: rotate(18deg);
+    pointer-events: none;
+  }
+  html body .lx-app.ft-lx .lx-progress-top > span:first-child {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #c3bdff;
+    opacity: 1;
+  }
+  html body .lx-app.ft-lx .lx-progress .lx-btn.lx-send-pill {
+    align-self: stretch;
+    justify-content: center;
+    min-height: 52px;
+    color: #0e1250;
+  }
+  html body .lx-app.ft-lx :is(.lx-card, .lx-row, .lx-task, .lx-person, .lx-hist, .lx-annc, .lx-statusbox, .cm-card, .cm-row, .cm-item) {
+    border: 1px solid var(--op-bd);
+    box-shadow: var(--op-sh);
+    background: var(--op-card);
+  }
+  html body .lx-app.ft-lx .lx-tasklist .lx-task {
+    border-radius: 20px;
+    min-height: 68px;
+  }
+  html body .lx-app.ft-lx .lx-st {
+    flex: none;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: var(--op-amber);
+    color: var(--op-amber-ink);
+  }
+  html body .lx-app.ft-lx .lx-st.ok {
+    background: var(--op-green);
+    color: var(--op-green-ink);
+  }
+  html body .lx-app.ft-lx .lx-st.opt {
+    background: var(--op-soft);
+    color: var(--op-muted);
+  }
+  html body .lx-app.ft-lx .lx-sechead h2 {
+    font-size: 17px;
+    font-weight: 600;
+  }
+  html body .lx-app.ft-lx .lx-btn.lx-primary {
+    background: #5b4cf0;
+    border-color: #5b4cf0;
+    box-shadow: 0 10px 22px rgba(91, 76, 240, 0.35);
+  }
+  /* Add someone (MemberOnboarding inside the Leader app) */
+  html body .lx-app.ft-lx .lx-onboard .hc-panel {
+    margin: 0;
+    padding: 16px;
+    border: 1px solid var(--op-bd);
+    border-radius: 22px;
+    background: var(--op-card);
+    box-shadow: var(--op-sh);
+    color: var(--op-fg);
+  }
+  html body .lx-app.ft-lx .lx-onboard .hc-panel header h2 {
+    margin: 0 0 6px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+  html body .lx-app.ft-lx .lx-onboard .hc-muted {
+    font-size: 13px;
+    color: var(--op-muted);
+  }
+  html body .lx-app.ft-lx .lx-onboard :is(input, select, textarea) {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 16px;
+    border: 1px solid var(--op-bd);
+    background: var(--op-card);
+    color: var(--op-fg);
+    padding: 0 14px;
+    font-size: 16px;
+  }
+  html body .lx-app.ft-lx .lx-onboard label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+  html body .lx-app.ft-lx .lx-onboard .hc-onboarding-fields {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+  }
+  html body .lx-app.ft-lx .lx-onboard .hc-leader-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 6px 0 12px;
+  }
+  html body .lx-app.ft-lx .lx-onboard button {
+    min-height: 48px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--op-bd);
+    background: var(--op-card);
+    color: var(--op-fg);
+    font-weight: 600;
+    font-size: 14px;
+  }
+  html body .lx-app.ft-lx .lx-onboard button[aria-pressed="true"],
+  html body .lx-app.ft-lx .lx-onboard button:not(.hc-secondary) {
+    background: #5b4cf0;
+    border-color: #5b4cf0;
+    color: #fff;
+  }
+  html body .lx-app.ft-lx .lx-onboard :is(.hc-alert, .hc-feedback) {
+    padding: 10px 14px;
+    border-radius: 16px;
+    font-size: 14px;
+  }
+  html body .lx-app.ft-lx .ft-lx-hello .op-hello > div {
+    flex: 1;
+    min-width: 0;
+  }
+  html body .lx-app.ft-lx .ft-lx-hello .op-hello strong {
+    display: block;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  /* Page headers: no repeated church logo/name; the page title below says where you are. */
+  html body .lx-app.ft-lx .lx-top:not(.ft-lx-hello) .lx-brand img,
+  html body .lx-app.ft-lx .lx-top:not(.ft-lx-hello) .lx-brand b {
+    display: none;
+  }
+  html body .lx-app.ft-lx .lx-top:not(.ft-lx-hello) .lx-brand small {
+    font-size: 13px;
+    color: var(--op-muted);
+  }
+  html body .lx-app.ft-lx .lx-sq {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--op-soft);
+    color: #5b4cf0;
+  }
+  html body .lx-app.ft-lx .lx-sq.lx-wa {
+    background: #128c4a;
+    color: #fff;
+  }
 }

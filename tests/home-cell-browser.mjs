@@ -1875,6 +1875,11 @@ try {
     if (qaDir) {
       await page.getByRole("button",{name:"My people",exact:true}).click();
       await shot("11-cl-people");
+      // v4.21: adding someone stays in the Cell Leader app (it used to open the old full office).
+      await page.getByRole("button", { name: /Add someone to my cell/ }).click();
+      await page.getByRole("heading", { name: "Add someone" }).waitFor();
+      assert(new URL(page.url()).pathname === "/home-cell", "Add someone stays in the Leader app");
+      await shot("11b-cl-add-someone");
       reset([{ role: "cell_leader", cell_id: cell.id }]);
       await page.goto(origin + "/home-cell");
       await page.getByRole("button",{name:/^Dues/}).click();
@@ -1971,7 +1976,9 @@ try {
     await page.getByRole("button", { name: /Switch to dark mode/ }).click();
     assert(await page.locator(".lx-app.lx-dark").count(), "Dark mode switch");
     await page.getByRole("button", { name: /Switch to light mode/ }).click();
-    await page.getByRole("button", { name: "Help" }).click();
+    // v4.21: on phones Help sits in the Menu sheet.
+    await page.locator(".op-dock").getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "How to use this app" }).click();
     await shot("12-help");
     assert.equal(await page.getByRole("link", { name: "Call" }).first().getAttribute("href"), "tel:+2348035550000", "Call your Coordinator uses the saved phone");
     console.log("PASS leader app: No meeting in one tap, dark mode, Call your Coordinator");
@@ -2056,8 +2063,8 @@ try {
     assert.equal(await page.getByRole("button", { name: "Change my PIN" }).count(), 0, "Change my PIN hidden for password accounts");
     lf.pinLogin = true;
     await page.reload();
-    await page.getByRole("button", { name: "Help" }).click();
-    await page.getByRole("button", { name: "Change my PIN" }).click();
+    await page.locator(".op-dock").getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Change my PIN" }).click();
     await page.getByRole("heading", { name: "Change my PIN" }).waitFor();
     const pinCalls = [];
     await page.route("**/api/home-cell/pin/change", async (route) => {
@@ -2221,15 +2228,15 @@ try {
       await page.goto(origin + "/home-cell");
       await page.getByRole("link", { name: /Share with my Cell Leaders/ }).waitFor();
       assert((await page.getByRole("link", { name: /Share with my Cell Leaders/ }).getAttribute("href")).startsWith("https://wa.me/?text="), "Announcement shares to WhatsApp");
-      await page.getByRole("button", { name: "Open quick actions", exact: true }).click();
-      await page.getByRole("button", { name: "Area overview", exact: true }).click();
+      await page.locator(".op-dock").getByRole("button", { name: "Add, open quick actions", exact: true }).click();
+      await page.getByRole("dialog", { name: "Quick actions" }).getByRole("button", { name: /^Area\s*overview$/ }).click();
       await page.getByRole("heading", { name: "Area overview" }).waitFor();
       await page.getByText("Needs your attention").waitFor();
       assert((await page.getByRole("link", { name: "Remind" }).first().getAttribute("href")).startsWith("https://wa.me/2348035550001?text="), "Area Leader reminds the Cell Leader on WhatsApp");
       await noOverflow("Area overview");
       await shot("v414-al-overview", [[390, 844]]);
-      await page.getByRole("button", { name: "Open quick actions", exact: true }).click();
-      await page.getByRole("button", { name: "Monthly area report", exact: true }).click();
+      await page.locator(".op-dock").getByRole("button", { name: "Add, open quick actions", exact: true }).click();
+      await page.getByRole("dialog", { name: "Quick actions" }).getByRole("button", { name: /^Monthly\s*report$/ }).click();
       await page.getByLabel(/Good news/).fill("Two visitors joined Bodija North");
       await shot("v414-al-report", [[390, 844]]);
       await page.getByRole("button", { name: /^Send$/ }).click();

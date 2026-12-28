@@ -125,13 +125,13 @@ export function FollowDock({
 }
 
 /** Greeting header: photo, greeting, name, role, then search and light/dark. */
-export function FollowHello({ name, role, onSearch }: { name: string; role: string; onSearch?: () => void }) {
+export function FollowHello({ name, role, onSearch, nameClass }: { name: string; role: string; onSearch?: () => void; nameClass?: string }) {
   return (
     <div className="op-hello ft-hello">
       <span className="op-photo">{initialsOf(name)}</span>
       <div>
         <small>{greeting()}</small>
-        <strong>{name}</strong>
+        <strong className={nameClass}>{name}</strong>
         <em>{role}</em>
       </div>
       {onSearch && (

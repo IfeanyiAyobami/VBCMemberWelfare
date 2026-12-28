@@ -159,6 +159,7 @@ export function Sheet({ open, onClose, label, children, className = "" }: { open
 export function usePhone() {
   const [phone, setPhone] = useState(false);
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return; // test pages without media queries stay wide
     const m = window.matchMedia("(max-width: 900px)");
     const read = () => setPhone(m.matches);
     read();
