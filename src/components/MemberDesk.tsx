@@ -393,6 +393,9 @@ export default function MemberDesk({
               </a>
             ))}
             {staff.role==="administrator" && <a href="/reconciliation" className="nav-item"><Icon name="members" />Data reconciliation</a>}
+            <a href="/guest-poster" className="nav-item"><Icon name="members" />Guest QR poster</a>
+            {staff.role==="administrator" && <a href="/privacy" className="nav-item"><Icon name="members" />Data protection</a>}
+            {staff.role==="administrator" && <a href="/health" className="nav-item"><Icon name="members" />App health</a>}
             <p className="office-preview-label">Preview tools · sample data</p>
             {previewLinks.map(([path, label]) => (
               <a key={path} href={"/" + path} className="nav-item">

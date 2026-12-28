@@ -290,7 +290,7 @@
 .hco-login .hcl-story {
   background:
     linear-gradient(0deg, #000956 0%, #000956ab 44%, #00095635 100%),
-    url("/home-cell/photos/fellowship.jpg") center center/cover;
+    url("/home-cell/photos/fellowship.webp") center center/cover;
 }
 .hcl-intro {
   padding-top: 160px;

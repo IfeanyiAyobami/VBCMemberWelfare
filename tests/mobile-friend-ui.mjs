@@ -87,7 +87,10 @@ const code = ts
   .replace('"./mobile/MobileDock"',JSON.stringify(dockModule.specifier))
   // v4.20: this unit test covers the wide layout; the phone layer is checked in the browser suite.
   .replace('"./office/OfficePhone"', JSON.stringify(officeStub.href))
-  .replace('"./journey/FollowPhone"', JSON.stringify(followStub.href));
+  .replace('"./journey/FollowPhone"', JSON.stringify(followStub.href))
+  // v4.22: alert and reminder cards fetch their own data; covered by the browser and database suites.
+  .replace('import FirstContactAlerts from "./journey/FirstContactAlerts";', "const FirstContactAlerts=()=>null;")
+  .replace('import MorningDigest from "./journey/MorningDigest";', "const MorningDigest=()=>null;");
 await writeFile(officeStub, "export const usePhone=()=>false;export const OIcon=()=>null;");
 await writeFile(followStub, "const none=()=>null;export const FollowBar=none,FollowDock=none,FollowHello=none,FollowTag=none;");
 await writeFile(temp, code);

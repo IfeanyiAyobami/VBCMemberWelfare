@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
+import ReportsPhone from "./journey/ReportsPhone";
+import { usePhone } from "./office/OfficePhone";
 import { todayInLagos } from "@/lib/members/model";
 import { blankCelebrations, CelebrationFields } from "./JourneyCelebrationDates";
 import {
@@ -496,7 +498,9 @@ export function JourneyReports({
     [error, setError] = useState(""),
     [downloading, setDownloading] = useState(false),
     [loadedWorker, setLoadedWorker] = useState(""),
-    [allMetrics, setAllMetrics] = useState(false);
+    [allMetrics, setAllMetrics] = useState(false),
+    [prev, setPrev] = useState<JourneyReport | null>(null);
+  const phone = usePhone();
   function dates() {
     if (kind === "custom") return { from, to };
     if (kind === "month") {
@@ -536,6 +540,17 @@ export function JourneyReports({
       setData(value);
       setLoadedWorker(worker);
       setPage(n);
+      // v4.22: the same length of time just before, for the "vs last period" chips.
+      if (n === 0) {
+        const a = new Date(range.from + "T12:00:00Z"), b = new Date(range.to + "T12:00:00Z");
+        const days = Math.round((b.getTime() - a.getTime()) / 864e5) + 1;
+        const pTo = new Date(a.getTime() - 864e5), pFrom = new Date(pTo.getTime() - (days - 1) * 864e5);
+        const iso = (x: Date) => x.toISOString().slice(0, 10);
+        fetch("/api/journey/report?" + new URLSearchParams({ from: iso(pFrom), to: iso(pTo), worker, page: "0" }), { cache: "no-store" })
+          .then((x) => (x.ok ? x.json() : null))
+          .then((x) => setPrev(x && x.scoreboard ? x : null))
+          .catch(() => setPrev(null));
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Report unavailable");
     } finally {
@@ -576,6 +591,38 @@ export function JourneyReports({
   useEffect(() => {
     void load();
   }, []);
+  // Phones change the period straight away; desktop keeps "Update report".
+  const [autoKey, setAutoKey] = useState("");
+  useEffect(() => {
+    if (!phone || kind === "custom") return;
+    const key = [kind, period, quarter, reportYear, worker].join("|");
+    if (!autoKey) return setAutoKey(key);
+    if (key !== autoKey) {
+      setAutoKey(key);
+      void load(0);
+    }
+  }, [phone, kind, period, quarter, reportYear, worker]);
+  if (phone)
+    return (
+      <ReportsPhone
+        data={data}
+        prev={prev}
+        loading={loading}
+        error={error}
+        downloading={downloading}
+        onDownload={() => void download("xlsx")}
+        onPerson={onPerson}
+        onPage={(n) => void load(n)}
+        page={page}
+        definitions={metricLabels}
+        c={{
+          kind, setKind, period, setPeriod, quarter, setQuarter, reportYear, setReportYear,
+          from, setFrom, to, setTo, worker, setWorker, today, year,
+          team: snapshot.capabilities.coordinator ? snapshot.team.map((t) => ({ id: t.id, name: t.name })) : null,
+          apply: () => void load(0),
+        }}
+      />
+    );
   return (
     <section className="vj-reports">
       <form

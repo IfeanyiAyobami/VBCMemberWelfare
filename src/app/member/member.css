@@ -61,7 +61,7 @@
 .mp .mp-banner {
   background:
     linear-gradient(90deg, #101561 4%, #1d1968e8 39%, #16105070 79%, #12104c20),
-    #16165a url("/assets/vine-branch-building.jpg") 10% 42% / cover;
+    #16165a url("/assets/vine-branch-building.webp") 10% 42% / cover;
   min-height: 154px;
   text-shadow: 0 1px 5px #00043c;
   display: flex;

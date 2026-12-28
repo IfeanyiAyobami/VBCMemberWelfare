@@ -1,4 +1,6 @@
 "use client";
+import FirstContactAlerts from "./journey/FirstContactAlerts";
+import MorningDigest from "./journey/MorningDigest";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { StaffIdentity } from "@/lib/auth/types";
 import {
@@ -1318,6 +1320,7 @@ export default function FriendDesk({
             Follow Through Friend · Assigned people only
           </span>
         </div>
+        <MorningDigest />
         <h2 className="fm-label">QUICK GUIDE</h2>
         <ol className="fm-steps">
           <li>
@@ -1412,6 +1415,9 @@ export default function FriendDesk({
         )}
         {tab !== "today" && (
           <p className="fm-lead">{`${people.length} people in your care`}</p>
+        )}
+        {tab === "today" && online && (
+          <FirstContactAlerts mode="friend" onOpen={(id) => void openPerson(id)} />
         )}
         {!online && (
           <p className="fm-offline" role="status">

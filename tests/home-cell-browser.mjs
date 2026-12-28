@@ -1872,6 +1872,28 @@ try {
     assert.equal(writes.find((w) => w.action === "visitor").guest_submission_id, "g1", "Existing record reused, no duplicate");
     console.log("PASS leader app: Cell Leader fills items in any order, reuses a known visitor, checks and sends");
 
+    // v4.22: a report saved with no network waits on the phone and sends itself once, later.
+    reset([{ role: "cell_leader", cell_id: cell.id }]);
+    writes.length = 0;
+    let offline = true;
+    const dropPosts = async (route) => (offline && route.request().method() === "POST" ? route.abort("internetdisconnected") : route.fallback());
+    await page.route("**/api/home-cell/workspace", dropPosts);
+    await page.goto(origin + "/home-cell");
+    await page.locator(".lx-hello-h").first().waitFor();
+    await page.getByRole("button", { name: /^Offering/ }).click();
+    await page.getByLabel("Amount in naira").fill("1200");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByText("1 report waiting to send").waitFor();
+    await page.getByText(/Saved on this phone/).first().waitFor();
+    assert.equal(writes.filter((w) => w.action === "finance").length, 0, "Nothing reached the server while offline");
+    await shot("10b-cl-waiting-to-send");
+    offline = false;
+    await page.evaluate(() => dispatchEvent(new Event("online")));
+    await page.getByText("1 report waiting to send").waitFor({ state: "detached" });
+    assert.equal(writes.filter((w) => w.action === "finance" && w.amount === 1200).length, 1, "Queued money sent exactly once");
+    await page.unroute("**/api/home-cell/workspace", dropPosts);
+    console.log("PASS leader app: a report saved without network waits on the phone and sends once when back online");
+
     if (qaDir) {
       await page.getByRole("button",{name:"My people",exact:true}).click();
       await shot("11-cl-people");

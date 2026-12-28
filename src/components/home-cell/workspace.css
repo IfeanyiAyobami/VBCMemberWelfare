@@ -1474,14 +1474,14 @@
 .hc-app .hc-area-banner {
   background:
     linear-gradient(90deg, #000956e8, #00095655),
-    url("/home-cell/photos/community.jpg") center 40% / cover;
+    url("/home-cell/photos/community.webp") center 40% / cover;
   min-height: 145px;
 }
 .hc-app .hc-sidebar-quote strong {
   padding-top: 95px;
   background:
     linear-gradient(0deg, #000956 3%, #00095625 100%),
-    url("/home-cell/photos/worship.jpg") center 30% / cover;
+    url("/home-cell/photos/worship.webp") center 30% / cover;
 }
 .hc-app .hc-sidebar-quote {
   background: #0f0f59;
@@ -1491,7 +1491,7 @@
   min-height: 190px;
   background-image:
     linear-gradient(90deg, #000956 0%, #000956e8 36%, #00095655 80%, #00095670),
-    var(--hc-photo, url("/home-cell/photos/fellowship.jpg"));
+    var(--hc-photo, url("/home-cell/photos/fellowship.webp"));
   background-position:
     center,
     center 40%;
@@ -1521,22 +1521,22 @@
 .hc-photo-areas,
 .hc-photo-cells,
 .hc-photo-settings {
-  --hc-photo: url("/home-cell/photos/fellowship.jpg");
+  --hc-photo: url("/home-cell/photos/fellowship.webp");
 }
 .hc-photo-members {
-  --hc-photo: url("/home-cell/photos/community.jpg");
+  --hc-photo: url("/home-cell/photos/community.webp");
 }
 .hc-photo-visitors {
-  --hc-photo: url("/home-cell/photos/welcome.jpg");
+  --hc-photo: url("/home-cell/photos/welcome.webp");
 }
 .hc-photo-attendance,
 .hc-photo-communications {
-  --hc-photo: url("/home-cell/photos/worship.jpg");
+  --hc-photo: url("/home-cell/photos/worship.webp");
 }
 .hc-photo-finances,
 .hc-photo-reports,
 .hc-photo-leaders {
-  --hc-photo: url("/home-cell/photos/prayer.jpg");
+  --hc-photo: url("/home-cell/photos/prayer.webp");
 }
 .hc-app .hc-hero blockquote {
   padding: 16px;
@@ -1611,7 +1611,7 @@
     min-height: 185px;
     background-image:
       linear-gradient(90deg, #000956eb, #000956b0 60%, #00095645),
-      var(--hc-photo, url("/home-cell/photos/fellowship.jpg"));
+      var(--hc-photo, url("/home-cell/photos/fellowship.webp"));
     padding: 24px 20px;
   }
   .hc-app .hc-hero > div {

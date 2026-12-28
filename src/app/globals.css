@@ -1,30 +1,30 @@
 @font-face {
   font-display: swap;
   font-family: Anton;
-  src: url("/assets/font-fd9301f2837c.ttf");
+  src: url("/assets/font-fd9301f2837c.woff2") format("woff2"), url("/assets/font-fd9301f2837c.ttf") format("truetype");
 }
 @font-face {
   font-display: swap;
   font-family: Poppins;
-  src: url("/assets/font-cdedb1729aca.ttf");
+  src: url("/assets/font-cdedb1729aca.woff2") format("woff2"), url("/assets/font-cdedb1729aca.ttf") format("truetype");
   font-weight: 400;
 }
 @font-face {
   font-display: swap;
   font-family: Poppins;
-  src: url("/assets/font-fcff04f4bec2.ttf");
+  src: url("/assets/font-fcff04f4bec2.woff2") format("woff2"), url("/assets/font-fcff04f4bec2.ttf") format("truetype");
   font-weight: 500;
 }
 @font-face {
   font-display: swap;
   font-family: Poppins;
-  src: url("/assets/font-dae40ca7b35f.ttf");
+  src: url("/assets/font-dae40ca7b35f.woff2") format("woff2"), url("/assets/font-dae40ca7b35f.ttf") format("truetype");
   font-weight: 600;
 }
 @font-face {
   font-display: swap;
   font-family: Poppins;
-  src: url("/assets/font-1984efdda0fb.ttf");
+  src: url("/assets/font-1984efdda0fb.woff2") format("woff2"), url("/assets/font-1984efdda0fb.ttf") format("truetype");
   font-weight: 700;
 }
 :root {

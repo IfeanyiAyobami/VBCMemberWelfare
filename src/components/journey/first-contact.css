@@ -1,0 +1,23 @@
+/* v4.22 first-contact alerts (Friend Today, Coordinator Today) */
+.fca{margin:12px 0;padding:14px;border-radius:18px;background:#fff1f2;border:1px solid #fecdd3;color:#4c0519;min-width:0}
+.fca-head{display:flex;gap:10px;align-items:flex-start}
+.fca-dot{width:10px;height:10px;border-radius:50%;background:#e11d48;margin-top:7px;flex:none;box-shadow:0 0 0 4px #fecdd3}
+.fca h2{font-size:16px;margin:0;line-height:1.3}
+.fca p{margin:2px 0 0;font-size:13px;color:#881337}
+.fca ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.fca li button{width:100%;display:grid;grid-template-columns:1fr auto;gap:0 8px;text-align:left;background:#fff;border:1px solid #fecdd3;border-radius:12px;padding:9px 12px;color:inherit;font:inherit;cursor:pointer}
+.fca li b{font-size:14px;overflow-wrap:anywhere}
+.fca li span{grid-column:1;font-size:12px;color:#9f1239}
+.fca li em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;font-weight:700;font-size:12px;color:#fff;background:#e11d48;border-radius:999px;padding:3px 9px;white-space:nowrap}
+.fca-more{margin-top:8px;background:none;border:0;color:#be123c;font-weight:700;padding:4px 0;cursor:pointer}
+[data-theme="dark"] .fca{background:#2a0a14;border-color:#7f1d3a;color:#ffe4e6}
+[data-theme="dark"] .fca p,[data-theme="dark"] .fca li span{color:#fda4af}
+[data-theme="dark"] .fca li button{background:#3b0d1c;border-color:#7f1d3a}
+[data-theme="dark"] .fca-more{color:#fda4af}
+/* Morning digest card (Friend > My account) */
+.md-card{display:grid;gap:8px}
+.md-card h2{font-size:16px;margin:0}
+.md-card form{display:grid;gap:8px}
+.md-card label{display:grid;gap:4px;font-weight:600}
+.md-pilot{font-size:13px;background:#fef9c3;border-radius:10px;padding:6px 10px;color:#713f12}
+[data-theme="dark"] .md-pilot{background:#3a2f05;color:#fde68a}

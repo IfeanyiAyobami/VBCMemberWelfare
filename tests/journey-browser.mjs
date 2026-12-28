@@ -388,9 +388,15 @@ export async function runJourneyBrowser(page, origin) {
   await page.setViewportSize({width:1440,height:1000});
   async function todayPage(){await page.goto(origin+'/followups');await page.getByRole('heading',{name:'Today’s care'}).waitFor();}
   for(const [label,view,stage] of [['Ready to join','membership','eligible'],['Awaiting a friend','visitors','unassigned'],['Overdue','all','overdue']]){
-    const response=page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname==='/api/journey'&&u.searchParams.get('view')===view&&u.searchParams.get('stage')===stage;});
+    // A metric may be clicked while the page is still settling from the previous
+    // visit; wait for the matching request and click once more if it never starts.
+    const matching=r=>{const u=new URL(r.url());return u.pathname==='/api/journey'&&u.searchParams.get('view')===view&&u.searchParams.get('stage')===stage;};
+    await page.waitForLoadState('networkidle').catch(()=>{});
+    let response=page.waitForResponse(matching,{timeout:15000}).catch(()=>null);
     await page.getByRole('button',{name:new RegExp('^'+label)}).click();
-    assert.equal((await response).status(),200,'Metric opens a matching server filter');
+    let got=await response;
+    if(!got){response=page.waitForResponse(matching,{timeout:15000});await page.getByRole('button',{name:new RegExp('^'+label)}).click();got=await response;}
+    assert.equal(got.status(),200,'Metric opens a matching server filter');
     if(stage==='eligible')await page.getByLabel('Membership queue').selectOption('eligible');
     if(stage==='unassigned')await page.locator('.vj-person-row').first().waitFor({state:'hidden'});
     if(stage==='overdue')assert.equal(await page.getByLabel('Today queue').inputValue(),'overdue');

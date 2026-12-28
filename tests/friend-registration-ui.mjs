@@ -40,7 +40,10 @@ const compile = async (src, out) => {
     .replaceAll('"./JourneyCelebrationDates"', '"./.friend-dates-test.mjs"')
     .replaceAll('"./MonthDayPicker"', '"./.friend-picker-test.mjs"')
     .replaceAll('"@/lib/journey/model"', '"./src/lib/journey/model.ts"')
-    .replaceAll('"@/lib/journey/intake"', '"./src/lib/journey/intake.ts"');
+    .replaceAll('"@/lib/journey/intake"', '"./src/lib/journey/intake.ts"')
+    // v4.22: the phone Reports screen is checked in the browser suite.
+    .replace('import ReportsPhone from "./journey/ReportsPhone";', "const ReportsPhone=()=>null;")
+    .replace('import { usePhone } from "./office/OfficePhone";', "const usePhone=()=>false;");
   const p = new URL("../" + out, import.meta.url);
   files.push(p);
   await writeFile(p, code);

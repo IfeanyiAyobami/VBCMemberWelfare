@@ -1,16 +1,20 @@
 name: Application checks
+# Runs on every push except the release branch (release.yml calls this file
+# itself before promoting), on pull requests, and when called by release.yml.
 on:
   push:
+    branches-ignore: [release]
   pull_request:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
@@ -21,22 +25,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm run test:reliability
-      - run: npm run test:members
-      - run: npm run test:care-db
-      - run: npm run test:guest-db
-      - run: npm run test:gateway
-      - run: npm run test:gateway-db
-      - run: npm run test:journey
-      - run: npm run test:journey:v38
-      - run: npm run test:journey:queues
-      - run: npm run test:v41
-      - run: npm run test:whatsapp
-      - run: npm run test:home-cell
-      - run: npm run test:home-cell:review-fixes
-      - run: npm run test:home-cell:corrected-directory
-      - run: npm run test:home-cell:accounts
-      - run: npm run test:home-cell:onboarding
+      # Every "test:*" script in package.json plus "npm test" (tools/run-tests.mjs).
+      - run: npm run test:all
       - run: php -l wordpress/vbc-membership-059/vbc-membership-059.php
       - run: php tests/membership-bridge-059.php
       - run: node tests/backup-059.mjs
@@ -52,5 +42,7 @@ jobs:
       - run: node tests/origin-http.mjs
       - run: node tests/auth-integration.mjs --gateway-only
       - run: npx playwright install --with-deps chromium
+      - run: npm run test:form-fields
+      - run: npm run test:member-portal:browser
       - run: npm run test:home-cell:browser
       - run: npm audit --omit=dev --audit-level=high

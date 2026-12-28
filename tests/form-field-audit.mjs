@@ -268,6 +268,7 @@ try {
         else if (a.inputmode === "tel") value = "08015550123";
         else if (a.inputmode === "email") value = "user@example.test";
         else if (a.inputmode === "url") value = "https://example.test";
+        if (a.pattern === "[0-9]{6}") value = "048123";
         if (a.pattern === "[a-z0-9_]+") value = "fixture_1";
         if (a.pattern === "[a-zA-Z_]{2,10}") value = "en_GB";
         if (a.maxlength) value = value.slice(0, Number(a.maxlength));

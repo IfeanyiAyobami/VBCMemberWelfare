@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vine Branch Member Care</title><meta name="theme-color" content="#000956">
+<style>html,body{margin:0;height:100%;background:#000956;color:#fff;font:16px system-ui,sans-serif;display:grid;place-items:center}</style>
+</head><body><p>Opening…</p>
+<script>
+// Each part of the app remembers itself here (no personal data), so the home-screen icon opens the right place.
+var home = "/";
+try { var v = localStorage.getItem("vbc-app-home"); if (v && /^\/[a-z0-9\-\/]*$/.test(v)) home = v; } catch (e) {}
+location.replace(home);
+</script></body></html>

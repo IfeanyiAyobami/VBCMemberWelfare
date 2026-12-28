@@ -2338,7 +2338,7 @@
   #care-app .office-agenda .vbc-upcoming-art:not(:has(img)) .vbc-upcoming-date {top:50%;right:50%;transform:translate(50%,-50%)}
   #care-app .vbc-overview .vbc-metric-content {grid-template-rows:minmax(34px,auto) 38px auto}
   #care-app .vbc-overview .vbc-metric-content > :is(span,small) {white-space:normal;overflow-wrap:anywhere;overflow:visible;letter-spacing:normal;font-size:12px}
-  #care-app .vbc-overview .vbc-overview-hero {background-image:linear-gradient(90deg,#04083cf7,#0b0e4de6 50%,#090d43aa),url("/assets/vine-branch-building.jpg")}
+  #care-app .vbc-overview .vbc-overview-hero {background-image:linear-gradient(90deg,#04083cf7,#0b0e4de6 50%,#090d43aa),url("/assets/vine-branch-building.webp")}
   #care-app .vbc-quick-grid > a b {font-size:0}
   #care-app .vbc-quick-grid > a b::after {content:"→";font:600 16px Arial,sans-serif}
   #care-app .office-agenda .vbc-upcoming-art img {position:absolute;inset:0}

@@ -1,6 +1,6 @@
 {
   "name": "vbc-member-care-frontend",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "private": true,
   "type": "module",
   "description": "VBC Member Care v4.16.0 — approved mobile glass design and floating navigation",
@@ -55,7 +55,16 @@
     "test:care-import": "node tests/care-import-helper.mjs",
     "test:home-cell:attendance-preservation": "node tests/home-cell-attendance-preservation-database.mjs && node --experimental-strip-types tests/home-cell-attendance-register.mjs",
     "test:mobile-dock": "node tests/mobile-dock.mjs",
-    "test:mobile-leader-navigation": "node --loader ./tests/resolve-ui.mjs tests/mobile-leader-navigation.mjs"
+    "test:mobile-leader-navigation": "node --loader ./tests/resolve-ui.mjs tests/mobile-leader-navigation.mjs",
+    "test:reconciliation": "node tests/reconciliation-060.mjs",
+    "test:form-fields": "node tests/form-field-audit.mjs",
+    "test:member-portal:browser": "node tests/member-portal-browser.mjs",
+    "test:all": "node tools/run-tests.mjs",
+    "test:reliability-privacy": "node --experimental-strip-types tests/reliability-privacy-061.mjs",
+    "test:leader-outbox": "node --experimental-strip-types --loader ./tests/resolve-ts.mjs tests/leader-outbox.mjs",
+    "test:qr": "node --experimental-strip-types tests/qr.mjs",
+    "test:friend-digest": "node tests/friend-digest.mjs",
+    "test:leader-lang": "node --experimental-strip-types tests/leader-lang.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

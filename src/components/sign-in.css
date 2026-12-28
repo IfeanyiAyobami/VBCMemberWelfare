@@ -65,7 +65,7 @@
 }
 .vsi-photo {
   z-index: -2;
-  background: url("/assets/vine-branch-building.jpg") 31vw 0 / auto 100%
+  background: url("/assets/vine-branch-building.webp") 31vw 0 / auto 100%
     no-repeat;
   mask-image: linear-gradient(90deg, transparent 32%, #0007 62%, #000 92%);
 }

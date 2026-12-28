@@ -145,10 +145,20 @@ export default function CareApp({ staff }: { staff: StaffIdentity }) {
       const label = document.createElement("p");
       label.className = "office-preview-label";
       label.textContent = "Preview tools · sample data";
+      if (!nav?.querySelector('a[href="/guest-poster"]')) {
+        const poster = document.createElement("a");
+        poster.href = "/guest-poster"; poster.className = "nav-item"; poster.textContent = "Guest QR poster";
+        group.before(poster);
+      }
       if (staff.role === "administrator" && !nav?.querySelector('a[href="/reconciliation"]')) {
         const link = document.createElement("a");
         link.href="/reconciliation"; link.className="nav-item"; link.textContent="Data reconciliation";
         group.before(link);
+        for (const [href, text] of [["/privacy", "Data protection"], ["/health", "App health"]]) {
+          const extra = document.createElement("a");
+          extra.href = href; extra.className = "nav-item"; extra.textContent = text;
+          group.before(extra);
+        }
       }
       group.replaceWith(label, ...Array.from(group.querySelectorAll("a.nav-item")));
     }

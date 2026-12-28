@@ -1,0 +1,60 @@
+/* Church Office admin screens: App health, Data protection. Built on links.css. */
+.ah-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:4px 0 16px}
+.ah-stats>div{background:var(--surface,#fff);border:1px solid var(--line,#e5e7eb);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.ah-stats b{font-size:26px;line-height:1.1}
+.ah-stats span{font-size:13px;color:var(--muted,#6b7280)}
+.ah-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.ah-list li{background:var(--surface,#fff);border:1px solid var(--line,#e5e7eb);border-radius:14px;padding:12px 14px;min-width:0}
+.ah-top{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.ah-kind{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#eef2ff;color:#3730a3}
+.ah-kind.ah-render{background:#fee2e2;color:#991b1b}
+.ah-seen{font-size:13px;color:var(--muted,#6b7280)}
+.ah-msg{margin:8px 0 4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;overflow-wrap:anywhere}
+.ah-meta{margin:0;font-size:12px;color:var(--muted,#6b7280);overflow-wrap:anywhere}
+.ah-empty{padding:18px;border:1px dashed var(--line,#d1d5db);border-radius:14px;text-align:center}
+.rl-actions button[aria-pressed="true"]{font-weight:700}
+[data-theme="dark"] .ah-stats>div,[data-theme="dark"] .ah-list li{background:#151a2e;border-color:#2a3150}
+[data-theme="dark"] .ah-kind{background:#272f5a;color:#c7d2fe}
+[data-theme="dark"] .ah-kind.ah-render{background:#4c1d1d;color:#fecaca}
+@media (max-width:600px){.ah-stats{grid-template-columns:1fr 1fr 1fr;gap:8px}.ah-stats b{font-size:20px}.ah-stats>div{padding:10px}}
+/* Crash screen (src/app/error.tsx) */
+.app-crash{max-width:520px;margin:12vh auto;padding:24px;text-align:center}
+.app-crash h1{font-size:24px;margin:0 0 10px}
+.app-crash-actions{display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+/* Data protection */
+.pv-card{background:var(--surface,#fff);border:1px solid var(--line,#e5e7eb);border-radius:16px;padding:16px;display:grid;gap:10px;min-width:0}
+.pv-card h2{font-size:18px;margin:0}
+.pv-card label{display:grid;gap:6px;font-weight:600}
+.pv-card label small{font-weight:400;color:var(--muted,#6b7280)}
+.pv-danger{border-color:#fca5a5}
+.pv-list,.pv-log{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.pv-log li{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--line,#e5e7eb)}
+.pv-log li:first-child{border-top:0}
+.pv-log small,.pv-note{color:var(--muted,#6b7280);font-size:13px}
+.pv-erase{background:#b91c1c;color:#fff;border:0;border-radius:10px;padding:12px 16px;font-weight:700}
+.pv-erase:disabled{opacity:.45}
+.pv-done{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:10px 12px}
+[data-theme="dark"] .pv-card{background:#151a2e;border-color:#2a3150}
+[data-theme="dark"] .pv-danger{border-color:#7f1d1d}
+[data-theme="dark"] .pv-done{background:#052e1f;border-color:#065f46}
+/* Guest QR poster */
+.gp{display:grid;gap:20px;grid-template-columns:minmax(0,1fr);justify-items:center}
+.gp-controls{width:100%}
+.gp-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.gp-print{background:#000956;color:#fff;border:0;border-radius:10px;padding:11px 16px;font-weight:700}
+.gp-print:disabled{opacity:.45}
+.gp-poster{width:min(100%,560px);aspect-ratio:210/297;background:#fff;color:#000956;border-radius:18px;box-shadow:0 10px 40px #0009561f;padding:6% 8%;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2%;box-sizing:border-box}
+.gp-logo{width:16%;height:auto}
+.gp-church{margin:0;font-weight:700;letter-spacing:.18em;font-size:clamp(11px,2.4vw,15px);color:#ed1c24}
+.gp-poster h2{margin:0;font-family:Anton,Poppins,sans-serif;font-weight:400;font-size:clamp(26px,7vw,46px);line-height:1.05}
+.gp-qr{width:62%;aspect-ratio:1;margin:2% 0}
+.gp-qr svg{width:100%;height:100%;display:block}
+.gp-line{margin:0;font-size:clamp(13px,2.8vw,18px);line-height:1.35;color:#1f2559}
+.gp-url{margin:auto 0 0;font-size:clamp(11px,2.2vw,14px);color:#5b6190;overflow-wrap:anywhere}
+@media print{
+  @page{size:A4;margin:0}
+  body *{visibility:hidden}
+  .gp-poster,.gp-poster *{visibility:visible}
+  .gp-poster{position:fixed;inset:0;width:100%;height:100%;border-radius:0;box-shadow:none;padding:14mm 18mm}
+  .gp-church{font-size:16pt}.gp-poster h2{font-size:48pt}.gp-line{font-size:18pt}.gp-url{font-size:13pt}
+}

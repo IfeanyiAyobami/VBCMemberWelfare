@@ -3,6 +3,18 @@
 import { useTheme } from "../useTheme";
 import ScreenTheme from "@/components/ScreenTheme";
 import LeaderInbox from "./LeaderInbox";
+import { LANGS, loadLang, saveLang, setLeaderLang, t, twoLines, type Lang } from "@/lib/home-cell/leader-lang";
+import {
+  clearReports,
+  dropReport,
+  isNetworkError,
+  loadReports,
+  queueReport,
+  sendReport,
+  updateReport,
+  type LeaderItem,
+  type QueuedReport,
+} from "@/lib/home-cell/leader-outbox";
 import { greetingName } from "@/lib/home-cell/greeting-name";
 import { VerifyMember, useMemberChecks } from "./MemberVerification";
 import { useMonthlyReport } from "./useMonthlyReport";
@@ -95,7 +107,8 @@ type Screen =
   | { name: "overview" }
   | { name: "areaReport"; month: string }
   | { name: "editCell"; cellId: string }
-  | { name: "addPerson" };
+  | { name: "addPerson" }
+  | { name: "lang" };
 
 const KIND_LABEL: Record<Kind, string> = {
   offering: "Offering",
@@ -168,6 +181,33 @@ export default function LeaderApp() {
     [pickerOpen, setPickerOpen] = useState(false);
 
   const toggleTheme = () => setDark(!dark);
+  const [notice, setNotice] = useState("");
+  /* v4.22: Yorùbá / Pidgin labels (draft wording, see leader-lang.ts). */
+  const [lang, setLangState] = useState<Lang>("en");
+  useEffect(() => setLangState(loadLang()), []);
+  setLeaderLang(lang);
+  const setLang = (l: Lang) => {
+    saveLang(l);
+    setLangState(l);
+  };
+  const tl = (en: React.ReactNode, key: string) => {
+    if (lang === "en") return en;
+    const [a, b] = twoLines(t(key));
+    return b ? (
+      <>
+        {a}
+        <br />
+        {b}
+      </>
+    ) : (
+      a
+    );
+  };
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(""), 8000);
+    return () => clearTimeout(t);
+  }, [notice]);
   // v4.21: phones and tablets get the Church Office / Follow Through phone look (28 Dec 2026).
   const phone = usePhone();
 
@@ -244,6 +284,107 @@ export default function LeaderApp() {
             : e.message
           : "Something went wrong. Please try again.",
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+  /* v4.22: reports typed without network wait on this phone and send themselves. */
+  const [queued, setQueued] = useState<QueuedReport[]>([]);
+  const [sending, setSending] = useState(false);
+  const flushing = useRef(false);
+  const userKey = data?.userId || "";
+  // Only replace the list when it really changed, so a retry never loops.
+  const refreshQueued = useCallback(() => {
+    const next = loadReports(userKey);
+    setQueued((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
+  }, [userKey]);
+  useEffect(() => refreshQueued(), [refreshQueued]);
+  const flush = useCallback(async () => {
+    if (!userKey || flushing.current || navigator.onLine === false) return;
+    const items = loadReports(userKey);
+    if (!items.some((i) => !i.error)) return;
+    flushing.current = true;
+    setSending(true);
+    let sent = 0;
+    try {
+      const params = new URLSearchParams({ from: addDays(todayIso(), -63), to: addDays(todayIso(), 8) });
+      const fresh = async () => {
+        const r = await fetch("/api/home-cell/workspace?" + params, { cache: "no-store" });
+        if (!r.ok) throw Error("Couldn't load your cell. It will try again.");
+        return (await r.json()) as WorkspaceData;
+      };
+      const raw = async (body: Record<string, unknown>) => {
+        const r = await fetch("/api/home-cell/workspace", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const x = await r.json().catch(() => ({}));
+        if (!r.ok) throw Error(plainError(String(x.message || "")));
+        return x.result;
+      };
+      let d = await fresh();
+      for (const item of items) {
+        if (item.error) continue;
+        try {
+          await sendReport(item, d, raw);
+          dropReport(userKey, item.id);
+          sent++;
+          d = await fresh();
+        } catch (e) {
+          if (isNetworkError(e)) break;
+          updateReport(userKey, item.id, { error: e instanceof Error ? e.message : "Couldn't send." });
+        }
+      }
+    } catch {
+      /* Network still down: try again later. */
+    } finally {
+      flushing.current = false;
+      setSending(false);
+      refreshQueued();
+      if (sent) void load();
+    }
+  }, [userKey, refreshQueued, load]);
+  const pendingKey = queued.filter((q) => !q.error).map((q) => q.id).join(",");
+  useEffect(() => {
+    if (!pendingKey) return;
+    const retry = () => void flush();
+    const t = setInterval(retry, 30_000);
+    addEventListener("online", retry);
+    retry();
+    return () => {
+      clearInterval(t);
+      removeEventListener("online", retry);
+    };
+  }, [pendingKey, flush]);
+  /** Like run(), but a report that can't reach the server waits on this phone. */
+  async function runOrQueue(
+    item: LeaderItem & { cellId: string; date: string; label: string },
+    fn: () => Promise<void>,
+    after: () => void,
+  ) {
+    if (busy) return;
+    const keep = () => {
+      try {
+        queueReport(userKey, item);
+        refreshQueued();
+        after();
+        setError("");
+        setNotice(t("Saved on this phone. It will send by itself when you're back online."));
+      } catch {
+        setError("No network, and this phone couldn't keep the report. Please try again when you're connected.");
+      }
+    };
+    if (navigator.onLine === false) return keep();
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+      await load();
+      after();
+    } catch (e) {
+      if (isNetworkError(e)) keep();
+      else setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -382,7 +523,7 @@ export default function LeaderApp() {
           <span>
             <small>{sub}</small>
             <h1 className="lx-hello-h" data-long={myName.length > 12 || undefined}>
-              {greeting()}
+              {t(greeting())}
               {myName ? `, ${myName}` : ""}
             </h1>
           </span>
@@ -411,7 +552,9 @@ export default function LeaderApp() {
   );
   const coord = coordinators(myCells[0]?.area_id || myAreas[0])[0];
   async function signOut() {
+    if (queued.length && !window.confirm(`${queued.length} report${queued.length === 1 ? " is" : "s are"} still waiting to send. Sign out and delete ${queued.length === 1 ? "it" : "them"} from this phone?`)) return;
     const r = await fetch("/api/auth/logout", { method: "POST" });
+    if (r.ok) clearReports(userId);
     if (r.ok) location.assign("/home-cell/login");
     else {
       setError("Sign-out failed. Please retry.");
@@ -422,16 +565,71 @@ export default function LeaderApp() {
     <button className="lx-helpbar" onClick={() => go({ name: "help" })}>
       <Icon n="phone" s={20} />
       <span>
-        Stuck? <b>Call your Coordinator</b>
+        {t("Stuck?")} <b>{t("Call your Coordinator")}</b>
       </span>
     </button>
   );
-  const Alert = () =>
-    error ? (
-      <p className="lx-alert" role="alert">
-        {error}
-      </p>
-    ) : null;
+  const Alert = () => (
+    <>
+      {error ? (
+        <p className="lx-alert" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p className="lx-note-ok" role="status">
+          {notice}
+        </p>
+      ) : null}
+      {queued.length > 0 && (
+        <div className="lx-outbox" role="status">
+          <div className="lx-outbox-head">
+            <Icon n="send" s={18} />
+            <b>
+              {queued.length} report{queued.length === 1 ? "" : "s"} waiting to send
+            </b>
+            <button
+              type="button"
+              className="lx-outbox-send"
+              disabled={sending}
+              onClick={() => {
+                for (const q of queued) if (q.error) updateReport(userKey, q.id, { error: null });
+                refreshQueued();
+                void flush();
+              }}
+            >
+              {sending ? "Sending…" : t("Send now")}
+            </button>
+          </div>
+          <ul>
+            {queued.map((q) => (
+              <li key={q.id}>
+                <span>{q.label}</span>
+                {q.error ? (
+                  <>
+                    <small className="lx-outbox-err">{q.error}</small>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm("Delete this report from this phone? It was not sent.")) {
+                          dropReport(userKey, q.id);
+                          refreshQueued();
+                        }
+                      }}
+                    >
+                      Discard
+                    </button>
+                  </>
+                ) : (
+                  <small>{t("Saved on this phone")}</small>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
   const one = myCells.length === 1 ? myCells[0] : null;
   const Tabs = () => phone ? (
     <FollowDock
@@ -440,51 +638,52 @@ export default function LeaderApp() {
       role={isCell && isArea ? "Area Leader + Cell Leader" : isArea ? `${areaName(myAreas[0])} · Area Leader` : `${myCells[0]?.name || "Your cell"} · Cell Leader`}
       onSignOut={() => void signOut()}
       tabs={[
-        { key: "week", icon: "home", label: "This week", on: screen.name === "home", onClick: () => { setTab("week"); go({ name: "home" }); } },
-        { key: "people", icon: "people", label: isCell ? "My people" : "Cells", on: ["people", "cells", "addPerson"].includes(screen.name), onClick: () => { setTab("people"); go({ name: isCell ? "people" : "cells" }); } },
-        { key: "history", icon: "history", label: "History", on: screen.name === "history", badge: isArea ? reviewQueue.length : 0, onClick: () => go({ name: "history", area: !isCell && isArea }) },
+        { key: "week", icon: "home", label: t("This week"), on: screen.name === "home", onClick: () => { setTab("week"); go({ name: "home" }); } },
+        { key: "people", icon: "people", label: isCell ? t("My people") : t("Cells"), on: ["people", "cells", "addPerson"].includes(screen.name), onClick: () => { setTab("people"); go({ name: isCell ? "people" : "cells" }); } },
+        { key: "history", icon: "history", label: t("History"), on: screen.name === "history", badge: isArea ? reviewQueue.length : 0, onClick: () => go({ name: "history", area: !isCell && isArea }) },
       ]}
       actions={[
         ...(one ? [
-          { key: "came", tone: "t-violet", icon: "people", label: <>Who<br />came?</>, onClick: () => go({ name: "attendance", cellId: one.id }) },
-          { key: "visitor", tone: "t-amber", icon: "plus", label: <>Add a<br />visitor</>, onClick: () => go({ name: "visitors", cellId: one.id }) },
-          { key: "money", tone: "t-green", icon: "card", label: <>Record<br />money</>, onClick: () => go({ name: "money", cellId: one.id, kind: "offering" }) },
-          { key: "photos", tone: "t-blue", icon: "cal", label: <>Add<br />photos</>, onClick: () => go({ name: "photos", cellId: one.id }) },
-          { key: "send", tone: "t-pink", icon: "check", label: <>Check<br />&amp; send</>, onClick: () => go({ name: "send", cellId: one.id }) },
-          { key: "none", tone: "t-grey", icon: "close", label: <>No meeting<br />this week</>, onClick: () => go({ name: "noMeeting", cellId: one.id, date: currentWeek(one).date }) },
+          { key: "came", tone: "t-violet", icon: "people", label: tl(<>Who<br />came?</>, "Who came?"), onClick: () => go({ name: "attendance", cellId: one.id }) },
+          { key: "visitor", tone: "t-amber", icon: "plus", label: tl(<>Add a<br />visitor</>, "Add a visitor"), onClick: () => go({ name: "visitors", cellId: one.id }) },
+          { key: "money", tone: "t-green", icon: "card", label: tl(<>Record<br />money</>, "Record money"), onClick: () => go({ name: "money", cellId: one.id, kind: "offering" }) },
+          { key: "photos", tone: "t-blue", icon: "cal", label: tl(<>Add<br />photos</>, "Add photos"), onClick: () => go({ name: "photos", cellId: one.id }) },
+          { key: "send", tone: "t-pink", icon: "check", label: tl(<>Check<br />&amp; send</>, "Check & send"), onClick: () => go({ name: "send", cellId: one.id }) },
+          { key: "none", tone: "t-grey", icon: "close", label: tl(<>No meeting<br />this week</>, "No meeting this week"), onClick: () => go({ name: "noMeeting", cellId: one.id, date: currentWeek(one).date }) },
         ] : isCell ? [
-          { key: "week", tone: "t-violet", icon: "home", label: <>Record a<br />week</>, onClick: () => go({ name: "home" }) },
+          { key: "week", tone: "t-violet", icon: "home", label: tl(<>Record a<br />week</>, "Record a week"), onClick: () => go({ name: "home" }) },
         ] : []),
-        ...(isArea && reviewQueue[0] ? [{ key: "review", tone: "t-violet", icon: "check", label: <>Review<br />reports</>, onClick: () => go({ name: "review", meetingId: reviewQueue[0].id }) }] : []),
+        ...(isArea && reviewQueue[0] ? [{ key: "review", tone: "t-violet", icon: "check", label: tl(<>Review<br />reports</>, "Review reports"), onClick: () => go({ name: "review", meetingId: reviewQueue[0].id }) }] : []),
         ...(isArea && extras.ready ? [
-          { key: "overview", tone: "t-blue", icon: "grid", label: <>Area<br />overview</>, onClick: () => { setTab("overview"); go({ name: "overview" }); } },
-          { key: "report", tone: "t-green", icon: "chart", label: <>Monthly<br />report</>, onClick: () => { setTab("report"); go({ name: "areaReport", month: previousMonth(today) }); } },
+          { key: "overview", tone: "t-blue", icon: "grid", label: tl(<>Area<br />overview</>, "Area overview"), onClick: () => { setTab("overview"); go({ name: "overview" }); } },
+          { key: "report", tone: "t-green", icon: "chart", label: tl(<>Monthly<br />report</>, "Monthly report"), onClick: () => { setTab("report"); go({ name: "areaReport", month: previousMonth(today) }); } },
         ] : []),
-        ...(isCell ? [{ key: "add", tone: "t-amber", icon: "people", label: <>Add<br />someone</>, onClick: () => go({ name: "addPerson" }) }] : []),
+        ...(isCell ? [{ key: "add", tone: "t-amber", icon: "people", label: tl(<>Add<br />someone</>, "Add someone"), onClick: () => go({ name: "addPerson" }) }] : []),
       ]}
       groups={[
         { title: isCell ? "My cell" : "My area", items: [
-          { key: "week", tone: "t-violet", icon: "home", label: "This week", on: screen.name === "home", onClick: () => go({ name: "home" }) },
-          ...(isCell ? [{ key: "people", tone: "t-blue", icon: "people", label: "My people", on: screen.name === "people", onClick: () => go({ name: "people" }) }] : []),
+          { key: "week", tone: "t-violet", icon: "home", label: t("This week"), on: screen.name === "home", onClick: () => go({ name: "home" }) },
+          ...(isCell ? [{ key: "people", tone: "t-blue", icon: "people", label: t("My people"), on: screen.name === "people", onClick: () => go({ name: "people" }) }] : []),
           { key: "history", tone: "t-amber", icon: "history", label: isCell ? "My sent reports" : "Reports by week", onClick: () => go({ name: "history", area: !isCell && isArea }) },
-          ...(isCell ? [{ key: "money", tone: "t-green", icon: "card", label: "Cell money", onClick: () => go({ name: "cellMoney" }) }] : []),
+          ...(isCell ? [{ key: "money", tone: "t-green", icon: "card", label: t("Cell money"), onClick: () => go({ name: "cellMoney" }) }] : []),
         ] },
         ...(isArea ? [{ title: "Area", items: [
-          { key: "cells", tone: "t-blue", icon: "grid", label: "Cells", on: screen.name === "cells", onClick: () => go({ name: "cells" }) },
-          ...(reviewQueue[0] ? [{ key: "review", tone: "t-violet", icon: "check", label: "Reports waiting for you", badge: reviewQueue.length, onClick: () => go({ name: "review", meetingId: reviewQueue[0].id }) }] : []),
+          { key: "cells", tone: "t-blue", icon: "grid", label: t("Cells"), on: screen.name === "cells", onClick: () => go({ name: "cells" }) },
+          ...(reviewQueue[0] ? [{ key: "review", tone: "t-violet", icon: "check", label: t("Reports waiting for you"), badge: reviewQueue.length, onClick: () => go({ name: "review", meetingId: reviewQueue[0].id }) }] : []),
           ...(extras.ready ? [
-            { key: "overview", tone: "t-green", icon: "chart", label: "Area overview", onClick: () => { setTab("overview"); go({ name: "overview" }); } },
-            { key: "report", tone: "t-amber", icon: "history", label: "Monthly area report", onClick: () => { setTab("report"); go({ name: "areaReport", month: previousMonth(today) }); } },
+            { key: "overview", tone: "t-green", icon: "chart", label: t("Area overview"), onClick: () => { setTab("overview"); go({ name: "overview" }); } },
+            { key: "report", tone: "t-amber", icon: "history", label: t("Monthly area report"), onClick: () => { setTab("report"); go({ name: "areaReport", month: previousMonth(today) }); } },
           ] : []),
-          { key: "checkon", tone: "t-pink", icon: "people", label: "People to check on", onClick: () => go({ name: "checkOn" }) },
+          { key: "checkon", tone: "t-pink", icon: "people", label: t("People to check on"), onClick: () => go({ name: "checkOn" }) },
         ] }] : []),
         { title: "Church", items: [
-          { key: "services", tone: "t-blue", icon: "check", label: "Service attendance", onClick: () => go({ name: "services" }) },
-          ...(coord?.phone ? [{ key: "coord", tone: "t-green", icon: "phone", label: "Call my Coordinator", onClick: () => { location.href = "tel:" + coord.phone; } }] : []),
+          { key: "services", tone: "t-blue", icon: "check", label: t("Service attendance"), onClick: () => go({ name: "services" }) },
+          ...(coord?.phone ? [{ key: "coord", tone: "t-green", icon: "phone", label: t("Call my Coordinator"), onClick: () => { location.href = "tel:" + coord.phone; } }] : []),
         ] },
         { title: "Help & account", items: [
-          { key: "help", tone: "t-violet", icon: "help", label: "How to use this app", on: screen.name === "help", onClick: () => { setTab("help"); go({ name: "help" }); } },
-          ...(data?.pinLogin ? [{ key: "pin", tone: "t-grey", icon: "lock", label: "Change my PIN", onClick: () => go({ name: "pin" }) }] : []),
+          { key: "help", tone: "t-violet", icon: "help", label: t("How to use this app"), on: screen.name === "help", onClick: () => { setTab("help"); go({ name: "help" }); } },
+          ...(data?.pinLogin ? [{ key: "pin", tone: "t-grey", icon: "lock", label: t("Change my PIN"), onClick: () => go({ name: "pin" }) }] : []),
+          { key: "lang", tone: "t-blue", icon: "help", label: `${t("Language")} · ${LANGS.find((x) => x.id === lang)?.native}`, on: screen.name === "lang", onClick: () => go({ name: "lang" }) },
         ] },
       ]}
     />
@@ -1227,6 +1426,7 @@ export default function LeaderApp() {
     go,
     back,
     run,
+    runOrQueue,
     post,
     ensureMeeting,
     currentWeek,
@@ -1487,14 +1687,17 @@ export default function LeaderApp() {
             className="lx-btn lx-primary"
             disabled={busy}
             onClick={() =>
-              run(async () => {
-                await post({
-                  action: "no_meeting",
-                  cell_id: cell.id,
-                  meeting_date: s.date,
-                });
-                go({ name: "sent", cellId: cell.id, noMeeting: true });
-              })
+              runOrQueue(
+                { kind: "no_meeting", cellId: cell.id, date: s.date, label: `No meeting · ${shortDate(s.date)} · ${cell.name}` },
+                async () => {
+                  await post({
+                    action: "no_meeting",
+                    cell_id: cell.id,
+                    meeting_date: s.date,
+                  });
+                },
+                () => go({ name: "sent", cellId: cell.id, noMeeting: true }),
+              )
             }
           >
             <Icon n="send" s={20} /> Tell my Coordinator
@@ -1689,6 +1892,30 @@ export default function LeaderApp() {
           </span>
           <Icon n="next" s={20} />
         </button>
+      </>
+    );
+  } else if (s.name === "lang") {
+    body = (
+      <>
+        <Header sub={myName || "Leader"} back={t("This week")} onBack={() => go({ name: "home" })} title={t("Language")} />
+        <div className="lx-card lx-lang" role="radiogroup" aria-label="Language">
+          {LANGS.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              role="radio"
+              aria-checked={lang === l.id}
+              className={"lx-lang-opt" + (lang === l.id ? " on" : "")}
+              onClick={() => setLang(l.id)}
+            >
+              <b>{l.native}</b>
+              {l.native !== l.name && <small>{l.name}</small>}
+            </button>
+          ))}
+        </div>
+        <p className="lx-small">
+          Buttons and main labels change. Names, messages and reports stay as written. The Yorùbá and Pidgin words are new; tell your Coordinator if any sound wrong.
+        </p>
       </>
     );
   } else if (s.name === "checkOn") {
@@ -2069,6 +2296,11 @@ type Ctx = {
   go: (s: Screen) => void;
   back: (c: Cell) => void;
   run: (fn: () => Promise<void>) => Promise<void>;
+  runOrQueue: (
+    item: LeaderItem & { cellId: string; date: string; label: string },
+    fn: () => Promise<void>,
+    after: () => void,
+  ) => Promise<void>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   post: (b: Record<string, unknown>) => Promise<any>;
   ensureMeeting: (
@@ -2244,20 +2476,20 @@ function AttendanceScreen({ cell, ctx }: { cell: Cell; ctx: Ctx }) {
                 )
               }
             >
-              <Icon n="check" s={20} /> Everyone came
+              <Icon n="check" s={20} /> {t("Everyone came")}
             </button>
             <p className="lx-count">
-              <b className="c">{n("present")}</b> came ·{" "}
-              <b className="a">{n("absent")}</b> absent
+              <b className="c">{n("present")}</b> {t("came")} ·{" "}
+              <b className="a">{n("absent")}</b> {t("absent")}
               {unmarked ? (
                 <>
                   {" "}
-                  · <b>{unmarked}</b> not marked
+                  · <b>{unmarked}</b> {t("not marked")}
                 </>
               ) : null}
             </p>
           </div>
-          <p className="lx-att-hint">Came · Absent · Not marked.</p>
+          <p className="lx-att-hint">{t("Came · Absent · Not marked.")}</p>
           <div className="lx-card lx-list">
             {people.map((p) => (
               <div className="lx-att" key={p.key}>
@@ -2265,8 +2497,8 @@ function AttendanceScreen({ cell, ctx }: { cell: Cell; ctx: Ctx }) {
                 <b className="lx-an">{p.name}</b>
                 <div className="lx-seg" role="radiogroup" aria-label={p.name}>
                   {[
-                    ["present", "Came", "c"],
-                    ["absent", "Absent", "a"],
+                    ["present", t("Came"), "c"],
+                    ["absent", t("Absent"), "a"],
                   ].map(([v, label, cls]) => {
                     const on = marks[p.key] === v || (v === "present" && marks[p.key] === "late");
                     return (
@@ -2291,25 +2523,29 @@ function AttendanceScreen({ cell, ctx }: { cell: Cell; ctx: Ctx }) {
         <button
           className="lx-btn lx-primary"
           disabled={busy || !people.length || unmarked > 0}
-          onClick={() =>
-            run(async () => {
-              const m = await ensureMeeting(w);
-              await post({
-                action: "attendance",
-                meeting_id: m.id,
-                version: m.version,
-                notes: m.notes || "",
-                rows: people.map((p) =>
-                  p.kind === "member"
-                    ? { member_id: p.id, status: marks[p.key] }
-                    : { visit_id: p.id, status: marks[p.key] },
-                ),
-              });
-              back(cell);
-            })
-          }
+          onClick={() => {
+            const rows = people.map((p) =>
+              p.kind === "member"
+                ? { member_id: p.id, status: marks[p.key] }
+                : { visit_id: p.id, status: marks[p.key] },
+            );
+            void ctx.runOrQueue(
+              { kind: "attendance", rows, cellId: cell.id, date: w.date, label: `Who came? · ${shortDate(w.date)} · ${cell.name}` },
+              async () => {
+                const m = await ensureMeeting(w);
+                await post({
+                  action: "attendance",
+                  meeting_id: m.id,
+                  version: m.version,
+                  notes: m.notes || "",
+                  rows,
+                });
+              },
+              () => back(cell),
+            );
+          }}
         >
-          {unmarked ? `Mark everyone (${unmarked} left)` : "Save"}
+          {unmarked ? `Mark everyone (${unmarked} left)` : t("Save")}
         </button>
       </div>
     </>
@@ -2737,20 +2973,32 @@ function MoneyScreen({
         <button
           className="lx-btn lx-primary"
           disabled={busy || !ok}
-          onClick={() =>
-            run(async () => {
-              const m = await ensureMeeting(w);
-              await post({
-                action: "finance",
-                meeting_id: m.id,
-                version: m.version,
-                kind,
-                amount: Math.round(value * 100) / 100,
+          onClick={() => {
+            const amount = Math.round(value * 100) / 100;
+            void ctx.runOrQueue(
+              {
+                kind: "finance",
+                type: kind as "offering" | "dues" | "expense",
+                amount,
                 description: describe,
-              });
-              back(cell);
-            })
-          }
+                cellId: cell.id,
+                date: w.date,
+                label: `${KIND_LABEL[kind]} ${naira(amount)} · ${shortDate(w.date)} · ${cell.name}`,
+              },
+              async () => {
+                const m = await ensureMeeting(w);
+                await post({
+                  action: "finance",
+                  meeting_id: m.id,
+                  version: m.version,
+                  kind,
+                  amount,
+                  description: describe,
+                });
+              },
+              () => back(cell),
+            );
+          }}
         >
           Save
         </button>

@@ -1450,3 +1450,27 @@
     color: #fff;
   }
 }
+/* v4.22 Leader outbox: reports waiting on this phone */
+.lx-note-ok{margin:8px 0;padding:10px 12px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:14px}
+.lx-outbox{margin:8px 0 12px;padding:12px;border-radius:14px;background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12}
+.lx-outbox-head{display:flex;align-items:center;gap:8px}
+.lx-outbox-head b{flex:1;font-size:14px}
+.lx-outbox-send,.lx-outbox li button{border:0;border-radius:999px;padding:7px 12px;font-weight:600;background:#c2410c;color:#fff;font-size:13px}
+.lx-outbox-send:disabled{opacity:.6}
+.lx-outbox ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.lx-outbox li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:13px;min-width:0}
+.lx-outbox li span{flex:1 1 100%;overflow-wrap:anywhere}
+.lx-outbox li small{color:#9a3412}
+.lx-outbox li .lx-outbox-err{color:#b91c1c;flex:1}
+.lx-outbox li button{background:transparent;color:#b91c1c;border:1px solid #fca5a5;padding:4px 10px}
+[data-theme="dark"] .lx-note-ok{background:#052e1f;border-color:#065f46;color:#a7f3d0}
+[data-theme="dark"] .lx-outbox{background:#2a1708;border-color:#7c2d12;color:#fed7aa}
+[data-theme="dark"] .lx-outbox li small{color:#fdba74}
+[data-theme="dark"] .lx-outbox li .lx-outbox-err{color:#fca5a5}
+/* v4.22 Leader language choice */
+.lx-lang{display:grid;gap:8px;padding:12px}
+.lx-lang-opt{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:52px;padding:0 16px;border-radius:14px;border:1px solid #e3e1f5;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.lx-lang-opt b{font-size:16px}
+.lx-lang-opt small{opacity:.7}
+.lx-lang-opt.on{border-color:#5B4CF0;box-shadow:0 0 0 2px #5B4CF0 inset}
+[data-theme="dark"] .lx-lang-opt{border-color:#2a3150}

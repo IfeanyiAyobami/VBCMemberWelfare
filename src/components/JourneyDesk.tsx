@@ -1,4 +1,5 @@
 "use client";
+import FirstContactAlerts from "./journey/FirstContactAlerts";
 
 import ScreenTheme from "./ScreenTheme";
 import { useTheme } from "./useTheme";
@@ -2248,6 +2249,9 @@ export default function JourneyDesk({
                 <JourneyReports snapshot={snapshot} onPerson={openPerson} />
               ) : (
                 <>
+                  {view === "overview" && snapshot && (caps?.coordinator || caps?.friend) && (
+                    <FirstContactAlerts mode={caps?.coordinator ? "coordinator" : "friend"} onOpen={(id) => openPerson(id)} />
+                  )}
                   {phone && view === "overview" && snapshot && (
                     <CoordinatorToday
                       stats={stats}

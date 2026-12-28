@@ -187,13 +187,13 @@ try {
     const code = (msg.content || msg.textContent).match(/\b\d{6}\b/)[0];
     await fill("code", code === "000000" ? "111111" : "000000");
     await click("Verify code");
-    await page.getByRole("alert").waitFor();
+    await page.getByRole("alert").filter({ hasText: /\S/ }).first().waitFor();
     await fill("code", code);
     await click("Verify code");
     await fill("pin", "1111");
     await fill("confirm", "1111");
     await click(reset ? "Save new PIN" : "Activate my account");
-    await page.getByRole("alert").waitFor();
+    await page.getByRole("alert").filter({ hasText: /\S/ }).first().waitFor();
     await fill("pin", pin);
     await fill("confirm", pin);
     await fit();
@@ -202,7 +202,7 @@ try {
     if (reset) {
       await fill("pin", "0381");
       await click("Sign in");
-      await page.getByRole("alert").waitFor();
+      await page.getByRole("alert").filter({ hasText: /\S/ }).first().waitFor();
     }
     await fill("pin", pin);
     if (idx === 0) await page.getByRole("checkbox").check();
