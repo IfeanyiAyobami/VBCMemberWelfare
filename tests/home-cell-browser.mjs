@@ -1988,14 +1988,21 @@ try {
 
     // ---- No meeting ----
     reset([{ role: "cell_leader", cell_id: cell.id }]);
+    lf.roles.push({ user_id: uid(793), role: "area_leader", area_id: area.id, cell_id: null, name: "Ngozi Area", phone: "+2348035550002" });
     writes.length = 0;
     await page.goto(origin + "/home-cell");
     await page.getByRole("button", { name: "Not meeting this week?" }).click();
     await shot("09-cl-nomeeting");
-    await page.getByRole("button", { name: /Tell my Coordinator/ }).click();
+    // v4.24.2: a reason is required and goes with the report; the button names the Area Leader when there is one.
+    const tell = page.getByRole("button", { name: "Tell my Area Leader" });
+    assert.ok(await page.getByText("Call your Area Leader").count(), "Cell Leaders call their Area Leader first");
+    assert.equal(await tell.isDisabled(), true, "No meeting needs a reason first");
+    await page.getByLabel("Why didn’t you meet?").fill("Heavy rain, the host was away");
+    await tell.click();
     await page.getByRole("heading", { name: "DONE. THANK YOU!" }).waitFor();
     assert.equal(writes[0].action, "no_meeting");
     assert.equal(writes[0].meeting_date, sunday);
+    assert.equal(writes[0].notes, "Heavy rain, the host was away");
     await page.getByRole("button", { name: "Back to This week" }).click();
     await page.getByText("No meeting this week.").waitFor();
     await page.getByRole("button", { name: /Switch to dark mode/ }).click();
@@ -2005,7 +2012,8 @@ try {
     await page.locator(".op-dock").getByRole("button", { name: "Menu", exact: true }).click();
     await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "How to use this app" }).click();
     await shot("12-help");
-    assert.equal(await page.getByRole("link", { name: "Call" }).first().getAttribute("href"), "tel:+2348035550000", "Call your Coordinator uses the saved phone");
+    assert.equal(await page.locator(".lx-card").filter({ hasText: "Your Area Leader" }).getByRole("link", { name: "Call" }).first().getAttribute("href"), "tel:+2348035550002", "Area Leader is listed first for a Cell Leader");
+    assert.equal(await page.locator(".lx-card").filter({ hasText: "Your Coordinator" }).getByRole("link", { name: "Call" }).first().getAttribute("href"), "tel:+2348035550000", "Call your Coordinator uses the saved phone");
     console.log("PASS leader app: No meeting in one tap, dark mode, Call your Coordinator");
 
     // ---- v4.15: record or fix an earlier week; history of sent reports ----

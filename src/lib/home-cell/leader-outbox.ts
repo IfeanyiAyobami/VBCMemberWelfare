@@ -20,7 +20,7 @@ export type LeaderItem =
       rows: ({ member_id: string; status: string } | { visit_id: string; status: string })[];
     }
   | { kind: "finance"; type: "offering" | "dues" | "expense"; amount: number; description: string }
-  | { kind: "no_meeting" };
+  | { kind: "no_meeting"; notes?: string };
 
 export type QueuedReport = LeaderItem & {
   id: string;
@@ -107,7 +107,7 @@ export async function sendReport(
   const w = weekView(data, cell, item.date);
   if (item.kind === "no_meeting") {
     if (w.meeting?.status === "no_meeting") return "already";
-    await post({ action: "no_meeting", cell_id: cell.id, meeting_date: item.date });
+    await post({ action: "no_meeting", cell_id: cell.id, meeting_date: item.date, ...(item.notes ? { notes: item.notes } : {}) });
     return "sent";
   }
   if (item.kind === "finance") {

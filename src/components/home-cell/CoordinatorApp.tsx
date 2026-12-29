@@ -1407,6 +1407,11 @@ export default function CoordinatorApp({
                   <span className="hcx-tt"><b>{c.name}</b><small>{leaderOf(c.id)?.name || "No leader yet"} · {DAYS[new Date(w.date + "T12:00:00").getDay()].slice(0, 3)} {shortDate(w.date)}</small></span>
                   <FollowTag tone={tone(s0[0])}>{label(s0[0], s0[1])}</FollowTag>
                 </span>
+                {w.meeting?.status === "no_meeting" && w.meeting.notes && (
+                  <span className="hcx-report-figs" style={{ gridTemplateColumns: "1fr" }}>
+                    <span><small>Why they didn&rsquo;t meet</small><b>{w.meeting.notes}</b></span>
+                  </span>
+                )}
                 {w.meeting && w.attendance.length > 0 && (
                   <span className="hcx-report-figs">
                     <span><small>Came</small><b>{came(w.attendance)} of {w.attendance.length}</b></span>
@@ -2545,6 +2550,12 @@ export default function CoordinatorApp({
               {m?.status === "no_meeting"
                 ? "The leader said there was no meeting this week."
                 : "No report has been recorded for this week yet."}
+              {m?.status === "no_meeting" && m.notes && (
+                <>
+                  <br />
+                  <b>Reason:</b> {m.notes}
+                </>
+              )}
             </p>
           ) : (
             <>

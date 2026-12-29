@@ -18,6 +18,9 @@ async function handleGET(req: NextRequest) {
   if (r.error) {
     const m = mapV417(r.error.message);
     if (m) return authJSON({ message: m[0] }, m[1]);
+    // Error code only (no names, IDs or query text), so a failing read can be diagnosed from the logs.
+    console.warn(JSON.stringify({ event: "hco_services_read_failed", code: r.error.code || "unknown" }));
+    if (r.error.code === "25006") return authJSON({ message: "Run migration 062 so PIN sign-ins can record church services." }, 503);
     return authJSON({ message: r.error.code === "PGRST202" ? "Run migration 045 to record church services." : "Service attendance unavailable. Try again." }, 503);
   }
   return authJSON(r.data);

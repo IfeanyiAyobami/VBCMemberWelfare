@@ -91,7 +91,7 @@ type Screen =
   | { name: "money"; cellId: string; kind: Kind }
   | { name: "send"; cellId: string }
   | { name: "noMeeting"; cellId: string; date: string }
-  | { name: "sent"; cellId: string; noMeeting?: boolean }
+  | { name: "sent"; cellId: string; noMeeting?: boolean; reason?: string; date?: string }
   | { name: "people"; notice?: string }
   | { name: "verify"; membership: string }
   | { name: "cells" }
@@ -172,6 +172,7 @@ export default function LeaderApp() {
     [busy, setBusy] = useState(false),
     [screen, setScreen] = useState<Screen>({ name: "home" }),
     /* v4.15: the week a Cell Leader chose to record or fix, per cell. Empty = this week. */
+    [noMeetReason, setNoMeetReason] = useState(""),
     [weekOf, setWeekOf] = useState<Record<string, string>>({}),
     [tab, setTab] = useState<
       "week" | "people" | "help" | "overview" | "report"
@@ -552,6 +553,12 @@ export default function LeaderApp() {
     </header>
   );
   const coord = coordinators(myCells[0]?.area_id || myAreas[0])[0];
+  /* v4.24.2: a Cell Leader's first contact is their Area Leader; Area Leaders (and cells without one) go to the Coordinator. */
+  const myAreaLeader = data && isCell
+    ? holders(data, "area_leader", (r) => r.area_id === myCells[0]?.area_id && r.user_id !== userId)[0]
+    : undefined;
+  const helper = myAreaLeader || coord;
+  const helperRole = myAreaLeader ? "Area Leader" : "Coordinator";
   async function signOut() {
     if (queued.length && !window.confirm(`${queued.length} report${queued.length === 1 ? " is" : "s are"} still waiting to send. Sign out and delete ${queued.length === 1 ? "it" : "them"} from this phone?`)) return;
     const r = await fetch("/api/auth/logout", { method: "POST" });
@@ -566,7 +573,7 @@ export default function LeaderApp() {
     <button className="lx-helpbar" onClick={() => go({ name: "help" })}>
       <Icon n="phone" s={20} />
       <span>
-        {t("Stuck?")} <b>{t("Call your Coordinator")}</b>
+        {t("Stuck?")} <b>{t(`Call your ${helperRole}`)}</b>
       </span>
     </button>
   );
@@ -680,7 +687,7 @@ export default function LeaderApp() {
         ] }] : []),
         { title: "Church", items: [
           { key: "services", tone: "t-blue", icon: "check", label: t("Service attendance"), onClick: () => go({ name: "services" }) },
-          ...(coord?.phone ? [{ key: "coord", tone: "t-green", icon: "phone", label: t("Call my Coordinator"), onClick: () => { location.href = "tel:" + coord.phone; } }] : []),
+          ...(helper?.phone ? [{ key: "coord", tone: "t-green", icon: "phone", label: t(`Call my ${helperRole}`), onClick: () => { location.href = "tel:" + helper.phone; } }] : []),
         ] },
         { title: "Help & account", items: [
           { key: "help", tone: "t-violet", icon: "help", label: t("How to use this app"), on: screen.name === "help", onClick: () => { setTab("help"); go({ name: "help" }); } },
@@ -1316,7 +1323,9 @@ export default function LeaderApp() {
             const own = myCells.some((x) => x.id === c.id);
             const sub = [
               own ? "Your cell" : leader?.name || "",
-              w.meeting && w.attendance.length
+              w.meeting?.status === "no_meeting" && w.meeting.notes
+                ? `Why: ${w.meeting.notes}`
+                : w.meeting && w.attendance.length
                 ? `${came(w.attendance)} came`
                 : st.label === "Not sent yet"
                   ? "not sent"
@@ -1674,36 +1683,47 @@ export default function LeaderApp() {
         <p className="lx-lead">
           Did your cell miss its meeting on {longDate(s.date)}?
         </p>
+        <label className="lx-field">
+          Why didn&rsquo;t you meet?
+          <textarea
+            className="lx-input lx-reason"
+            rows={3}
+            maxLength={500}
+            value={noMeetReason}
+            onChange={(e) => setNoMeetReason(e.target.value)}
+            placeholder="For example: heavy rain, the host travelled, church programme"
+          />
+        </label>
         <p className="lx-small lx-muted" style={{ margin: 0 }}>
-          Tap the button below. Your Coordinator will see <b>No meeting</b> for
-          this week.
+          Your {helperRole}{myAreaLeader ? " and the Coordinator" : ""} will see <b>No meeting</b> and your reason. You can undo
+          it before the deadline or during a reopened week.
         </p>
-        <div className="lx-card lx-soft">
-          <p className="lx-small" style={{ margin: 0 }}>
-            This week will show <b>No meeting</b>, not “missing”. You can undo
-            it before the deadline or during a reopened week.
-          </p>
-        </div>
         <div className="lx-stick">
           <button
             className="lx-btn lx-primary"
-            disabled={busy}
-            onClick={() =>
+            disabled={busy || noMeetReason.trim().length < 3}
+            onClick={() => {
+              const notes = noMeetReason.trim();
               runOrQueue(
-                { kind: "no_meeting", cellId: cell.id, date: s.date, label: `No meeting · ${shortDate(s.date)} · ${cell.name}` },
+                { kind: "no_meeting", notes, cellId: cell.id, date: s.date, label: `No meeting · ${shortDate(s.date)} · ${cell.name}` },
                 async () => {
                   await post({
                     action: "no_meeting",
                     cell_id: cell.id,
                     meeting_date: s.date,
+                    notes,
                   });
                 },
-                () => go({ name: "sent", cellId: cell.id, noMeeting: true }),
-              )
-            }
+                () => {
+                  setNoMeetReason("");
+                  go({ name: "sent", cellId: cell.id, noMeeting: true, reason: notes, date: s.date });
+                },
+              );
+            }}
           >
-            <Icon n="send" s={20} /> Tell my Coordinator
+            <Icon n="send" s={20} /> Tell my {helperRole}
           </button>
+          {noMeetReason.trim().length < 3 && <p className="lx-small lx-muted lx-center" style={{ margin: 0 }}>Write the reason first.</p>}
         </div>
       </>
     );
@@ -1721,7 +1741,7 @@ export default function LeaderApp() {
         </h1>
         <p className="lx-lead lx-center">
           {s.noMeeting
-            ? "Your Coordinator will see No meeting for that week."
+            ? `Your ${helperRole} will see No meeting and your reason for that week.`
             : "Your report has been sent for approval."}
           <br />
           Nothing more to do until the next meeting.
@@ -1732,6 +1752,16 @@ export default function LeaderApp() {
             {timeRange(cell.meeting_start, cell.meeting_end)}
           </p>
         </div>
+        {s.noMeeting && helper?.phone && (
+          <a
+            className="lx-btn lx-wabtn"
+            href={waLink(helper.phone) + "?text=" + encodeURIComponent(`Hello ${helper.name || helperRole}, ${cell.name} Home Cell did not meet on ${longDate(s.date || lastMeetingDate(cell, today))}.${s.reason ? " Reason: " + s.reason : ""}`)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Icon n="wa" s={20} /> Also send on WhatsApp to {helper.name || "your " + helperRole}
+          </a>
+        )}
         <button className="lx-btn" onClick={() => go({ name: "home" })}>
           Back to This week
         </button>
@@ -2152,27 +2182,16 @@ export default function LeaderApp() {
   } else {
     // help
     const helpers = coordinators();
-    body = (
-      <>
-        <Header
-          sub={
-            isCell && isArea
-              ? "Area + Cell Leader"
-              : isArea
-                ? "Area Leader"
-                : "Cell Leader"
-          }
-        />
-        <h1 className="lx-title">Help</h1>
+    const contactCard = (title: string, role: string, list: typeof helpers) => (
         <section className="lx-card">
-          <h2>Your Coordinator</h2>
-          {helpers.length ? (
-            helpers.slice(0, 2).map((c) => (
+          <h2>{title}</h2>
+          {list.length ? (
+            list.slice(0, 2).map((c) => (
               <div key={c.user_id} className="lx-help-person">
                 <div className="lx-person lx-flat">
                   <span className="lx-av">{initials(c.name || "C")}</span>
                   <span className="lx-pt">
-                    <b>{c.name || "Coordinator"}</b>
+                    <b>{c.name || role}</b>
                     <small>{areaName(c.area_id || "")}</small>
                   </span>
                 </div>
@@ -2199,11 +2218,26 @@ export default function LeaderApp() {
             ))
           ) : (
             <p className="lx-small lx-muted">
-              Your Coordinator&rsquo;s details aren&rsquo;t saved yet. Ask the
+              Your {role}&rsquo;s details aren&rsquo;t saved yet. Ask the
               church office.
             </p>
           )}
         </section>
+    );
+    body = (
+      <>
+        <Header
+          sub={
+            isCell && isArea
+              ? "Area + Cell Leader"
+              : isArea
+                ? "Area Leader"
+                : "Cell Leader"
+          }
+        />
+        <h1 className="lx-title">Help</h1>
+        {myAreaLeader && contactCard("Your Area Leader · call first", "Area Leader", [myAreaLeader])}
+        {contactCard(myAreaLeader ? "Your Coordinator" : "Your Coordinator · call first", "Coordinator", helpers)}
         <section className="lx-card">
           <h2>How do I…</h2>
           <details className="lx-more">
@@ -2217,7 +2251,7 @@ export default function LeaderApp() {
             <summary>Say we didn&rsquo;t meet?</summary>
             <p className="lx-small">
               On <b>This week</b>, tap <b>Not meeting this week?</b> and then{" "}
-              <b>Tell my Coordinator</b>.
+              write why, then tap <b>Tell my {helperRole}</b>.
             </p>
           </details>
           <details className="lx-more">
