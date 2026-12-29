@@ -277,6 +277,7 @@ export default function CoordinatorApp({
     [cellQ, setCellQ] = useState(""),
     [memberQ, setMemberQ] = useState(""),
     [memberFilter, setMemberFilter] = useState("all"),
+    [memberCell, setMemberCell] = useState(""),
     [memberLimit, setMemberLimit] = useState(60),
     [peopleTab, setPeopleTab] = useState<"members" | "visitors" | "moves" | "verification">(
       "members",
@@ -941,7 +942,7 @@ export default function CoordinatorApp({
           {contactButtons(c, w.date, stc[0]) && <div className="cx-row" style={{ flexWrap: "wrap", marginTop: 8 }}>{contactButtons(c, w.date, stc[0])}</div>}
         </section>
         <section className="hcx-card">
-          <div className="hcx-sec"><h3>Members · {members.length}</h3><button type="button" className="hcx-link" onClick={() => { setMemberQ(c.name); setPeopleTab("members"); go("people"); }}>See all</button></div>
+          <div className="hcx-sec"><h3>Members · {members.length}</h3><button type="button" className="hcx-link" onClick={() => { setMemberQ(""); setMemberFilter("all"); setMemberCell(c.id); setPeopleTab("members"); setSheet(null); go("people"); }}>See all</button></div>
           {members.slice(0, 5).map((m, i) => {
             const last = lastCame(data!, m.member_id, m.cell_id);
             return (
@@ -1898,12 +1899,13 @@ export default function CoordinatorApp({
     const list = data!.memberships
       .filter(
         (m) =>
+          (!memberCell || m.cell_id === memberCell) &&
           (memberFilter === "all" ||
             (memberFilter === "check"
               ? missed.has(m.id)
               : cellOf(m.cell_id)?.area_id === memberFilter)) &&
           (!s ||
-            [personName(m), m.care_members?.phone, m.care_members?.email]
+            [personName(m), m.care_members?.phone, m.care_members?.email, cellOf(m.cell_id)?.name]
               .join(" ")
               .toLowerCase()
               .includes(s)),
@@ -1959,7 +1961,7 @@ export default function CoordinatorApp({
               <input
                 className="cx-input"
                 style={{ flex: 1, minWidth: 220 }}
-                placeholder="Search by name, phone or email"
+                placeholder="Search by name, phone, email or cell"
                 value={memberQ}
                 onChange={(e) => setMemberQ(e.target.value)}
                 aria-label="Search members"
@@ -1971,6 +1973,14 @@ export default function CoordinatorApp({
                 <Icon n="plus" s={20} /> Add, assign or import
               </button>
             </div>
+            {memberCell && (
+              <div className="cx-row" style={{ flexWrap: "wrap" }}>
+                <span className="cx-chip info">Cell: {cellOf(memberCell)?.name || "Home Cell"} · {list.length}</span>
+                <button type="button" className="cx-btn" onClick={() => setMemberCell("")}>
+                  <Icon n="x" s={16} /> Show every cell
+                </button>
+              </div>
+            )}
             <select aria-label="Filter members by area or attendance" className="cx-input cx-phone-select" value={memberFilter} onChange={e=>setMemberFilter(e.target.value)}>
               <option value="all">Everyone · All areas</option><option value="check">Missed 2 meetings</option>{areas.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
@@ -3023,10 +3033,16 @@ export default function CoordinatorApp({
               <b>{m.care_members?.status || "—"}</b>
             </div>
           </div>
+          <MemberRecord membership={m.id} scope={data!.scope} cellName={(id) => cellOf(id)?.name || ""} />
           <div className="cx-row" style={{ flexWrap: "wrap" }}>
             {m.care_members?.phone && (
               <a className="cx-btn" href={"tel:" + m.care_members.phone}>
                 <Icon n="phone" s={18} /> Call
+              </a>
+            )}
+            {m.care_members?.phone && (
+              <a className="cx-btn wa" href={waShare("Hello " + (m.care_members.other_names || personName(m)) + ",", m.care_members.phone)} target="_blank" rel="noopener noreferrer">
+                <Icon n="wa" s={18} /> WhatsApp
               </a>
             )}
             <button
@@ -4079,6 +4095,56 @@ function WaTop({
   );
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+type MemberRecordData = {
+  phone: string; email: string; status: string; occupation: string; address: string; joined: string | null;
+  birthday: { month: number; day: number } | null; anniversary: { month: number; day: number } | null;
+  consent: boolean | null; otherCells: string[];
+};
+/** v4.24.1: details from the Church member record (the Church Office members desk), read-only. */
+function MemberRecord({ membership, scope, cellName }: { membership: string; scope: string; cellName: (id: string) => string }) {
+  const [rec, setRec] = useState<MemberRecordData | null>(null);
+  const [state, setState] = useState<"loading" | "ok" | "denied" | "error">("loading");
+  useEffect(() => {
+    let live = true;
+    setState("loading");
+    fetch(`/api/home-cell/member-details?membership=${encodeURIComponent(membership)}${scope ? "&scope=" + encodeURIComponent(scope) : ""}`, { cache: "no-store" })
+      .then(async (r) => {
+        if (!live) return;
+        if (r.status === 403 || r.status === 404) return setState("denied");
+        if (!r.ok) return setState("error");
+        const d = await r.json();
+        setRec(d.member);
+        setState("ok");
+      })
+      .catch(() => live && setState("error"));
+    return () => {
+      live = false;
+    };
+  }, [membership, scope]);
+  if (state === "denied") return null;
+  if (state === "loading") return <p className="cx-empty" role="status">Loading church record…</p>;
+  if (state === "error" || !rec) return <p className="cx-alert" role="alert">Church record unavailable. Try again later.</p>;
+  const md = (x: { month: number; day: number } | null) => (x ? `${x.day} ${MONTHS[x.month - 1] || ""}` : "Not added");
+  const row = (label: string, value: React.ReactNode) => (
+    <div className="cx-item static" key={label}>
+      <span className="g">{label}</span>
+      <b style={{ fontSize: 14, textAlign: "right", overflowWrap: "anywhere" }}>{value}</b>
+    </div>
+  );
+  return (
+    <section className="cx-card cx-list cx-member-record" aria-label="Church member record" style={{ boxShadow: "none", border: "1px solid var(--line)" }}>
+      <div className="cx-item static"><span className="g"><b>Church record</b></span></div>
+      {row("Address", rec.address || "Not added")}
+      {row("Occupation", rec.occupation || "Not added")}
+      {row("Birthday", md(rec.birthday))}
+      {row("Wedding anniversary", md(rec.anniversary))}
+      {row("Joined the church", rec.joined ? longDate(rec.joined) : "Not added")}
+      {row("Agreed to be contacted", rec.consent == null ? "Not recorded" : rec.consent ? "Yes" : "No")}
+      {rec.otherCells.length > 0 && row("Also in", rec.otherCells.map(cellName).filter(Boolean).join(", "))}
+    </section>
+  );
+}
 function SendBack({
   onSend,
   disabled,

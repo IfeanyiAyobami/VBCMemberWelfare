@@ -1981,6 +1981,9 @@ try {
     assert.equal(await page.locator('a[href="tel:08015550189"]').count(),1);
     assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/import-review")).status),403);
     assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/member-verification?action=progress")).status),403);
+    // v4.24.1: a Cell Leader cannot read the Church member record through the Coordinator route.
+    assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/member-details?membership=00000000-0000-4000-8000-000000000001")).status),403);
+    assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/member-details?membership=not-an-id")).status),404);
     console.log("PASS leader verifies own member, saves pending, resolves conflicts, updates roster and cannot open progress");
 
     // ---- No meeting ----
@@ -2441,7 +2444,14 @@ try {
       await contact.getByText(/Directory · .*0044/).click();
       assert.equal(await contact.getByRole("link").getAttribute("href"),"tel:+2348035550044");
       await contact.getByText("Back",{exact:true}).click();
-      await cellPage.getByRole("button",{name:"Close"}).click();
+      // "See all" lists every member of that cell (it used to search for the cell name and find nobody).
+      const cellMembers = await cellPage.locator(".hcx-line.btn").count();
+      await cellPage.getByRole("button",{name:"See all"}).click();
+      await page.getByText("Show every cell").waitFor();
+      assert.ok(await page.locator(".cx-list .cx-item").count() >= cellMembers, "See all shows the cell's members");
+      assert.equal(await page.locator(".cx-list .cx-item").filter({hasNotText:cell.name}).count(), 0, "See all shows only that cell");
+      await page.getByText("Show every cell").click();
+      await page.locator('nav[aria-label="Home Cell Office menu"]').getByRole("button",{name:"Cells",exact:true}).click();
       await page.setViewportSize({width:1440,height:1000});
       await page.getByText("Show all leaders",{exact:true}).click();
       console.log("PASS Home cells: linked shortcuts, pre-login directory, separate numbers, no cross-cell fallback");
