@@ -1,4 +1,5 @@
 "use client";
+import { switchUrl } from "@/lib/auth/switch-account";
 
 import ScreenTheme from "../ScreenTheme";
 import { useTheme } from "../useTheme";
@@ -2042,7 +2043,7 @@ export default function CoordinatorApp({
             className="cx-item"
             onClick={async () => {
               const r = await fetch("/api/auth/logout", { method: "POST" });
-              if (r.ok) location.assign("/home-cell/login");
+              if (r.ok) location.assign(switchUrl("homecell"));
               else setError("Sign-out failed. Please retry.");
             }}
           >

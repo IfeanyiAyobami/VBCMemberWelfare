@@ -23,6 +23,7 @@ export function FollowDock({
   name,
   role,
   onSignOut,
+  onSwitch,
   signingOut = false,
   disabled = false,
   className = "",
@@ -34,6 +35,8 @@ export function FollowDock({
   name: string;
   role: string;
   onSignOut: () => void;
+  /** v4.23: sign out and open "Who's signing in?" */
+  onSwitch?: () => void;
   signingOut?: boolean;
   disabled?: boolean;
   className?: string;
@@ -115,6 +118,16 @@ export function FollowDock({
               </div>
             </div>
           ))}
+        {onSwitch && (
+          <button type="button" className="op-switch" disabled={signingOut} onClick={run(onSwitch)}>
+            <span className="op-mi-ico t-violet"><OIcon n="people" s={20} /></span>
+            <span className="op-switch-t">
+              <b>Switch account</b>
+              <small>Sign in as Church Office, a Leader, Friend or member</small>
+            </span>
+            <OIcon n="next" s={18} />
+          </button>
+        )}
         <button type="button" className="op-signout" disabled={signingOut} onClick={run(onSignOut)}>
           <OIcon n="out" s={18} /> {signingOut ? "Leaving…" : "Sign out"}
         </button>

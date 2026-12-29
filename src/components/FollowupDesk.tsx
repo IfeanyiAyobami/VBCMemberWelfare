@@ -1,4 +1,5 @@
 "use client";
+import { switchUrl } from "@/lib/auth/switch-account";
 import { useEffect, useState, type FormEvent } from "react";
 import type { StaffIdentity } from "@/lib/auth/types";
 
@@ -19,7 +20,7 @@ export default function FollowupDesk({staff}:{staff:StaffIdentity}) {
  async function viewHistory(id:string) {setSelected(id);const r=await fetch("/api/followups?action=history&id="+encodeURIComponent(id),{cache:"no-store"});setHistory(r.ok?(await r.json()).items||[]:[]);}
  const open=items.filter(x=>["pending","in_progress"].includes(x.status));const overdue=open.filter(x=>Date.parse(x.due_at)<Date.now());const completed=items.filter(x=>x.status==="completed");const active=items.find(x=>x.id===selected);
  const visible=items.filter(x=>filter==="all" || (filter==="overdue"?overdue.some(y=>y.id===x.id):filter==="open"?["pending","in_progress"].includes(x.status):x.status===filter));
- async function signOut(){await fetch("/api/auth/logout",{method:"POST"});window.location.href="/access";}
+ async function signOut(){await fetch("/api/auth/logout",{method:"POST"});window.location.href=switchUrl("friend");}
  async function assign(e:FormEvent){e.preventDefault();if(!dueAt)return;if(await save({action:"assign",memberId,workerId,dueAt:new Date(dueAt).toISOString(),summary})){setMemberId("");setSummary("");}}
  async function record(e:FormEvent){e.preventDefault();if(!active)return;if(await save({action:"record",id:active.id,method,outcome,note,complete})){setNote("");await viewHistory(active.id);}}
  return <div className="fu-shell"><aside className="fu-side"><a className="fu-brand" href="/overview"><img src="/assets/image-7d4e31b34082.png" alt="Vine Branch Church"/><span>VINE BRANCH<small>Member care</small></span></a><div className="fu-nav-label">Follow Through WORKSPACE</div><nav className="fu-nav" aria-label="Follow Through workspace navigation"><a href="/followups" className="active" aria-current="page"><span aria-hidden="true">◎</span>Care dashboard</a><a href="/overview" className="fu-return-link"><span aria-hidden="true">←</span>Back to Church Office</a></nav></aside>

@@ -1,4 +1,5 @@
 "use client";
+import { switchUrl } from "@/lib/auth/switch-account";
 
 import { useTheme } from "../useTheme";
 import Link from "next/link";
@@ -2539,7 +2540,7 @@ export default function HomeCellWorkspace({
                         const r = await fetch("/api/auth/logout", {
                           method: "POST",
                         });
-                        if (r.ok) location.assign("/home-cell/login");
+                        if (r.ok) location.assign(switchUrl("homecell"));
                         else setError("Sign-out failed. Please retry.");
                       }}
                     >

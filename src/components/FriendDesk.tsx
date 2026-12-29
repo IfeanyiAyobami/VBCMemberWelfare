@@ -1730,6 +1730,7 @@ export default function FriendDesk({
           role="Follow Through Friend · assigned people only"
           signingOut={loggingOut}
           onSignOut={() => void signOutNow()}
+          onSwitch={() => void signOutNow()}
           tabs={[
             { key: "today", icon: "home", label: "Today", on: !person && tab === "today", onClick: () => { setOpenId(null); setTab("today"); } },
             { key: "people", icon: "people", label: "My people", on: !!person || tab === "people", onClick: () => { setOpenId(null); setTab("people"); } },

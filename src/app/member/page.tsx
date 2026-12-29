@@ -467,7 +467,8 @@ export default function MemberPortal() {
             </fieldset>
           </form>
         </section>
-        <a href="/access">Staff sign-in</a>
+        {/* v4.23: same chooser as every other app. */}
+        <a href="/access?switch=1">Switch account · Church Office, Leader or Friend</a>
       </div>
     </main>
   );

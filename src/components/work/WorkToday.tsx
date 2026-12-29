@@ -1,4 +1,5 @@
 "use client";
+import { switchUrl } from "@/lib/auth/switch-account";
 
 import { useTheme } from "../useTheme";
 import { useEffect, useState, type ReactNode } from "react";
@@ -1058,7 +1059,7 @@ export default function WorkToday({ staff }: { staff: StaffIdentity }) {
                       method: "POST",
                     });
                     if (!r.ok) throw Error();
-                    location.replace("/access");
+                    location.replace(switchUrl("office"));
                   } catch {
                     E("Could not sign out. Check your connection and retry.");
                   }

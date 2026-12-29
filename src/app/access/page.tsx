@@ -1,6 +1,6 @@
 import AccountSwitch from "@/components/AccountSwitch";
 import { redirect } from "next/navigation";
-import StaffAccess from "@/components/StaffAccess";
+import RoleSignIn from "@/components/RoleSignIn";
 import { getStaffSession } from "@/lib/auth/staff";
 import { safeNextPath } from "@/lib/auth/http";
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function AccessPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; reason?: string }>;
+  searchParams: Promise<{ next?: string; reason?: string; switch?: string; from?: string }>;
 }) {
   const params = await searchParams;
   const next = safeNextPath(params.next);
@@ -23,8 +23,12 @@ export default async function AccessPage({
       );
     redirect(next);
   }
+  const from = /^(office|leader|area|coordinator|friend|member|homecell)$/.test(params.from || "") ? params.from! : "";
   return (
-    <StaffAccess
+    <RoleSignIn
+      initial="office"
+      switchedFrom={params.switch === "1" ? from : ""}
+      openChooser={params.switch === "1"}
       next={next}
       configurationMessage={
         session.status === "configuration" ? session.message : ""

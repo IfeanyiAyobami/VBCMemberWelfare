@@ -1,4 +1,5 @@
 "use client";
+import { switchUrl } from "@/lib/auth/switch-account";
 /* Church Office on phones and tablets (approved 27 Dec design). Shown at 900px and narrower only.
    Bottom bar, "+" actions sheet and Menu sheet shared by the Overview, Celebrations and Programmes
    (care-runtime screens), Members, Member profile and Guest cards. No data is changed here. */
@@ -203,7 +204,7 @@ export default function OfficePhone({ staff, where, onAddMember, onAddGuest }: {
     try {
       const r = await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin", cache: "no-store" });
       if (!r.ok) throw Error();
-      window.location.replace("/access");
+      window.location.replace(switchUrl("office"));
     } catch {
       setLeaving(false);
     }
@@ -295,6 +296,14 @@ export default function OfficePhone({ staff, where, onAddMember, onAddGuest }: {
           {mi("t-pink", "task", "Delivery log", () => officeGo("/delivery"))}
           {mi("t-grey", "filter", "Settings", () => officeGo("/settings"))}
         </div>
+        <button type="button" className="op-switch" disabled={leaving} onClick={() => void signOut()}>
+          <span className="op-mi-ico t-violet"><OIcon n="people" s={20} /></span>
+          <span className="op-switch-t">
+            <b>Switch account</b>
+            <small>Sign in as a Leader, Friend, Coordinator or member</small>
+          </span>
+          <OIcon n="next" s={18} />
+        </button>
         <button type="button" className="op-signout" disabled={leaving} onClick={() => void signOut()}>
           <OIcon n="out" s={18} /> {leaving ? "Leaving…" : "Sign out"}
         </button>

@@ -1,0 +1,77 @@
+/* v4.23 shared sign-in: "Signing in as" chip and the "Who's signing in?" chooser. */
+.rsi-left{display:flex;align-items:center;gap:8px;margin:2px 0 12px;padding:9px 12px;border-radius:12px;background:var(--vb-ok-bg);color:var(--vb-ok-fg);font-size:var(--vb-text-sm);font-weight:600;animation:rsi-drop .45s cubic-bezier(.2,.8,.2,1) both}
+.rsi-tick{width:22px;height:22px;border-radius:50%;background:var(--vb-ok-fg);display:grid;place-items:center;flex:none}
+.rsi-tick svg{fill:none;stroke:var(--vb-ok-bg);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;animation:rsi-draw .4s .25s ease-out forwards}
+
+.vsi .rsi-current{width:100%;display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 12px 10px 10px;margin:0 0 18px;border-radius:18px;border:1px solid var(--vb-line);background:var(--vb-surface-2);color:var(--vb-fg);text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .2s,transform .12s}
+.vsi .rsi-current:hover{border-color:var(--vb-line-strong);box-shadow:0 6px 18px #0009560f}
+.vsi .rsi-current:active{transform:scale(.985)}
+.vsi .rsi-current:focus-visible{outline:2px solid var(--vb-focus);outline-offset:2px}
+.rsi-ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;background:var(--vb-navy);color:#fff;animation:rsi-pop .35s cubic-bezier(.3,1.4,.5,1) both}
+.rsi-ic svg{width:22px;height:22px}
+.rsi-who{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.rsi-who small{font-size:var(--vb-text-xs);color:var(--vb-muted);font-weight:500;letter-spacing:.02em}
+.rsi-who b{font-size:var(--vb-text-lg);font-weight:600;overflow-wrap:anywhere;animation:rsi-rise .3s ease-out both}
+.rsi-change{display:flex;align-items:center;gap:2px;font-size:var(--vb-text-sm);font-weight:600;color:var(--vb-link);flex:none}
+.rsi-change svg,.rsi-x svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+/* The chip already names the role, so the repeated title row is hidden. */
+.rsi-current + .vsi-intro{display:none}
+.rsi-form{animation:rsi-in .32s cubic-bezier(.2,.8,.2,1) both}
+.vsi .rsi-other{display:inline-flex;align-items:center;gap:8px;justify-content:center;width:100%;min-height:48px;border-radius:14px;border:1px dashed var(--vb-line-strong);background:transparent;color:var(--vb-link);font-weight:600;cursor:pointer}
+
+/* Chooser: bottom sheet on phones, centred card from tablet up. */
+html.rsi-lock,html.rsi-lock body{overflow:hidden}
+.rsi-layer{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.vsi .rsi-scrim{position:absolute;inset:0;border:0;padding:0;background:#00052cb3;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:rsi-fade .22s ease-out both;cursor:default}
+.rsi-sheet{position:relative;width:100%;max-width:520px;max-height:min(88svh,720px);overflow:auto;overscroll-behavior:contain;background:var(--vb-surface);color:var(--vb-fg);border-radius:26px 26px 0 0;padding:10px 18px max(18px,env(safe-area-inset-bottom));box-shadow:0 -12px 40px #00052c40;animation:rsi-up .34s cubic-bezier(.2,.9,.25,1) both}
+.rsi-grab{display:block;width:40px;height:5px;border-radius:9px;background:var(--vb-line-strong);margin:2px auto 12px}
+.rsi-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}
+.rsi-head>div{flex:1;min-width:0}
+.rsi-head h2{margin:0;font-size:22px;font-weight:700;letter-spacing:-.3px}
+.rsi-head p{margin:4px 0 0;font-size:var(--vb-text-sm);color:var(--vb-muted)}
+.vsi .rsi-x{width:44px;height:44px;border-radius:50%;border:0;background:var(--vb-surface-2);color:var(--vb-fg);display:grid;place-items:center;cursor:pointer;flex:none}
+.rsi-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.rsi-list li{animation:rsi-rise .36s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i) * 45ms + 60ms)}
+.vsi .rsi-role{width:100%;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;min-height:72px;padding:12px;border-radius:18px;border:1px solid var(--vb-line);background:var(--vb-surface);color:var(--vb-fg);text-align:left;cursor:pointer;transition:border-color .15s,background .15s,transform .12s}
+.vsi .rsi-role:hover{border-color:var(--vb-line-strong);background:var(--vb-surface-2)}
+.vsi .rsi-role:active{transform:scale(.985)}
+.vsi .rsi-role:focus-visible{outline:2px solid var(--vb-focus);outline-offset:2px}
+.vsi .rsi-role.on{border-color:var(--vb-link);box-shadow:inset 0 0 0 1px var(--vb-link);background:var(--vb-info-bg)}
+.rsi-role .rsi-ic{animation:none}
+.rsi-ic.r-office{background:#000956}
+.rsi-ic.r-leader{background:#e51b25}
+.rsi-ic.r-coordinator{background:#5b4cf0}
+.rsi-ic.r-friend{background:#18ac90}
+.rsi-ic.r-member{background:#e08a00}
+.rsi-text{min-width:0;display:flex;flex-direction:column;gap:2px}
+.rsi-text b{font-size:15px;font-weight:600;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.rsi-text b em{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.03em;padding:2px 8px;border-radius:999px;background:var(--vb-ready-bg);color:var(--vb-ready-fg)}
+.rsi-text b em.rsi-was{background:var(--vb-surface-2);color:var(--vb-muted)}
+.rsi-text small{font-size:var(--vb-text-sm);color:var(--vb-muted);line-height:1.3}
+.rsi-how{font-size:11px;font-weight:600;color:var(--vb-muted);text-align:right;max-width:78px;line-height:1.25}
+.rsi-layer.out .rsi-sheet{animation:rsi-down .18s ease-in both}
+.rsi-layer.out .rsi-scrim{animation:rsi-fade .18s ease-in reverse both}
+@media (min-width:700px){
+  .rsi-layer{align-items:center;padding:24px}
+  .rsi-sheet{border-radius:24px;padding:22px 22px 20px;animation-name:rsi-zoom}
+  .rsi-grab{display:none}
+  .rsi-layer.out .rsi-sheet{animation-name:rsi-zoom-out}
+}
+@media (max-width:360px){.rsi-how{display:none}.vsi .rsi-role{grid-template-columns:auto 1fr}}
+
+@keyframes rsi-fade{from{opacity:0}}
+@keyframes rsi-up{from{transform:translateY(100%)}}
+@keyframes rsi-down{to{transform:translateY(100%)}}
+@keyframes rsi-zoom{from{opacity:0;transform:translateY(12px) scale(.97)}}
+@keyframes rsi-zoom-out{to{opacity:0;transform:translateY(8px) scale(.98)}}
+@keyframes rsi-rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes rsi-in{from{opacity:0;transform:translateX(18px)}}
+@keyframes rsi-pop{from{transform:scale(.6) rotate(-8deg);opacity:0}}
+@keyframes rsi-drop{from{opacity:0;transform:translateY(-8px)}}
+@keyframes rsi-draw{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){
+  .rsi-left,.rsi-ic,.rsi-who b,.rsi-form,.rsi-list li,.rsi-sheet,.vsi .rsi-scrim,.rsi-layer.out .rsi-sheet,.rsi-layer.out .rsi-scrim{animation:none!important}
+  .rsi-tick svg{stroke-dashoffset:0;animation:none}
+}
+[data-theme="dark"] .rsi-ic.r-office{background:#2a3190}

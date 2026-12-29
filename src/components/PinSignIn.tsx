@@ -18,7 +18,10 @@ export default function PinSignIn({
   next,
   homeCell = false,
   forgotHref,
+  embedded = false,
 }: {
+  /** v4.23: just the form, for the shared role sign-in. */
+  embedded?: boolean;
   title: string;
   endpoint: string;
   help: string;
@@ -43,15 +46,8 @@ export default function PinSignIn({
   const isPin = mode === "pin",
     recover = mode === "recover",
     friend = endpoint === "/api/journey/friend-login";
-  return (
-    <SignInScreen
-      title={homeCell ? "Home Cell Office" : title}
-      icon={homeCell ? undefined : friend ? "heart" : "book"}
-      recovery={recover}
-      description={
-        friend ? "Sign in with your Friend PIN." : "Sign in with your CFC PIN."
-      }
-    >
+  const body = (
+    <>
       {homeCell && (
         <>
           <div
@@ -188,6 +184,10 @@ export default function PinSignIn({
           </SignInButton>
         </fieldset>
       </form>
+    </>
+  );
+  const links = (
+    <>
       <div className="vsi-links">
         {homeCell ? (
           recover ? (
@@ -230,6 +230,20 @@ export default function PinSignIn({
           </>
         )}
       </div>
+    </>
+  );
+  if (embedded) return body;
+  return (
+    <SignInScreen
+      title={homeCell ? "Home Cell Office" : title}
+      icon={homeCell ? undefined : friend ? "heart" : "book"}
+      recovery={recover}
+      description={
+        friend ? "Sign in with your Friend PIN." : "Sign in with your CFC PIN."
+      }
+    >
+      {body}
+      {links}
     </SignInScreen>
   );
 }

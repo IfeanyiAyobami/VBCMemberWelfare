@@ -1,4 +1,5 @@
 "use client";
+import { switchUrl } from "@/lib/auth/switch-account";
 import FirstContactAlerts from "./journey/FirstContactAlerts";
 
 import ScreenTheme from "./ScreenTheme";
@@ -535,7 +536,7 @@ export default function JourneyDesk({
       const r = await fetch("/api/auth/logout", { method: "POST" });
       if (!r.ok) throw Error("Unable to sign out. Please try again.");
       clearFriendStorage(staff.user_id);
-      location.href = "/access";
+      location.href = switchUrl(snapshot?.capabilities.coordinator ? "coordinator" : "friend");
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to sign out.");
@@ -2626,6 +2627,7 @@ export default function JourneyDesk({
           name={staff.display_name}
           role={roleName}
           onSignOut={() => void signout()}
+          onSwitch={() => void signout()}
           disabled={!!modal}
           tabs={[
             { key: "overview", icon: "home", label: "Today", on: !selected && view === "overview", onClick: () => navigate("overview") },

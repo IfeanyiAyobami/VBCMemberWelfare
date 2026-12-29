@@ -1,4 +1,5 @@
 "use client";
+import { switchUrl } from "@/lib/auth/switch-account";
 
 import { useEffect, useRef } from "react";
 import { mountCareUI } from "@/lib/care-runtime.js";
@@ -184,7 +185,7 @@ export default function CareApp({ staff }: { staff: StaffIdentity }) {
         });
         if (!response.ok) throw new Error();
         node.replaceChildren();
-        window.location.replace("/access");
+        window.location.replace(switchUrl("office"));
       } catch {
         signingOut = false;
         button.disabled = false;

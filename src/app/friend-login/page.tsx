@@ -1,12 +1,5 @@
-import PinSignIn from "@/components/PinSignIn";
+import RoleSignIn from "@/components/RoleSignIn";
 
 export default function Page() {
-  return (
-    <PinSignIn
-      title="Follow Through Friend"
-      endpoint="/api/journey/friend-login"
-      next="/followups"
-      help="Forgot your PIN? Call your Coordinator."
-    />
-  );
+  return <RoleSignIn initial="friend" />;
 }

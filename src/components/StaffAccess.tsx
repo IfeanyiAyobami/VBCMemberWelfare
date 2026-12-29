@@ -16,7 +16,10 @@ export default function StaffAccess({
   configurationMessage = "",
   help = false,
   workspaceLabel = "",
+  embedded = false,
 }: {
+  /** v4.23: just the form, for the shared role sign-in. */
+  embedded?: boolean;
   next?: string;
   initialMessage?: string;
   configurationMessage?: string;
@@ -73,44 +76,8 @@ export default function StaffAccess({
     }
   }
 
-  return (
-    <SignInScreen
-      title={
-        help ? "Staff sign-in help" : workspaceLabel || "Church Office Suite"
-      }
-      icon={help ? "lock" : workspaceLabel ? "team" : "office"}
-      recovery={help}
-      lead={!help && !workspaceLabel && (
-        <>
-          {/* v4.22: one front door. Church Office Suite is the main sign-in;
-              Home Cell and Follow Through open their own sign-in screens. */}
-          <nav className="vsi-options vsi-roles" aria-label="Choose where to sign in">
-            <a href="/access" aria-current="page">
-              <SignIcon name="office" />
-              <span>Church Office</span>
-            </a>
-            <a href="/home-cell/login">
-              <SignIcon name="team" />
-              <span>Home Cell</span>
-            </a>
-            <a href="/friend-login">
-              <SignIcon name="heart" />
-              <span>Follow Through</span>
-            </a>
-          </nav>
-          <p className="vsi-explain">
-            For Church Office staff and coordinators
-          </p>
-        </>
-      )}
-      description={
-        help
-          ? "Self-service recovery email is not available for this account."
-          : workspaceLabel
-            ? "Sign in with your team email."
-            : "Sign in with your staff account."
-      }
-    >
+  const body = (
+    <>
       {configurationMessage && (
         <div role="alert">Connection setup needed. {configurationMessage}</div>
       )}
@@ -157,6 +124,10 @@ export default function StaffAccess({
           </fieldset>
         </form>
       )}
+    </>
+  );
+  const links = (
+    <>
       <div className="vsi-links">
         <div className="vsi-divider">Church member?</div>
         <div className="vsi-choice">
@@ -166,6 +137,26 @@ export default function StaffAccess({
           </a>
         </div>
       </div>
+    </>
+  );
+  if (embedded) return body;
+  return (
+    <SignInScreen
+      title={
+        help ? "Staff sign-in help" : workspaceLabel || "Church Office Suite"
+      }
+      icon={help ? "lock" : workspaceLabel ? "team" : "office"}
+      recovery={help}
+      description={
+        help
+          ? "Self-service recovery email is not available for this account."
+          : workspaceLabel
+            ? "Sign in with your team email."
+            : "Sign in with your staff account."
+      }
+    >
+      {body}
+      {links}
     </SignInScreen>
   );
 }

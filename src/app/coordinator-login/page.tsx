@@ -1,9 +1,4 @@
-import StaffAccess from "@/components/StaffAccess";
+import RoleSignIn from "@/components/RoleSignIn";
 export default function Page() {
-  return (
-    <StaffAccess
-      next="/followups"
-      workspaceLabel="Follow Through Coordinator"
-    />
-  );
+  return <RoleSignIn initial="coordinator" />;
 }

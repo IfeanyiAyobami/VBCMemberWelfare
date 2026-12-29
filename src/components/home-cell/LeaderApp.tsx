@@ -1,4 +1,5 @@
 "use client";
+import { switchUrl } from "@/lib/auth/switch-account";
 
 import { useTheme } from "../useTheme";
 import ScreenTheme from "@/components/ScreenTheme";
@@ -555,7 +556,7 @@ export default function LeaderApp() {
     if (queued.length && !window.confirm(`${queued.length} report${queued.length === 1 ? " is" : "s are"} still waiting to send. Sign out and delete ${queued.length === 1 ? "it" : "them"} from this phone?`)) return;
     const r = await fetch("/api/auth/logout", { method: "POST" });
     if (r.ok) clearReports(userId);
-    if (r.ok) location.assign("/home-cell/login");
+    if (r.ok) location.assign(switchUrl(data?.assignments?.some((a) => a.role === "area_leader") ? "area" : "leader"));
     else {
       setError("Sign-out failed. Please retry.");
       go({ name: "help" });
@@ -637,6 +638,7 @@ export default function LeaderApp() {
       name={myName || "Leader"}
       role={isCell && isArea ? "Area Leader + Cell Leader" : isArea ? `${areaName(myAreas[0])} · Area Leader` : `${myCells[0]?.name || "Your cell"} · Cell Leader`}
       onSignOut={() => void signOut()}
+      onSwitch={() => void signOut()}
       tabs={[
         { key: "week", icon: "home", label: t("This week"), on: screen.name === "home", onClick: () => { setTab("week"); go({ name: "home" }); } },
         { key: "people", icon: "people", label: isCell ? t("My people") : t("Cells"), on: ["people", "cells", "addPerson"].includes(screen.name), onClick: () => { setTab("people"); go({ name: isCell ? "people" : "cells" }); } },
