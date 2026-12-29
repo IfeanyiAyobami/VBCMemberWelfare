@@ -119,9 +119,9 @@ export function FollowDock({
             </div>
           ))}
         {onSwitch && (
-          <button type="button" className="op-switch" disabled={signingOut} onClick={run(onSwitch)}>
+          <button type="button" className="op-acct" disabled={signingOut} onClick={run(onSwitch)}>
             <span className="op-mi-ico t-violet"><OIcon n="people" s={20} /></span>
-            <span className="op-switch-t">
+            <span className="op-acct-t">
               <b>Switch account</b>
               <small>Sign in as Church Office, a Leader, Friend or member</small>
             </span>

@@ -296,9 +296,9 @@ export default function OfficePhone({ staff, where, onAddMember, onAddGuest }: {
           {mi("t-pink", "task", "Delivery log", () => officeGo("/delivery"))}
           {mi("t-grey", "filter", "Settings", () => officeGo("/settings"))}
         </div>
-        <button type="button" className="op-switch" disabled={leaving} onClick={() => void signOut()}>
+        <button type="button" className="op-acct" disabled={leaving} onClick={() => void signOut()}>
           <span className="op-mi-ico t-violet"><OIcon n="people" s={20} /></span>
-          <span className="op-switch-t">
+          <span className="op-acct-t">
             <b>Switch account</b>
             <small>Sign in as a Leader, Friend, Coordinator or member</small>
           </span>

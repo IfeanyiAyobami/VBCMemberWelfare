@@ -67,6 +67,9 @@ import "./import-review.css";
 import dynamic from "next/dynamic";
 import { VerificationProgress } from "./MemberVerification";
 import MobileDock from "../mobile/MobileDock";
+import { usePhone, OfficeTheme } from "../office/OfficePhone";
+import { FollowDock, FollowHello, FollowBar, FollowTag } from "../journey/FollowPhone";
+import "./coordinator-phone.css";
 
 const ImportReview = dynamic(() => import("./ImportReview"), { loading: () => <p role="status">Opening data review…</p> });
 
@@ -193,6 +196,19 @@ const NAV: { group: string; items: [View, string, string][] }[] = [
     ],
   },
 ];
+/** v4.24 phone top bars use short uppercase titles (board: Home Cell Coordinator · phone). */
+const SHORT: Record<string, string> = {
+  "Balances & remittances": "Cell money",
+  "Meeting photos": "Photos",
+  "New members to place": "New members",
+  "Attendance sheets": "Attendance",
+  "Church services": "Services",
+  "Leaders & access": "Leaders",
+  "Activity history": "Activity",
+  "Home cells": "Cells",
+  "Take attendance": "Attendance",
+  "Register a visitor": "Visitor",
+};
 const DAYS = [
   "Sunday",
   "Monday",
@@ -270,6 +286,12 @@ export default function CoordinatorApp({
     [moneyLimit, setMoneyLimit] = useState(50);
   const today = todayIso();
   const prevMonth = previousMonth(today);
+  /* v4.24: phone design (board: Home Cell Coordinator · phone). Desktop is unchanged. */
+  const phone = usePhone();
+  const [searching, setSearching] = useState(false);
+  const [placing, setPlacing] = useState(0);
+  const [holdingOnly, setHoldingOnly] = useState(false);
+  const [bal, setBal] = useState<Record<string, { balance: number; over: number | null }>>({});
   const selectedMonth =
     sheet?.kind === "area"
       ? sheet.month
@@ -336,6 +358,27 @@ export default function CoordinatorApp({
   useEffect(() => {
     void load();
   }, [load]);
+  /* Phone: counts for "Needs you today" and the held money on cell pages. */
+  useEffect(() => {
+    if (!phone || !revision) return;
+    let live = true;
+    fetch("/api/home-cell/assignment-queue?status=open", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((d) => live && setPlacing(Array.isArray(d.items) ? d.items.filter((x: { status?: string }) => x.status === "awaiting").length : 0))
+      .catch(() => live && setPlacing(0));
+    fetch("/api/home-cell/balances", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { cells: [] }))
+      .then((d) => {
+        if (!live) return;
+        const m: Record<string, { balance: number; over: number | null }> = {};
+        for (const c of d.cells || []) m[c.cell_id] = { balance: Number(c.balance || 0), over: c.over ?? null };
+        setBal(m);
+      })
+      .catch(() => live && setBal({}));
+    return () => {
+      live = false;
+    };
+  }, [phone, revision]);
 
   const go = (v: View) => {
     if ((RECORD.includes(view) && !RECORD.includes(v)) || view === "leaders") void load();
@@ -575,7 +618,15 @@ export default function CoordinatorApp({
     label?: string;
     title: string;
     children?: React.ReactNode;
-  }) => (
+  }) => phone ? (
+    <>
+      {children && (
+        <div className="cx-row cx-head-actions" style={{ flexWrap: "wrap" }}>
+          {children}
+        </div>
+      )}
+    </>
+  ) : (
     <div className="cx-head">
       <div>
         {label && <div className="cx-label">{label}</div>}
@@ -702,7 +753,211 @@ export default function CoordinatorApp({
     );
 
   /* ----- views ----- */
+  /* ----- v4.24 phone screens ----- */
+  function PhoneHome() {
+    const st = (c: Cell) => cellStatus(c)[0];
+    const sent = cells.filter((c) => st(c) !== "notsent").length;
+    const waiting = cells.filter((c) => st(c) === "wait").length;
+    const none = cells.filter((c) => st(c) === "none").length;
+    const notSent = cells.length - sent;
+    let cameN = 0, visitorsN = 0, offering = 0;
+    for (const c of cells) {
+      const w = thisWeek(c);
+      cameN += came(w.attendance);
+      visitorsN += w.visits.length;
+      offering += total(w.money.offering);
+    }
+    const ending = addDays(weeks[7], 6);
+    const R = 30, C = 2 * Math.PI * R;
+    const me = (data!.roles || []).find((r) => r.user_id === data!.userId)?.name || "";
+    const name = (me && !me.includes("@") && !/^\+?[\d\s-]+$/.test(me) ? me : greetingName(me, data!.email)) || "Coordinator";
+    const short = (n: number) => (n >= 100000 ? "₦" + Math.round(n / 1000) + "k" : naira(n));
+    const task = (tone: string, icon: string, t: string, sub: string, tag: React.ReactNode, on: () => void, key: string) => (
+      <button type="button" key={key} className="hcx-task" onClick={on}>
+        <span className={"hcx-ic " + tone}><Icon n={icon} s={22} /></span>
+        <span className="hcx-tt"><b>{t}</b><small>{sub}</small></span>
+        {tag}
+        <Icon n="next" s={18} />
+      </button>
+    );
+    const waitingCells = cells.filter((c) => st(c) === "wait").map((c) => c.name);
+    const over = cells.filter((c) => bal[c.id]?.over != null);
+    return (
+      <div className="hcx-home">
+        <h1 className="ft-sr">This week</h1>
+        <FollowHello name={name} role={admin ? "Church Admin · Home Cells" : "Home Cell Coordinator"} onSearch={() => setSearching(true)} nameClass="hcx-hello-h" />
+        <section className="hcx-week" aria-label="This week">
+          <div className="hcx-week-top">
+            <span>WEEK ENDING {(DAYS[new Date(ending + "T12:00:00").getDay()].slice(0, 3) + " " + shortDate(ending)).toUpperCase()}</span>
+            <button type="button" className="hcx-chg" onClick={() => openReports("all")}>Change <Icon n="next" s={14} /></button>
+          </div>
+          <div className="hcx-week-main">
+            <span className="hcx-ring">
+              <svg width="76" height="76" viewBox="0 0 76 76" aria-hidden="true">
+                <circle cx="38" cy="38" r={R} fill="none" stroke="rgba(255,255,255,.16)" strokeWidth="9" />
+                {sent > 0 && <circle cx="38" cy="38" r={R} fill="none" stroke="#fff" strokeWidth="9" strokeLinecap="round"
+                  strokeDasharray={`${(C * (cells.length ? sent / cells.length : 0)).toFixed(1)} ${C.toFixed(1)}`} transform="rotate(-90 38 38)" />}
+              </svg>
+              <b>{sent}/{cells.length}</b>
+            </span>
+            <span>
+              <strong>{sent} of {cells.length} cells reported</strong>
+              <small>{waiting} waiting for review · {none} no meeting · {notSent} not sent</small>
+            </span>
+          </div>
+          <div className="hcx-week-figs">
+            <div><small>Came</small><b>{cameN}</b></div>
+            <div><small>Visitors</small><b>{visitorsN}</b></div>
+            <div><small>Offering</small><b>{short(offering)}</b></div>
+          </div>
+          <button type="button" className="hcx-week-go" onClick={() => openReports(waiting ? "wait" : "all")}>
+            {waiting ? `Review ${waiting} report${waiting === 1 ? "" : "s"}` : "Open this week's reports"} <Icon n="next" s={18} />
+          </button>
+        </section>
+        <h2 className="hcx-h2">Needs you today</h2>
+        <div className="hcx-tasks">
+          {waiting > 0 && task("v", "report", "Review reports", waitingCells.slice(0, 3).join(", ") + (waitingCells.length > 3 ? "…" : ""), <FollowTag tone="violet">{waiting}</FollowTag>, () => openReports("wait"), "review")}
+          {placing > 0 && task("a", "people", "Place new members", "Joined through Follow Through", <FollowTag tone="amber">{placing}</FollowTag>, () => go("placing"), "place")}
+          {over.length > 0 && task("p", "money", "Cells holding over ₦20,000", "Ask for a remittance", <FollowTag tone="red">{over.length}</FollowTag>, () => go("balances"), "money")}
+          {notSent > 0 && task("b", "wa", "Remind cells that haven\u2019t sent", "Opens WhatsApp with the message ready", <FollowTag tone="grey">{notSent}</FollowTag>, () => openReports("notsent"), "remind")}
+          {!waiting && !placing && !over.length && !notSent && <p className="hcx-muted hcx-clear">Nothing needs you right now.</p>}
+          {needs.filter((n) => n.icon === "report").map((n) => task("v", "report", n.t, n.s, <FollowTag tone="amber">AREA</FollowTag>, n.on, n.k))}
+        </div>
+        {areas.length > 0 && (
+          <>
+            <div className="hcx-sec">
+              <h2 className="hcx-h2">Areas this week</h2>
+              <button type="button" className="hcx-seeall" onClick={() => go("cells")}>See all <Icon n="next" s={14} /></button>
+            </div>
+            <div className="hcx-areas">
+              {areas.map((a) => {
+                const cs = cells.filter((c) => c.area_id === a.id);
+                const done = cs.filter((c) => st(c) !== "notsent").length;
+                const nm = cs.filter((c) => st(c) === "none").length;
+                return (
+                  <button type="button" key={a.id} className="hcx-area" onClick={() => { setAreaFilter(a.id); go("cells"); }}>
+                    <span className="hcx-area-top"><b>{a.name}</b><span>{nm > 0 && <FollowTag tone="amber">{nm} NO MEETING</FollowTag>}<em>{done}/{cs.length}</em></span></span>
+                    <span className="hcx-bar"><span className={done === cs.length && cs.length ? "full" : ""} style={{ width: (cs.length ? (100 * done) / cs.length : 0) + "%" }} /></span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+  function PhoneCell({ c }: { c: Cell }) {
+    const d = extras.directions[c.id];
+    const url = directionsUrl(c.address, d);
+    const w = thisWeek(c);
+    const stc = cellStatus(c);
+    const members = data!.memberships.filter((m) => m.cell_id === c.id);
+    let att = 0, poss = 0;
+    for (let i = 4; i <= 7; i++) {
+      const x = weekView(data!, c, addDays(weeks[i], (c.meeting_day + 6) % 7));
+      att += came(x.attendance);
+      poss += x.attendance.length;
+    }
+    const lead = leaderOf(c.id), al = areaLeader(c.area_id);
+    const tone = (k: string) => (k === "ok" ? "green" : k === "wait" ? "amber" : k === "back" ? "violet" : k === "none" ? "grey" : "red");
+    const where = [c.address, d?.landmark].filter(Boolean).join(" — ");
+    const share = `${c.name} Home Cell\n${where || "Address not added yet"}\n${DAYS[c.meeting_day]}s · ${timeRange(c.meeting_start, c.meeting_end)}${url ? "\nDirections: " + url : ""}`;
+    const person = (p: { name: string; phone?: string | null } | undefined, role: string, i: number) =>
+      p ? (
+        <div className="hcx-line" key={role}>
+          <span className={"hcx-av a" + i}>{initials(p.name)}</span>
+          <span className="hcx-tt"><b>{p.name}</b><small>{role}{p.phone ? " · " + p.phone : ""}</small></span>
+          {p.phone && (
+            <span className="hcx-acts">
+              <a className="hcx-round" href={"tel:" + p.phone} aria-label={"Call " + p.name}><Icon n="phone" s={18} /></a>
+              <a className="hcx-round wa" href={waShare("Hello " + p.name + ",", p.phone)} target="_blank" rel="noopener noreferrer" aria-label={"WhatsApp " + p.name}><Icon n="wa" s={18} /></a>
+            </span>
+          )}
+        </div>
+      ) : null;
+    return (
+      <div className="hcx-cell">
+        <section className="hcx-cell-hero">
+          <div className="hcx-cell-bar">
+            <button type="button" className="hcx-glass" aria-label="Close" onClick={() => setSheet(null)}><Icon n="back" s={20} /></button>
+            {manageLeaders && (
+              <button type="button" className="hcx-glass" aria-label="Edit this cell" onClick={() => setSheet({ kind: "editCell", cellId: c.id })}><Icon n="edit" s={20} /></button>
+            )}
+            <OfficeTheme glass />
+          </div>
+          <small>{(areaOf(c.area_id)?.name || "").toUpperCase()} AREA</small>
+          <h2>{c.name}</h2>
+          <div className="hcx-tags">
+            <FollowTag tone={tone(stc[0])}>{stc[0] === "wait" ? "REPORT IN" : stc[1].toUpperCase()}</FollowTag>
+            {bal[c.id] && <FollowTag tone={bal[c.id].over != null ? "amber" : "grey"}>HOLDING {naira(bal[c.id].balance)}</FollowTag>}
+          </div>
+          <div className="hcx-cell-figs">
+            <div><b>{members.length}</b><small>Members</small></div>
+            <div><b>{poss ? Math.round((100 * att) / poss) + "%" : "—"}</b><small>Attendance</small></div>
+            <div><b>{w.visits.length}</b><small>Visitors</small></div>
+          </div>
+        </section>
+        {url ? (
+          <a className="hcx-map" href={url} target="_blank" rel="noopener noreferrer" aria-label={"Open directions to " + c.name + " in Maps"}>
+            <svg viewBox="0 0 354 150" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 105 C70 90 120 120 180 98 S290 70 354 84" className="r1" />
+              <path d="M120 0 C130 50 110 100 140 150" className="r2" />
+              <path d="M240 0 L250 150" className="r3" />
+              <rect x="20" y="20" width="70" height="44" rx="8" className="b" /><rect x="270" y="20" width="62" height="40" rx="8" className="b" />
+            </svg>
+            <span className="hcx-pin"><span><Icon n="home" s={18} /></span></span>
+            <span className="hcx-map-cta"><Icon n="cells" s={16} /> Open in Maps</span>
+          </a>
+        ) : null}
+        <section className="hcx-card">
+          <h3>Where and when</h3>
+          <div className="hcx-line"><span className="hcx-ic s"><Icon n="home" s={20} /></span><span className="hcx-tt"><b>{c.address || "No address yet"}</b><small>{d?.landmark || (manageLeaders ? "Add a landmark people know" : "")}</small></span></div>
+          <div className="hcx-line"><span className="hcx-ic s"><Icon n="clock" s={20} /></span><span className="hcx-tt"><b>{DAYS[c.meeting_day]}s · {timeRange(c.meeting_start, c.meeting_end)}</b><small>This week: {shortDate(w.date)}</small></span></div>
+          <div className="hcx-two">
+            {url && <a className="hcx-pill primary" href={url} target="_blank" rel="noopener noreferrer"><Icon n="cells" s={18} /> Directions</a>}
+            <a className="hcx-pill" href={waShare(share)} target="_blank" rel="noopener noreferrer"><Icon n="wa" s={18} /> Share address</a>
+          </div>
+          {!c.address && manageLeaders && (
+            <button type="button" className="hcx-pill block" onClick={() => setSheet({ kind: "editCell", cellId: c.id })}>Add the address</button>
+          )}
+        </section>
+        <button type="button" className="hcx-task" onClick={() => setSheet({ kind: "weekly", cellId: c.id, date: w.date })}>
+          <span className="hcx-ic v"><Icon n="report" s={22} /></span>
+          <span className="hcx-tt"><b>This week&rsquo;s report</b><small>{shortDate(w.date)} · {stc[1]}</small></span>
+          <Icon n="next" s={18} />
+        </button>
+        <button type="button" className="hcx-task" onClick={() => go("balances")}>
+          <span className="hcx-ic a"><Icon n="money" s={22} /></span>
+          <span className="hcx-tt"><b>Cell money</b><small>{bal[c.id] ? "Holding " + naira(bal[c.id].balance) : "Balance, remittances and expenses"}</small></span>
+          {bal[c.id]?.over != null && <FollowTag tone="red">REMIT</FollowTag>}
+          <Icon n="next" s={18} />
+        </button>
+        <section className="hcx-card">
+          <h3>Leaders</h3>
+          {person(lead, "Cell Leader", 0)}
+          {person(al, "Area Leader · " + (areaOf(c.area_id)?.name || ""), 4)}
+          {!lead && <p className="hcx-muted">No Cell Leader yet.</p>}
+          {contactButtons(c, w.date, stc[0]) && <div className="cx-row" style={{ flexWrap: "wrap", marginTop: 8 }}>{contactButtons(c, w.date, stc[0])}</div>}
+        </section>
+        <section className="hcx-card">
+          <div className="hcx-sec"><h3>Members · {members.length}</h3><button type="button" className="hcx-link" onClick={() => { setMemberQ(c.name); setPeopleTab("members"); go("people"); }}>See all</button></div>
+          {members.slice(0, 5).map((m, i) => {
+            const last = lastCame(data!, m.member_id, m.cell_id);
+            return (
+              <button type="button" key={m.id} className="hcx-line btn" onClick={() => setSheet({ kind: "member", id: m.id })}>
+                <span className={"hcx-av a" + (i % 5)}>{initials(personName(m))}</span>
+                <span className="hcx-tt"><b>{personName(m)}</b><small>{last ? "Last came " + shortDate(last) : "No attendance yet"}</small></span>
+              </button>
+            );
+          })}
+          {!members.length && <p className="hcx-muted">No members yet.</p>}
+        </section>
+      </div>
+    );
+  }
   function Overview() {
+    if (phone) return PhoneHome();
     const status = (c: Cell) => cellStatus(c)[0];
     const counted = cells;
     const approved = cells.filter((c) => status(c) === "ok").length;
@@ -1120,7 +1375,58 @@ export default function CoordinatorApp({
 
   /* Reports */
   const [tab, setTab] = [reportTab, setReportTab];
+  function PhoneReports() {
+    const st = (c: Cell) => cellStatus(c)[0];
+    const tabs: [string, string][] = [["wait", "Waiting"], ["notsent", "Not sent"], ["back", "Sent back"], ["ok", "Approved"], ["all", "All"]];
+    const f = tabs.some(([k]) => k === reportFilter) ? reportFilter : "all";
+    const count = (k: string) => (k === "all" ? cells.length : cells.filter((c) => st(c) === k).length);
+    const list = cells.filter((c) => f === "all" || st(c) === f).sort((x, y) => x.name.localeCompare(y.name));
+    const tone = (k: string) => (k === "ok" ? "green" : k === "wait" ? "amber" : k === "back" ? "violet" : k === "none" ? "grey" : "red");
+    const label = (k: string, t: string) => (k === "wait" ? "WAITING" : t.toUpperCase());
+    const tints = ["a0", "a1", "a2", "a3", "a4"];
+    const ending = addDays(weeks[7], 6);
+    return (
+      <>
+        <div className="cx-filters" role="group" aria-label="Show reports">
+          {tabs.map(([k, t]) => {
+            const n = count(k);
+            return <button key={k} type="button" className="cx-f" aria-pressed={f === k} onClick={() => filterReports(k)}>{t}{n && k !== "back" && k !== "ok" ? " · " + n : ""}</button>;
+          })}
+        </div>
+        <p className="hcx-hint"><Icon n="clock" s={16} /><span>Week ending {DAYS[new Date(ending + "T12:00:00").getDay()].slice(0, 3)} {shortDate(ending)}. Tap a report to check and approve it.</span></p>
+        <div className="hcx-cells">
+          {list.map((c, i) => {
+            const w = thisWeek(c);
+            const s0 = cellStatus(c);
+            const money = total(w.money.offering) + total(w.money.dues);
+            return (
+              <button key={c.id} type="button" className="hcx-report" onClick={() => setSheet({ kind: "weekly", cellId: c.id, date: w.date })}>
+                <span className="hcx-report-top">
+                  <span className={"hcx-av " + tints[i % 5]}>{initials(c.name)}</span>
+                  <span className="hcx-tt"><b>{c.name}</b><small>{leaderOf(c.id)?.name || "No leader yet"} · {DAYS[new Date(w.date + "T12:00:00").getDay()].slice(0, 3)} {shortDate(w.date)}</small></span>
+                  <FollowTag tone={tone(s0[0])}>{label(s0[0], s0[1])}</FollowTag>
+                </span>
+                {w.meeting && w.attendance.length > 0 && (
+                  <span className="hcx-report-figs">
+                    <span><small>Came</small><b>{came(w.attendance)} of {w.attendance.length}</b></span>
+                    <span><small>Money</small><b>{naira(money)}</b></span>
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          {!list.length && <p className="hcx-muted hcx-clear">No reports here this week.</p>}
+        </div>
+        <button type="button" className="hcx-task" onClick={() => setReportTab("monthly")}>
+          <span className="hcx-ic b"><Icon n="report" s={22} /></span>
+          <span className="hcx-tt"><b>Monthly area reports</b><small>From each Area Leader</small></span>
+          <Icon n="next" s={18} />
+        </button>
+      </>
+    );
+  }
   function Reports() {
+    if (phone && reportTab === "weekly") return PhoneReports();
     const wk = [addDays(weeks[0],-7),...weeks];
     const chosenWeek = weekPick || wk[wk.length - 1];
     const scoped = cells.filter(c => areaFilter === "all" || c.area_id === areaFilter);
@@ -1411,7 +1717,56 @@ export default function CoordinatorApp({
   }
 
   /* Home cells */
+  function PhoneCells() {
+    const list = cells
+      .filter((c) => (areaFilter === "all" || c.area_id === areaFilter) && (!unlinked || !leaderOf(c.id)) && (!holdingOnly || bal[c.id]?.over != null))
+      .sort((x, y) => (bal[y.id]?.balance || 0) - (bal[x.id]?.balance || 0) || x.name.localeCompare(y.name));
+    const held = cells.reduce((n, c) => n + (bal[c.id]?.balance || 0), 0);
+    const overN = cells.filter((c) => bal[c.id]?.over != null).length;
+    const tints = ["a0", "a1", "a2", "a3", "a4"];
+    const chip = (label: string, on: boolean, click: () => void) => (
+      <button key={label} type="button" className="cx-f" aria-pressed={on} onClick={click}>{label}</button>
+    );
+    const none = () => { setAreaFilter("all"); setUnlinked(false); setHoldingOnly(false); };
+    return (
+      <>
+        <div className="cx-filters" role="group" aria-label="Show cells">
+          {chip("All · " + cells.length, areaFilter === "all" && !unlinked && !holdingOnly, none)}
+          {chip("Holding money · " + overN, holdingOnly, () => { none(); setHoldingOnly(true); })}
+          {manageLeaders && chip("No leader", unlinked, () => { none(); setUnlinked(true); })}
+          {areas.map((a) => chip(a.name, areaFilter === a.id, () => { none(); setAreaFilter(a.id); }))}
+        </div>
+        {Object.keys(bal).length > 0 && (
+          <section className="hcx-card hcx-held">
+            <span><small>HELD BY ALL CELLS</small><b>{naira(held)}</b></span>
+            {overN > 0 && <FollowTag tone="amber">{overN} OVER ₦20,000</FollowTag>}
+          </section>
+        )}
+        <div className="cx-cells hcx-cells">
+          {list.map((c, i) => {
+            const n = data!.memberships.filter((m) => m.cell_id === c.id).length;
+            const b = bal[c.id];
+            return (
+              <article key={c.id}>
+                <button type="button" className="hcx-task hcx-cellrow" onClick={() => setSheet({ kind: "cell", cellId: c.id })}>
+                  <span className={"hcx-av " + tints[i % 5]}>{initials(c.name)}</span>
+                  <span className="hcx-tt"><b>{c.name}</b><small>{leaderOf(c.id)?.name || "No leader yet"} · {n} member{n === 1 ? "" : "s"}</small></span>
+                  <span className="hcx-amt">
+                    {b ? <b>{naira(b.balance)}</b> : null}
+                    {b ? <FollowTag tone={b.over != null ? "amber" : "green"}>{b.over != null ? "REMIT" : "OK"}</FollowTag> : <Chip s={cellStatus(c)} />}
+                  </span>
+                </button>
+              </article>
+            );
+          })}
+          {!list.length && <p className="cx-empty">No cells match.</p>}
+        </div>
+        {manageLeaders && <button className="cx-btn block" onClick={() => setSheet({ kind: "editCell" })}><Icon n="plus" s={20} /> Add home cell</button>}
+      </>
+    );
+  }
   function Cells() {
+    if (phone) return PhoneCells();
     const s = cellQ.trim().toLowerCase();
     const list = cells.filter(
       (c) =>
@@ -2084,8 +2439,32 @@ export default function CoordinatorApp({
         : [];
       const canApprove = !!m && !!data!.approvable?.includes(m.id);
       const canReview = !!m && !!data!.reviewable?.includes(m.id);
+      const tone = (k: string) => (k === "ok" ? "green" : k === "wait" ? "amber" : k === "back" ? "violet" : k === "none" ? "grey" : "red");
+      const names = (list: string[]) => (list.length ? list.join(", ") : "None");
+      const nameOf = (a: (typeof w.attendance)[number]) => {
+        const ms = data!.memberships.find((x) => x.member_id === a.member_id && x.cell_id === c.id);
+        return ms ? personName(ms) : "Member";
+      };
+      const members = w.attendance.filter((a) => !a.visitor_name?.startsWith("visit:"));
+      const bl = bal[c.id];
       return (
         <>
+          {phone ? (
+            <section className="hcx-cell-hero hcx-review-hero">
+              <div className="hcx-cell-bar">
+                <button type="button" className="hcx-glass" aria-label="Back" onClick={() => setSheet(null)}><Icon n="back" s={20} /></button>
+                <OfficeTheme glass />
+              </div>
+              <FollowTag tone={tone(st[0])}>{st[0] === "wait" ? "WAITING FOR YOU" : st[1].toUpperCase()}</FollowTag>
+              <h2>{c.name}</h2>
+              <small className="hcx-review-sub">{leaderOf(c.id)?.name || "Cell Leader"} · {DAYS[new Date(w.date + "T12:00:00").getDay()].slice(0, 3)} {shortDate(w.date)} · {timeRange(c.meeting_start, c.meeting_end)}</small>
+              <div className="hcx-cell-figs">
+                <div><b>{m && w.attendance.length ? `${came(members)}/${members.length}` : "—"}</b><small>Came</small></div>
+                <div><b>{w.visits.length}</b><small>Visitors</small></div>
+                <div><b>{pics.length}</b><small>Photos</small></div>
+              </div>
+            </section>
+          ) : (
           <div className="cx-row">
             <div style={{ flex: 1 }}>
               <h2 className="cx-bt" style={{ fontSize: 20 }}>
@@ -2097,7 +2476,25 @@ export default function CoordinatorApp({
               </small>
             </div>
             <Chip s={st} />
-          </div>
+          </div>)}
+          {phone && m && w.attendance.length > 0 && (
+            <>
+              <section className="hcx-card">
+                <h3>Who came</h3>
+                <div className="hcx-kv"><small>Came · {came(members)}</small><span>{names(members.filter((a) => a.status !== "absent").map(nameOf))}</span></div>
+                <div className="hcx-kv"><small>Absent · {members.length - came(members)}</small><span>{names(members.filter((a) => a.status === "absent").map(nameOf))}</span></div>
+                <div className="hcx-kv"><small>Visitors · {w.visits.length}</small><span>{names(w.visits.map(visitName))}</span></div>
+              </section>
+              <section className="hcx-card">
+                <h3>Money</h3>
+                <div className="hcx-money-line"><span>Offering</span><b>{naira(total(w.money.offering))}</b></div>
+                <div className="hcx-money-line"><span>Dues</span><b>{naira(total(w.money.dues))}</b></div>
+                <div className="hcx-money-line"><span>Expenses</span><b>{w.money.expense.length ? "− " + naira(total(w.money.expense)) : naira(0)}</b></div>
+                {bl && <div className="hcx-money-line total"><span>Cell now holds</span><b>{naira(bl.balance)}</b></div>}
+                {bl?.over != null && <FollowTag tone="amber">OVER ₦20,000 · ASK FOR A REMITTANCE</FollowTag>}
+              </section>
+            </>
+          )}
           {["notsent","back","wait"].includes(st[0]) && (() => {
             const review = st[0] === "wait";
             if (!review) return <div className="cx-row" style={{flexWrap:"wrap"}}>
@@ -2128,7 +2525,12 @@ export default function CoordinatorApp({
               <input required minLength={5} maxLength={500} name="reason" placeholder="Reason for the activity history" /></label>
               <button className="cx-btn navy" disabled={busy}>Reopen this week for 24 hours</button>
             </form>}
-          {!m || !w.attendance.length ? (
+          {phone && m && w.attendance.length > 0 ? (
+            <>
+              {m.notes && <p className="cx-note"><b>Leader&rsquo;s note:</b> {m.notes}</p>}
+              {pics.length > 0 && <Photos list={pics} />}
+            </>
+          ) : !m || !w.attendance.length ? (
             <p style={{ margin: 0 }}>
               {m?.status === "no_meeting"
                 ? "The leader said there was no meeting this week."
@@ -2243,7 +2645,7 @@ export default function CoordinatorApp({
             </p>
           )}
           {m && m.status === "submitted" && (
-            <>
+            <div className={phone ? "hcx-decide" : "cx-embed"}>
               {!canApprove && (
                 <p className="cx-note">
                   {areaLeader(c.area_id)?.name || "The Area Leader"} approves
@@ -2286,7 +2688,7 @@ export default function CoordinatorApp({
                   <Icon n="check" s={20} /> Approve
                 </button>
               )}
-            </>
+            </div>
           )}
           {m && (
             <section className="cx-embed">
@@ -2501,6 +2903,7 @@ export default function CoordinatorApp({
     }
     if (sheet.kind === "cell") {
       const c = cellOf(sheet.cellId)!;
+      if (phone) return <PhoneCell c={c} />;
       const w = thisWeek(c);
       const vals = weeklyTotals(data!, [c], weeks);
       return (
@@ -3092,9 +3495,87 @@ export default function CoordinatorApp({
   else body = Settings();
 
   const current: View = view;
+  async function signOut() {
+    const r = await fetch("/api/auth/logout", { method: "POST" });
+    if (r.ok) location.assign(switchUrl("homecell"));
+    else setError("Sign-out failed. Please retry.");
+  }
+  const myRoleName = (data.roles || []).find((r) => r.user_id === data.userId)?.name || "";
+  const phoneName = (myRoleName && !myRoleName.includes("@") ? myRoleName : greetingName(myRoleName, data.email)) || "Coordinator";
+  const waitingNow = cells.filter((c) => cellStatus(c)[0] === "wait").length;
+  const dock = (
+    <FollowDock
+      label="Home Cell Office menu"
+      className="hcx-dock"
+      name={phoneName}
+      role={admin ? "Church Admin · Home Cells" : "Home Cell Coordinator"}
+      onSignOut={() => void signOut()}
+      onSwitch={() => void signOut()}
+      disabled={busy}
+      tabs={[
+        { key: "home", icon: "home", label: "This week", on: current === "home", onClick: () => go("home") },
+        { key: "reports", icon: "card", label: "Reports", on: current === "reports", badge: waitingNow || badge("reports"), onClick: () => go("reports") },
+        { key: "cells", icon: "grid", label: "Cells", on: current === "cells", onClick: () => go("cells") },
+      ]}
+      actions={[
+        { key: "review", tone: "t-violet", icon: "check", label: <>Review<br />reports</>, onClick: () => openReports(waitingNow ? "wait" : "all") },
+        ...(data.scope === "all" ? [{ key: "place", tone: "t-green", icon: "people", label: <>Place a new<br />member</>, onClick: () => go("placing") }] : []),
+        { key: "services", tone: "t-amber", icon: "cal", label: <>Church<br />services</>, onClick: () => go("services") },
+        { key: "remit", tone: "t-grey", icon: "card", label: <>Record a<br />remittance</>, onClick: () => go("balances") },
+        { key: "tell", tone: "t-pink", icon: "wa", label: <>Tell the<br />leaders</>, onClick: () => go("announce") },
+        ...(canReviewImports
+          ? [{ key: "import", tone: "t-blue", icon: "upload", label: <>Import<br />members</>, onClick: () => go("data-review") }]
+          : [{ key: "add", tone: "t-blue", icon: "upload", label: <>Add or import<br />members</>, onClick: () => setSheet({ kind: "onboard" }) }]),
+      ]}
+      groups={[
+        { title: "This week", items: [
+          { key: "reports", tone: "t-violet", icon: "card", label: "Reports", badge: waitingNow || undefined, on: current === "reports", onClick: () => go("reports") },
+          ...(data.scope === "all" ? [{ key: "placing", tone: "t-amber", icon: "people", label: "New members to place", badge: placing || undefined, on: current === "placing", onClick: () => go("placing") }] : []),
+          { key: "services", tone: "t-green", icon: "check", label: "Church services", on: current === "services", onClick: () => go("services") },
+          { key: "announce", tone: "t-pink", icon: "wa", label: "Tell the leaders", on: current === "announce", onClick: () => go("announce") },
+        ] },
+        { title: "Cells", items: [
+          { key: "cells", tone: "t-blue", icon: "grid", label: "Cells and areas", on: current === "cells", onClick: () => go("cells") },
+          { key: "balances", tone: "t-amber", icon: "card", label: "Balances and remittances", on: current === "balances", onClick: () => go("balances") },
+          { key: "leaders", tone: "t-violet", icon: "lock", label: "Leaders and PINs", on: current === "leaders", onClick: () => go("leaders") },
+          { key: "people", tone: "t-green", icon: "people", label: "People", on: current === "people", onClick: () => go("people") },
+          ...(canReviewImports ? [{ key: "data-review", tone: "t-grey", icon: "upload", label: "Data review", on: current === "data-review", onClick: () => go("data-review") }] : []),
+        ] },
+        { title: "Reports", items: [
+          { key: "sheets", tone: "t-blue", icon: "chart", label: "Attendance sheets", on: current === "sheets", onClick: () => go("sheets") },
+          { key: "money", tone: "t-green", icon: "chart", label: "Money", on: current === "money", onClick: () => go("money") },
+          { key: "photos", tone: "t-pink", icon: "cal", label: "Photos", on: current === "photos", onClick: () => go("photos") },
+          { key: "activity", tone: "t-grey", icon: "history", label: "Activity", on: current === "activity", onClick: () => go("activity") },
+        ] },
+        { title: "Account", items: [
+          { key: "settings", tone: "t-grey", icon: "more", label: "Settings", on: current === "settings", onClick: () => go("settings") },
+          { key: "office", tone: "t-blue", icon: "arrow", label: "Church Office", ext: true, onClick: () => location.assign("/overview") },
+        ] },
+      ]}
+    />
+  );
+  const searchBox = phone && searching && (
+    <div className="hcx-search" role="search">
+      <div className="cx-search">
+        <Icon n="search" s={20} />
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people, cells or leaders" aria-label="Search people, cells or leaders" autoComplete="off" />
+        <button type="button" className="hcx-round" aria-label="Close search" onClick={() => { setQ(""); setSearching(false); }}><Icon n="x" s={18} /></button>
+      </div>
+      <div className="hcx-results">
+        {results.map((r) => (
+          <button key={r.k} className="cx-item" onClick={() => { setQ(""); setSearching(false); r.on(); }}>
+            <Icon n={r.icon} s={20} />
+            <span className="g"><b>{r.t}</b><small>{r.sub}</small></span>
+          </button>
+        ))}
+        {s.length >= 2 && !results.length && <p className="cx-empty">Nothing found.</p>}
+      </div>
+    </div>
+  );
   const inMore = !["home", "reports", "cells", "people"].includes(current);
   return (
-    <div className={"cx-app" + (dark ? " cx-dark" : "")}>
+    <div className={"cx-app" + (dark ? " cx-dark" : "") + (phone ? " ft-cx" : "") + (phone && sheet?.kind === "cell" ? " hcx-cellopen" : "")}>
+      {searchBox}
       <div className="cx-shell">
         <aside className="cx-side" aria-label="Home Cell Office menu">
           <div className="cx-brand">
@@ -3136,7 +3617,7 @@ export default function CoordinatorApp({
           </a>
         </aside>
         <main className="cx-main">
-          <div className="cx-topbar">
+          {!phone && <div className="cx-topbar">
             <div className="cx-crumb cx-hide-md">
               <span>Home Cell Office</span>
               <span aria-hidden="true">/</span>
@@ -3204,7 +3685,13 @@ export default function CoordinatorApp({
                 <small>{data.email}</small>
               </span>
             </button>
-          </div>
+          </div>}
+          {phone && current !== "home" && (() => {
+            const label = NAV.flatMap((g) => g.items).find(([v]) => v === current)?.[1] || "Settings";
+            const find = ["cells", "people", "reports"].includes(current);
+            return <FollowBar title={SHORT[label] || label} backLabel="This week" onBack={() => go("home")}
+              right={find ? <span className="hcx-acts"><button type="button" className="op-round" aria-label="Search people, cells or leaders" onClick={() => setSearching(true)}><Icon n="search" s={20} /></button><OfficeTheme /></span> : undefined} />;
+          })()}
           {error && (
             <p className="cx-alert" role="alert">
               {error}
@@ -3218,7 +3705,7 @@ export default function CoordinatorApp({
           {body}
         </main>
       </div>
-      <MobileDock className="care-dock-office" label="Home Cell Office menu" items={[
+      {phone ? dock : <MobileDock className="care-dock-office" label="Home Cell Office menu" items={[
         {key:"home",label:"Overview",icon:"home",active:current==="home",onSelect:()=>go("home")},
         {key:"reports",label:"Reports",icon:"history",active:current==="reports",badge:badge("reports"),onSelect:()=>go("reports")},
         {key:"cells",label:"Cells",icon:"cells",active:current==="cells",onSelect:()=>go("cells")},
@@ -3229,7 +3716,7 @@ export default function CoordinatorApp({
         {key:"visitors",label:"Record visitors",icon:"people",onSelect:()=>go("visitors")},
         ...(canReviewImports ? [{key:"data-review",label:"Data review",icon:"book",onSelect:()=>go("data-review")}] : []),
         {key:"more",label:"More tools & account",icon:"more",onSelect:()=>setSheet({kind:"more"})},
-      ]}/>
+      ]}/>}
 
       {sheet && (
         <div
@@ -3239,7 +3726,7 @@ export default function CoordinatorApp({
           }}
         >
           <div
-            className="cx-sheet"
+            className={"cx-sheet" + (phone && (sheet.kind === "cell" || sheet.kind === "weekly") ? " hcx-full" : "")}
             role="dialog"
             aria-modal="true"
             onKeyDown={(e) => {

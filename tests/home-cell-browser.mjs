@@ -1788,7 +1788,7 @@ try {
         await page.evaluate(() => document.fonts.ready);
         await noOverflow("Greeting " + width);
         assert(await heading.evaluate(h => {
-          const button = document.querySelector(".lx-theme,.cx-topbar .cx-iconbtn");
+          const button = document.querySelector(".lx-theme,.cx-topbar .cx-iconbtn,.hcx-home .op-hello .op-round");
           return h.scrollWidth <= h.clientWidth + 1 &&
             (!button || !button.offsetWidth || h.getBoundingClientRect().right <= button.getBoundingClientRect().left + 1);
         }), "Name fits beside theme controls");
@@ -2375,7 +2375,7 @@ try {
       await page.goto("about:blank");
       reset([{role:"coordinator"}],{email:emailName});
       await page.goto(origin+"/home-cell");
-      await checkGreeting(".cx-head .cx-title");
+      await checkGreeting(".cx-head .cx-title, .hcx-hello-h");
       console.log("PASS Coordinator greeting: long fallback fits beside phone controls");
       await page.goto("about:blank");
       reset([{ role: "coordinator" }]);
@@ -2418,23 +2418,30 @@ try {
       await page.getByText("No linked leader",{exact:true}).click();
       assert.equal(await linkedCard.count(),0);
       await page.setViewportSize({width:320,height:740});
-      await noOverflow("Cell card contact buttons");
+      // v4.24 phone: the cell list opens the cell page, which carries the leader contact buttons.
+      await noOverflow("Cell list on a phone");
       await checkMode(".cx-app");
-      await card.getByText("Remind Cell Leader").click();
+      const phoneRow = page.locator(".hcx-cells article").filter({hasText:cell.name});
+      await phoneRow.getByRole("button").click();
+      const cellPage = page.locator(".hcx-cell");
+      await cellPage.waitFor();
+      await noOverflow("Cell page contact buttons");
+      await cellPage.getByText("Remind Cell Leader").click();
       const draft = contact.getByRole("link",{name:/open WhatsApp/});
       const url = new URL(await draft.getAttribute("href"));
       assert.equal(url.pathname,"/2348035550066");
       assert.ok(url.searchParams.get("text").includes(cell.name));
       assert.ok(url.searchParams.get("text").includes("https://welfarevbc.netlify.app/home-cell/login"));
       await noOverflow("Directory number confirmation");
-      await contact.getByText("Close",{exact:true}).click();
+      await contact.getByText("Back",{exact:true}).click();
       contactText = "Two options: 08035550055 / 08035550044";
-      await card.getByText("Call Leader").click();
+      await cellPage.getByText("Call Leader").click();
       await contact.getByText(/Two options/).waitFor();
       assert.equal(await contact.locator("a").count(),0);
       await contact.getByText(/Directory · .*0044/).click();
       assert.equal(await contact.getByRole("link").getAttribute("href"),"tel:+2348035550044");
-      await contact.getByText("Close",{exact:true}).click();
+      await contact.getByText("Back",{exact:true}).click();
+      await cellPage.getByRole("button",{name:"Close"}).click();
       await page.setViewportSize({width:1440,height:1000});
       await page.getByText("Show all leaders",{exact:true}).click();
       console.log("PASS Home cells: linked shortcuts, pre-login directory, separate numbers, no cross-cell fallback");
@@ -2504,11 +2511,27 @@ try {
       await page.locator(".cx-side").getByRole("button", { name: "Leaders & access" }).click();
       await page.getByRole("heading", { name: "Leaders & access" }).waitFor();
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.locator('nav[aria-label="Home Cell Office menu"]').getByRole("button", { name: "Overview" }).click();
-      await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }).waitFor();
+      // v4.24 phone dock: This week, Reports, Add, Cells, Menu (board "Home Cell Coordinator · phone").
+      await page.locator('nav[aria-label="Home Cell Office menu"]').getByRole("button", { name: "This week" }).click();
+      await page.locator(".hcx-week").waitFor();
       await noOverflow("Coordinator dashboard");
       const officeDock=page.locator('nav[aria-label="Home Cell Office menu"]');
-      await officeDock.getByRole("button",{name:"People",exact:true}).click();
+      if (process.env.HCC_SHOTS) {
+        // v4.24 phone screens for side-by-side review against the design board.
+        const dir = process.env.HCC_SHOTS; fs.mkdirSync(dir, { recursive: true });
+        const snap = async (n) => { for (const mode of ["light","dark"]) { await page.evaluate((m)=>{document.documentElement.dataset.theme=m;try{localStorage.setItem("vbc-care-theme",m)}catch{}},mode); await page.evaluate(async()=>{await document.fonts.ready;}); await page.waitForTimeout(250); await page.screenshot({path:dir+"/"+n+"-"+mode+".png",fullPage:true}); } };
+        await snap("home");
+        await officeDock.getByRole("button",{name:"Menu",exact:true}).click(); await page.waitForTimeout(400); await snap("menu"); await page.keyboard.press("Escape");
+        await officeDock.getByRole("button",{name:"Add, open quick actions"}).click(); await page.waitForTimeout(400); await snap("actions"); await page.keyboard.press("Escape");
+        await officeDock.getByRole("button",{name:"Reports",exact:true}).click(); await page.waitForTimeout(300); await snap("reports"); await page.locator(".hcx-report").first().click(); await page.waitForTimeout(400); await snap("review"); await page.getByRole("button",{name:"Back",exact:true}).first().click();
+        await officeDock.getByRole("button",{name:"Cells",exact:true}).click(); await page.waitForTimeout(300); await snap("cells");
+        const open = page.locator(".cx-main").getByRole("button",{name:new RegExp(cell.name)}).first();
+        if (await open.count()) { await open.click(); await page.locator(".hcx-cell").waitFor({timeout:5000}).catch(()=>{}); await snap("cell"); await page.locator(".hcx-cell").getByRole("button",{name:"Close"}).click(); }
+        for (const v of ["placing","sheets","balances","leaders","announce","people","services","photos","activity"]) { await page.goto("about:blank"); await page.goto(origin+"/home-cell#"+v); await page.waitForTimeout(900); await snap(v); }
+        await page.goto(origin+"/home-cell"); await page.locator(".hcx-week").waitFor();
+      }
+      await officeDock.getByRole("button",{name:"Menu",exact:true}).click();
+      await page.locator("dialog[open]").getByRole("button",{name:"People",exact:true}).click();
       await page.getByLabel("Search members",{exact:true}).waitFor();
       for(const width of [320,369,390,430]){
         await page.setViewportSize({width,height:592});
@@ -2527,7 +2550,7 @@ try {
       assert.equal(await page.locator(".mv-progress article").count(),1);
       assert.equal(await page.evaluate(async()=> (await fetch("/api/home-cell/member-verification?action=list")).status),403);
       assert.equal(await page.getByRole("tab",{name:"Data review"}).count(),0);
-      await officeDock.getByRole("button",{name:"Open quick actions"}).click();
+      await officeDock.getByRole("button",{name:"Menu",exact:true}).click();
       await page.locator("dialog[open]").getByRole("button",{name:"Data review",exact:true}).click();
       const centre=page.locator(".ir");
       await centre.getByText("Review decisions completed").waitFor();
@@ -2566,16 +2589,16 @@ try {
       await centre.getByLabel(/Treasurer/).fill("TEST-1");
       await verifyLayout("review-money",".ir :is(input,select,button,textarea):visible");
       console.log("PASS Coordinator review: narrow light/dark, attendance preview, confirmation, protected route and financial review");
-      await officeDock.getByRole("button",{name:"People",exact:true}).click();
+      await officeDock.getByRole("button",{name:"Menu",exact:true}).click();
+      await page.locator("dialog[open]").getByRole("button",{name:"People",exact:true}).click();
       await page.getByRole("tab",{name:"Members",exact:true}).click();
       console.log("PASS coordinator progress filters and read-only scope");
       await page.setViewportSize({width:390,height:844});
-      await officeDock.getByRole("button",{name:"Overview",exact:true}).click();
+      await officeDock.getByRole("button",{name:"This week",exact:true}).click();
       console.log("PASS coordinator People controls at 320, 369, 390 and 430px");
 
-      await page.locator('nav[aria-label="Home Cell Office menu"]').getByRole("button", { name: "Open quick actions" }).click();
-      await page.getByRole("button", { name: "More tools & account" }).click();
-      await page.locator(".cx-sheet").getByRole("button", { name: /Money/ }).click();
+      await page.locator('nav[aria-label="Home Cell Office menu"]').getByRole("button", { name: "Menu", exact: true }).click();
+      await page.locator("dialog[open]").getByRole("button", { name: "Money", exact: true }).click();
       await page.getByRole("heading", { name: "Money" }).waitFor();
       await noOverflow("Coordinator money");
       await page.goto(origin + "/home-cell?full=1");
