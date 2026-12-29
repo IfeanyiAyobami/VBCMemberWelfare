@@ -66,7 +66,17 @@ export async function officeOverview(context, origin, browser) {
     );
     const session = await context.request.get(origin + "/api/auth/session");
     assert.equal((await session.json()).staff.role, "administrator");
-    await page.clock.setFixedTime(new Date("2026-12-28T13:00:00Z"));
+    // Use today's Lagos date (members made earlier in the run have today's
+    // celebrations), fixed at 14:00 Lagos so one event has already started.
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    await page.clock.setFixedTime(new Date(day + "T13:00:00Z"));
+    const sunday = new Date(day + "T12:00:00Z");
+    do sunday.setUTCDate(sunday.getUTCDate() + 1); while (sunday.getUTCDay() !== 0);
+    const label = (iso, time) => {
+      const d = new Date(iso + "T12:00:00Z");
+      const p = (o) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(d);
+      return `${p({ weekday: "short" })}, ${p({ day: "numeric" })} ${p({ month: "short" })} ${p({ year: "numeric" })} · ${time}`;
+    };
     let items = [
       {
         id: "1",
@@ -80,7 +90,7 @@ export async function officeOverview(context, origin, browser) {
         id: "2",
         title: "Already started",
         recurrence: "once",
-        event_date: "2026-12-28",
+        event_date: day,
         start_time: "13:30:00",
         venue: "Church",
       },
@@ -88,7 +98,7 @@ export async function officeOverview(context, origin, browser) {
         id: "3",
         title: "Watch night",
         recurrence: "once",
-        event_date: "2026-12-31",
+        event_date: day,
         start_time: "22:00:00",
         venue: "Church",
       },
@@ -105,7 +115,7 @@ export async function officeOverview(context, origin, browser) {
     );
     assert.deepEqual(
       await page.locator(".office-agenda time").allTextContents(),
-      ["Thu, 31 Dec 2026 · 22:00", "Sun, 3 Jan 2027 · 08:00"],
+      [label(day, "22:00"), label(sunday.toISOString().slice(0, 10), "08:00")],
     );
     assert.equal(await page.locator(".op-week").count(), 0);
     const open = page.getByRole("button", {

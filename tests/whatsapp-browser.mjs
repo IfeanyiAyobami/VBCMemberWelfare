@@ -126,6 +126,7 @@ export async function runWhatsAppBrowser(page, origin) {
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   const flyer = page.locator(".wa-flyer img");
+  await flyer.evaluate((el) => el.complete || new Promise((done) => { el.addEventListener("load", done, { once: true }); el.addEventListener("error", done, { once: true }); }));
   assert(await flyer.evaluate((el) => el.complete && el.naturalWidth === 1080));
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download flyer", exact: true }).click();

@@ -525,3 +525,17 @@
     font-size: 15px;
   }
 }
+
+/* v4.22 general sign-in: Church Office Suite is the main door; Home Cell and
+   Follow Through sit beside it in the same switch as the Home Cell sign-in. */
+.vsi-roles{margin:0 0 4px}
+.vsi-roles a{flex:1;min-width:0;min-height:46px;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:13px;color:var(--vb-muted);font-weight:500;font-size:13px;letter-spacing:-.25px;text-decoration:none;text-align:center;line-height:1.15;transition:background .15s,color .15s}
+.vsi-roles a:hover{color:var(--vb-link)}
+.vsi-roles a[aria-current="page"]{background:var(--vsi-active);box-shadow:0 2px 7px #25265314;color:var(--vb-link);font-weight:600}
+.vsi-roles a:focus-visible{outline:2px solid var(--vb-link);outline-offset:2px}
+.vsi-roles svg{width:18px;height:18px;flex:none}
+.vsi-roles + .vsi-explain{margin:10px 0 22px}
+@media (max-width:480px){
+  .vsi-roles a{flex-direction:column;gap:4px;min-height:58px;padding:6px 2px;font-size:12px}
+  .vsi-roles svg{width:20px;height:20px}
+}

@@ -120,8 +120,11 @@ export function SignInScreen({
   description,
   icon,
   recovery = false,
+  lead,
 }: {
   children: ReactNode;
+  /** Shown above the title, e.g. the choice of where to sign in. */
+  lead?: ReactNode;
   title: string;
   description?: string;
   icon?: IconName;
@@ -194,6 +197,7 @@ export function SignInScreen({
             <path d="M0 30 Q1 1 38 1 C132 1 157 22 277 7 Q320 1 346 1 Q382 1 384 30Z" />
           </svg>
           <div className="vsi-body">
+            {lead}
             {icon && (
               <div className="vsi-intro">
                 <span>
