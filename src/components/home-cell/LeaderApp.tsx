@@ -72,6 +72,7 @@ import { fetchMonth } from "@/lib/home-cell/month-data";
 import ServiceAttendance from "./ServiceAttendance";
 import CellMoney from "./CellMoney";
 import "./leader-app.css";
+import { AreaMonthCard, AreaMonthScreen, useAreaReport } from "./AreaMonth";
 import MobileDock from "../mobile/MobileDock";
 import { usePhone } from "../office/OfficePhone";
 import { FollowDock, FollowHello } from "../journey/FollowPhone";
@@ -107,6 +108,7 @@ type Screen =
   | { name: "photos"; cellId: string }
   | { name: "overview" }
   | { name: "areaReport"; month: string }
+  | { name: "areaMonth"; visit?: boolean }
   | { name: "editCell"; cellId: string }
   | { name: "addPerson" }
   | { name: "lang" };
@@ -173,6 +175,7 @@ export default function LeaderApp() {
     [screen, setScreen] = useState<Screen>({ name: "home" }),
     /* v4.15: the week a Cell Leader chose to record or fix, per cell. Empty = this week. */
     [noMeetReason, setNoMeetReason] = useState(""),
+    [areaRev, setAreaRev] = useState(0),
     [weekOf, setWeekOf] = useState<Record<string, string>>({}),
     [tab, setTab] = useState<
       "week" | "people" | "help" | "overview" | "report"
@@ -436,6 +439,8 @@ export default function LeaderApp() {
   );
   const isCell = myCells.length > 0,
     isArea = myAreas.length > 0;
+  /* v4.25: this month's Area Leader report (cell visits + new members) for the This week card. */
+  const areaMonth = useAreaReport(isArea ? "" : null, myAreas[0] || null, areaRev);
   const today = todayIso();
   const cellById = (id: string) => data?.cells.find((c) => c.id === id) as Cell;
   /** The real current week: used by Area Leader lists and summaries. */
@@ -662,6 +667,7 @@ export default function LeaderApp() {
         ] : isCell ? [
           { key: "week", tone: "t-violet", icon: "home", label: tl(<>Record a<br />week</>, "Record a week"), onClick: () => go({ name: "home" }) },
         ] : []),
+        ...(isArea ? [{ key: "visit", tone: "t-pink", icon: "home", label: tl(<>Record a<br />cell visit</>, "Record a cell visit"), onClick: () => go({ name: "areaMonth", visit: true }) }] : []),
         ...(isArea && reviewQueue[0] ? [{ key: "review", tone: "t-violet", icon: "check", label: tl(<>Review<br />reports</>, "Review reports"), onClick: () => go({ name: "review", meetingId: reviewQueue[0].id }) }] : []),
         ...(isArea && extras.ready ? [
           { key: "overview", tone: "t-blue", icon: "grid", label: tl(<>Area<br />overview</>, "Area overview"), onClick: () => { setTab("overview"); go({ name: "overview" }); } },
@@ -678,6 +684,7 @@ export default function LeaderApp() {
         ] },
         ...(isArea ? [{ title: "Area", items: [
           { key: "cells", tone: "t-blue", icon: "grid", label: t("Cells"), on: screen.name === "cells", onClick: () => go({ name: "cells" }) },
+          { key: "month", tone: "t-pink", icon: "history", label: "This month · visits & new members", on: screen.name === "areaMonth", onClick: () => go({ name: "areaMonth" }) },
           ...(reviewQueue[0] ? [{ key: "review", tone: "t-violet", icon: "check", label: t("Reports waiting for you"), badge: reviewQueue.length, onClick: () => go({ name: "review", meetingId: reviewQueue[0].id }) }] : []),
           ...(extras.ready ? [
             { key: "overview", tone: "t-green", icon: "chart", label: t("Area overview"), onClick: () => { setTab("overview"); go({ name: "overview" }); } },
@@ -1509,6 +1516,15 @@ export default function LeaderApp() {
               </section>
             );
           })}
+        {isArea && areaMonth.value?.areas[0] && (
+          <AreaMonthCard
+            area={areaMonth.value.areas[0]}
+            data={areaMonth.value}
+            userId={userId}
+            onOpen={() => go({ name: "areaMonth" })}
+            onVisit={() => go({ name: "areaMonth", visit: true })}
+          />
+        )}
         {isArea && (
           <section className={isCell ? "lx-card lx-dual" : "lx-plain"}>
             {isCell && (
@@ -1964,6 +1980,21 @@ export default function LeaderApp() {
   } else if (s.name === "editCell") {
     body = (
       <EditCellScreen key={s.cellId} cell={cellById(s.cellId)} ctx={ctx} />
+    );
+    showTabs = false;
+  } else if (s.name === "areaMonth") {
+    body = (
+      <AreaMonthScreen
+        areaId={myAreas[0]}
+        userId={userId}
+        initialMonth={today.slice(0, 7)}
+        startWith={s.visit ? "visit" : undefined}
+        header={(title, backLabel, onBack) => <Header sub={areaName(myAreas[0])} back={backLabel} onBack={onBack} title={title} />}
+        onDone={() => {
+          setAreaRev((n) => n + 1);
+          go({ name: "home" });
+        }}
+      />
     );
     showTabs = false;
   } else if (s.name === "areaReport") {

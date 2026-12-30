@@ -17,7 +17,7 @@ type Role = {
   name: string;
   who: string;
   how: string;
-  icon: "office" | "team" | "heart" | "pin" | "user";
+  icon: "office" | "team" | "heart" | "pin" | "user" | "book";
   title: string;
   description?: string;
   heroTitle?: boolean;
@@ -27,6 +27,7 @@ export const ROLES: Role[] = [
   { id: "leader", name: "Cell or Area Leader", who: "Home Cell leaders and Area Leaders", how: "Leader PIN", icon: "pin", title: "Home Cell Office", heroTitle: true },
   { id: "coordinator", name: "Follow Through Coordinator", who: "Coordinators who assign and review care", how: "Email & password", icon: "team", title: "Follow Through Coordinator", description: "Sign in with your team email." },
   { id: "friend", name: "Follow Through Friend", who: "Friends caring for new visitors", how: "Friend PIN", icon: "heart", title: "Follow Through Friend", description: "Sign in with your Friend PIN." },
+  { id: "cfc", name: "CFC leader", who: "Teach CFC and mark attendance", how: "CFC PIN", icon: "book", title: "CFC leader", description: "Sign in with your email or phone and CFC PIN." },
   { id: "member", name: "Church member", who: "See your details and progress", how: "Member portal", icon: "user", title: "Member portal" },
 ];
 const NAME: Record<string, string> = {
@@ -35,6 +36,7 @@ const NAME: Record<string, string> = {
   area: "Area Leader",
   coordinator: "Follow Through Coordinator",
   friend: "Follow Through Friend",
+  cfc: "CFC",
   member: "Member portal",
   homecell: "Home Cell Office",
 };
@@ -130,6 +132,8 @@ export default function RoleSignIn({
       <StaffAccess embedded next={next || "/overview"} configurationMessage={configurationMessage} initialMessage={initialMessage} />
     ) : role === "coordinator" ? (
       <StaffAccess embedded next="/followups" workspaceLabel="Follow Through Coordinator" configurationMessage={configurationMessage} />
+    ) : role === "cfc" ? (
+      <PinSignIn embedded title="CFC Leader" endpoint="/api/cfc/login" next="/cfc" help="Forgot your PIN? Call your Follow Through Coordinator." />
     ) : role === "friend" ? (
       <PinSignIn embedded title="Follow Through Friend" endpoint="/api/journey/friend-login" next="/followups" help="Forgot your PIN? Call your Coordinator." />
     ) : (

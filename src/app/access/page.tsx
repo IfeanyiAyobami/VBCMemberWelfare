@@ -23,7 +23,7 @@ export default async function AccessPage({
       );
     redirect(next);
   }
-  const from = /^(office|leader|area|coordinator|friend|member|homecell)$/.test(params.from || "") ? params.from! : "";
+  const from = /^(office|leader|area|coordinator|friend|cfc|member|homecell)$/.test(params.from || "") ? params.from! : "";
   return (
     <RoleSignIn
       initial="office"

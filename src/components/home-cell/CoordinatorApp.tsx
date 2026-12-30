@@ -70,6 +70,7 @@ import MobileDock from "../mobile/MobileDock";
 import { usePhone, OfficeTheme } from "../office/OfficePhone";
 import { FollowDock, FollowHello, FollowBar, FollowTag } from "../journey/FollowPhone";
 import "./coordinator-phone.css";
+import { AreaReportsView } from "./AreaMonth";
 
 const ImportReview = dynamic(() => import("./ImportReview"), { loading: () => <p role="status">Opening data review…</p> });
 
@@ -91,7 +92,8 @@ export type View =
   | "placing"
   | "services"
   | "sheets"
-  | "balances";
+  | "balances"
+  | "area-visits";
 /** v4.14.3 — screens that reuse the tested classic forms inside this layout. */
 const RECORD: View[] = ["attendance", "finances", "visitors"];
 type Sheet =
@@ -187,6 +189,7 @@ const NAV: { group: string; items: [View, string, string][] }[] = [
   {
     group: "Manage",
     items: [
+      ["area-visits", "Area Leader reports", "report"],
       ["services", "Church services", "check"],
       ["leaders", "Leaders & access", "shield"],
       ["announce", "Announcements", "mega"],
@@ -208,6 +211,7 @@ const SHORT: Record<string, string> = {
   "Home cells": "Cells",
   "Take attendance": "Attendance",
   "Register a visitor": "Visitor",
+  "Area Leader reports": "Area reports",
 };
 const DAYS = [
   "Sunday",
@@ -3506,6 +3510,20 @@ export default function CoordinatorApp({
         </section>
       </>
     );
+  else if (view === "area-visits")
+    body = (
+      <>
+        <Head label="Cell visits and new members, month by month" title="Area Leader reports" />
+        <section className="cx-embed">
+          <AreaReportsView
+            leaderName={(areaId) => {
+              const r = (data.roles || []).find((x) => x.role === "area_leader" && x.area_id === areaId);
+              return r ? { name: r.name || "Area Leader", userId: r.user_id, phone: r.phone || "" } : null;
+            }}
+          />
+        </section>
+      </>
+    );
   else if (view === "activity")
     body = (
       <>
@@ -3572,6 +3590,7 @@ export default function CoordinatorApp({
           { key: "sheets", tone: "t-blue", icon: "chart", label: "Attendance sheets", on: current === "sheets", onClick: () => go("sheets") },
           { key: "money", tone: "t-green", icon: "chart", label: "Money", on: current === "money", onClick: () => go("money") },
           { key: "photos", tone: "t-pink", icon: "cal", label: "Photos", on: current === "photos", onClick: () => go("photos") },
+          { key: "area-visits", tone: "t-pink", icon: "chart", label: "Area Leader reports", on: current === "area-visits", onClick: () => go("area-visits") },
           { key: "activity", tone: "t-grey", icon: "history", label: "Activity", on: current === "activity", onClick: () => go("activity") },
         ] },
         { title: "Account", items: [

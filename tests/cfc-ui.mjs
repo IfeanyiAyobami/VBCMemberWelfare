@@ -111,7 +111,11 @@ const source = ts
       jsx: ts.JsxEmit.ReactJSX,
     },
   })
-  .outputText.replace(/^import ['"].*?css['"];?$/gm, "").replace('"./useTheme"', '"./src/components/useTheme.ts"').replace('"./mobile/MobileDock"',JSON.stringify(dockModule.specifier));
+  .outputText.replace(/^import ['"].*?css['"];?$/gm, "").replace('"./useTheme"', '"./src/components/useTheme.ts"').replace('"./mobile/MobileDock"',JSON.stringify(dockModule.specifier))
+  // v4.25 phone layer: the desktop render under test never reaches it, so stand-ins are enough here.
+  .replace(/^import \{[^}]*\} from "\.\/office\/OfficePhone";$/m, "const usePhone = () => false, OIcon = () => null, OfficeTheme = () => null;")
+  .replace(/^import \{[^}]*\} from "\.\/journey\/FollowPhone";$/m, "const FollowDock = () => null, FollowHello = () => null, FollowBar = () => null, FollowTag = () => null;")
+  .replace(/^import \{[^}]*\} from "@\/lib\/auth\/switch-account";$/m, "const switchAccount = async () => true;");
 await writeFile(file, source);
 const root = createRoot(document.getElementById("root"));
 try {

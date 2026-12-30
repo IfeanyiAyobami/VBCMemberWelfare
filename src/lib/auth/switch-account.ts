@@ -3,12 +3,13 @@
  * on the shared sign-in, which opens the "Who's signing in?" chooser and says
  * which account just left. Nothing personal goes in the address: only a role.
  */
-export type SignInRole = "office" | "coordinator" | "friend" | "leader" | "member";
+export type SignInRole = "office" | "coordinator" | "friend" | "leader" | "cfc" | "member";
 export const ROLE_PATH: Record<Exclude<SignInRole, "member">, string> = {
   office: "/access",
   coordinator: "/coordinator-login",
   friend: "/friend-login",
   leader: "/home-cell/login",
+  cfc: "/cfc-login",
 };
 /** Where someone just signed out from (a role, or a Home Cell area/office view). */
 export type LeftFrom = SignInRole | "area" | "homecell";

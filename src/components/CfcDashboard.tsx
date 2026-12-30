@@ -5,6 +5,10 @@ import MobileDock from "./mobile/MobileDock";
 import { useEffect, useState } from "react";
 import "./home-cell/leader-app.css";
 import "./cfc.css";
+import { usePhone, OIcon, OfficeTheme } from "./office/OfficePhone";
+import { FollowDock, FollowHello, FollowBar, FollowTag } from "./journey/FollowPhone";
+import { switchAccount } from "@/lib/auth/switch-account";
+import "./cfc-phone.css";
 type Cohort = { id: string; name: string; starts_on: string };
 type Session = {
   id: string;
@@ -112,7 +116,15 @@ export default function CfcDashboard({
     [busy, setBusy] = useState(false),
     [attendanceBack, setAttendanceBack] = useState("Classes"),
     [marks, setMarks] = useState<Record<string, "present" | "absent">>({}),
-    [correction, setCorrection] = useState("");
+    [correction, setCorrection] = useState(""),
+    /* v4.25 phone design (board "Foundational Class · phone") */
+    [planCohort, setPlanCohort] = useState(""),
+    [newGroup, setNewGroup] = useState(false),
+    [dates, setDates] = useState<{ first: string; venue: string; topics: Record<number, string> } | null>(null),
+    [certTab, setCertTab] = useState<"cert" | "baptism">("cert"),
+    [certFilter, setCertFilter] = useState<"ready" | "approve" | "collected">("ready"),
+    [reminders, setReminders] = useState<{ name: string; phone: string; text: string }[]>([]);
+  const phone = usePhone() && !embedded;
   async function load(query = "") {
     const r = await fetch("/api/cfc?search=" + encodeURIComponent(query), {
       cache: "no-store",
@@ -523,7 +535,9 @@ export default function CfcDashboard({
     setBusy(true);
     setError("");
     setNotice("");
+    setReminders([]);
     let count = 0;
+    const absentNow = changes.filter((p) => marks[p.id] === "absent" && p.phone);
     try {
       for (const p of changes) {
         const status = marks[p.id];
@@ -570,6 +584,15 @@ export default function CfcDashboard({
       }
       setCorrection("");
       setNotice("Attendance saved.");
+      /* v4.25: WhatsApp make-up reminders for the people marked absent (the leader presses send). */
+      const nextSame = orderedSessions.find((x) => x.lesson === selected.lesson && x.held_on > selected.held_on);
+      setReminders(
+        absentNow.map((p) => ({
+          name: p.name,
+          phone: p.phone!,
+          text: `Hello ${p.name.split(" ")[0]}, we missed you at Foundational Class ${selected.lesson} (${selected.topic}) today.${nextSame ? ` You can make it up on ${classDate(nextSame)}${nextSame.venue ? " at " + nextSame.venue : ""}.` : " We'll let you know when Class " + selected.lesson + " runs again."} God bless you.`,
+        })),
+      );
     } catch (e) {
       const message =
         e instanceof Error ? e.message : "Could not save attendance.";
@@ -635,11 +658,545 @@ export default function CfcDashboard({
       : ["Plan", "Baptism"].includes(tab)
         ? "Classes"
         : tab;
+  /* ---------- v4.25 phone design (board "Foundational Class · phone") ---------- */
+  const wa = (phoneNo: string, text?: string) =>
+    "https://wa.me/" + phoneNo.replace(/\D/g, "").replace(/^0/, "234") + (text ? "?text=" + encodeURIComponent(text) : "");
+  const cohortName = (id: string) => data?.cohorts.find((c) => c.id === id)?.name || "Group";
+  const missedFor = (p: Person) => missed(p);
+  function Dots({ p, size = 24 }: { p: Person; size?: number }) {
+    const done = completedLessons(p);
+    const miss = missedFor(p);
+    return (
+      <span className="kx-dots" role="img" aria-label={`${done.length} of 7 classes done${miss.length ? ", missed " + miss.map((n) => "Class " + n).join(", ") : ""}`}>
+        {lessons.map((n) => (
+          <span key={n} className={done.includes(n) ? "d" : miss.includes(n) ? "m" : ""} style={{ width: size, height: size }}>{n}</span>
+        ))}
+      </span>
+    );
+  }
+  const personTag = (p: Person): [string, "red" | "amber" | "green" | "violet" | "grey"] =>
+    missedFor(p).length && !p.completed_on
+      ? ["MAKE-UP", "red"]
+      : p.certificate_collected_on
+        ? ["CERTIFICATE COLLECTED", "green"]
+        : p.certificate_ready_on
+          ? ["CERTIFICATE READY", "amber"]
+          : p.completed_on
+            ? ["APPROVED", "green"]
+            : completedLessons(p).length === 7
+              ? [p.review?.submitted_at ? "WAITING FOR APPROVAL" : "SEND FOR APPROVAL", "violet"]
+              : ["ON TRACK", "green"];
+  const task = (tone: string, icon: string, title: string, sub: string, n: number, kind: "red" | "amber" | "green" | "violet", on: () => void, key: string) => (
+    <button key={key} type="button" className="kx-task" onClick={on}>
+      <span className={"kx-ic " + tone}><OIcon n={icon} s={22} /></span>
+      <span className="kx-tt"><b>{title}</b><small>{sub}</small></span>
+      <FollowTag tone={kind}>{n}</FollowTag>
+      <OIcon n="next" s={18} />
+    </button>
+  );
+  function phoneView() {
+    const d = data;
+    const makeups = (d?.people || []).filter((p) => !p.completed_on && missedFor(p).length);
+    const toSubmit = (d?.people || []).filter((p) => !p.completed_on && completedLessons(p).length === 7 && !p.review?.submitted_at);
+    const toApprove = (d?.people || []).filter((p) => !p.completed_on && p.review?.submitted_at && !p.review?.approved_at);
+    const ready = (d?.people || []).filter((p) => p.certificate_ready_on && !p.certificate_collected_on);
+    const waitingN = d?.waiting?.length || 0;
+    const nextCohortPeople = next ? (d?.people || []).filter((p) => p.cohorts.includes(next.cohort_id)) : [];
+    const groupLessons = (cid: string) => {
+      const ss = orderedSessions.filter((x) => x.cohort_id === cid);
+      const done = new Set(ss.filter((x) => x.held_on < today()).map((x) => x.lesson));
+      return { ss, done };
+    };
+    const bar = (title: string, back: string, onBack: () => void, right?: React.ReactNode) => (
+      <FollowBar title={title} backLabel={back} onBack={onBack} right={right} />
+    );
+    const signOut = () => {
+      setBusy(true);
+      void switchAccount("cfc").then((ok) => {
+        if (!ok) {
+          setError("Sign-out failed. Try again.");
+          setBusy(false);
+        }
+      });
+    };
+    const alerts = (
+      <>
+        {error && <p className="lx-alert" role="alert">{error}</p>}
+        {notice && <p className="lx-notice" role="status">{notice}</p>}
+      </>
+    );
+    let body: React.ReactNode;
+    if (!d) {
+      body = (
+        <>
+          {bar("Classes", "Back", () => location.assign("/access?switch=1&from=cfc"))}
+          {error ? (
+            <>
+              <p className="lx-alert" role="alert">Classes are unavailable right now. Try again in a minute.</p>
+              <button className="lx-btn" onClick={() => void load().then(() => setError("")).catch((e) => setError(e.message))}>Try again</button>
+            </>
+          ) : (
+            <p className="kx-muted" role="status">Loading your classes…</p>
+          )}
+        </>
+      );
+    } else if (tab === "Classes") {
+      const { done } = next ? groupLessons(next.cohort_id) : { done: new Set<number>() };
+      body = (
+        <>
+          <FollowHello name={d.name || "Leader"} role={d.manager ? "Follow Through Coordinator · CFC" : "CFC leader"} onSearch={() => go("People")} nameClass="kx-hello-h" />
+          {alerts}
+          <section className="kx-next" aria-label="Next class">
+            <div className="kx-next-top">
+              <span>{next ? (next.held_on === today() ? "NEXT CLASS · TODAY" : "NEXT CLASS") : "NO CLASS PLANNED"}</span>
+              {next && <em>{cohortName(next.cohort_id)}</em>}
+            </div>
+            {next ? (
+              <>
+                <h2>Class {next.lesson} · {next.topic}</h2>
+                <p className="kx-next-meta"><span>{classDate(next)}</span>{next.venue && <span>{next.venue}</span>}</p>
+                <div className="kx-strip" aria-hidden="true">
+                  {lessons.map((n) => <span key={n} className={done.has(n) ? "d" : n === next.lesson ? "n" : ""} />)}
+                </div>
+                <div className="kx-next-foot"><span>Class {next.lesson} of 7</span><span>{nextCohortPeople.length} {nextCohortPeople.length === 1 ? "person" : "people"}</span></div>
+                <button type="button" className="kx-next-go" onClick={() => openAttendance(next)}><OIcon n="check" s={18} /> Take attendance</button>
+              </>
+            ) : (
+              <>
+                <h2>Set the next class date</h2>
+                <button type="button" className="kx-next-go" onClick={() => go("Plan")}><OIcon n="cal" s={18} /> Plan classes</button>
+              </>
+            )}
+          </section>
+          {(makeups.length || waitingN || toSubmit.length || toApprove.length || ready.length) ? <h2 className="kx-h2">Needs you</h2> : null}
+          <div className="kx-tasks">
+            {makeups.length > 0 && task("p", "phone", "Needs a make-up class", makeups.slice(0, 2).map((p) => `${p.name} missed ${missedFor(p).map((n) => "Class " + n).join(", ")}`).join(" · "), makeups.length, "red", () => { setFilter("missing"); go("People"); }, "mk")}
+            {waitingN > 0 && task("a", "people", "Waiting to start a class", "Joined the church · not in a group yet", waitingN, "amber", () => go("Waiting"), "wt")}
+            {toSubmit.length > 0 && task("g", "check", "Finished all 7 · send for approval", "Ready for the Coordinator", toSubmit.length, "green", () => { setFilter("complete"); go("People"); }, "sb")}
+            {d.manager && toApprove.length > 0 && task("v", "task", "Completions to approve", "Sent by the class leaders", toApprove.length, "violet", () => { setFilter("complete"); go("People"); }, "ap")}
+            {ready.length > 0 && task("v", "card", "Certificates to hand out", "Ready at the church office", ready.length, "violet", () => { setCertTab("cert"); setCertFilter("ready"); go("Baptism"); }, "ct")}
+          </div>
+          {d.cohorts.length > 0 && (
+            <>
+              <div className="kx-sec"><h2 className="kx-h2">Your groups</h2><button type="button" className="kx-seeall" onClick={() => go("Plan")}>See all <OIcon n="next" s={14} /></button></div>
+              {[...d.cohorts].sort((a, b) => b.starts_on.localeCompare(a.starts_on)).slice(0, 4).map((c) => {
+                const g = groupLessons(c.id);
+                const n = d.people.filter((p) => p.cohorts.includes(c.id)).length;
+                const nx = g.ss.find((x) => x.held_on >= today());
+                return (
+                  <button key={c.id} type="button" className="kx-group" onClick={() => { setPlanCohort(c.id); go("Plan"); }}>
+                    <span className="kx-group-top"><span><b>{c.name}</b><small>{n} {n === 1 ? "person" : "people"} · {nx ? `next: Class ${nx.lesson} ${nx.held_on === today() ? "today" : labelDate(nx.held_on)}` : g.done.size === 7 ? "finished" : "no date set"}</small></span><em>{g.done.size}/7</em></span>
+                    <span className="kx-bar"><span className={g.done.size === 7 ? "full" : ""} style={{ width: `${(g.done.size / 7) * 100}%` }} /></span>
+                  </button>
+                );
+              })}
+            </>
+          )}
+        </>
+      );
+    } else if (tab === "Attendance" && selected) {
+      const nOk = roster.filter((p) => (marks[p.id] ?? saved(p)) === "present").length;
+      const nNo = roster.filter((p) => (marks[p.id] ?? saved(p)) === "absent").length;
+      const isMakeup = (p: Person) => p.cohorts.length > 1 && p.attendance.some((a) => a.lesson === selected.lesson && a.session_id !== selected.id);
+      const row = (p: Person) => (
+        <div className="kx-mark" key={p.id}>
+          <span className="kx-av">{avatar(p.name)}</span>
+          <span className="kx-tt"><b>{p.name}</b><small>{p.completed_on ? "Completion confirmed" : isMakeup(p) ? "Make-up" : `${completedLessons(p).length} of 7 done`}</small></span>
+          <span className="kx-seg" role="group" aria-label={"Attendance for " + p.name}>
+            {(["present", "absent"] as const).map((st) => {
+              const on = (marks[p.id] ?? saved(p)) === st;
+              return (
+                <button key={st} type="button" aria-pressed={on} className={on ? (st === "present" ? "c" : "a") : ""} disabled={busy || selected.held_on > today() || !!p.completed_on}
+                  onClick={() => { setError(""); setNotice(""); setMarks((prev) => ({ ...prev, [p.id]: st })); }}>
+                  {on && <span aria-hidden>✓ </span>}{st === "present" ? "Came" : "Absent"}
+                </button>
+              );
+            })}
+          </span>
+        </div>
+      );
+      const own = roster.filter((p) => !isMakeup(p));
+      const extra = roster.filter(isMakeup);
+      body = (
+        <>
+          {bar("Who came?", attendanceBack, () => go(attendanceBack))}
+          <div className="kx-center"><b>Class {selected.lesson} · {selected.topic}</b><small>{cohortName(selected.cohort_id)} · {classDate(selected)}{selected.venue ? " · " + selected.venue : ""}</small></div>
+          {alerts}
+          {selected.held_on > today() ? (
+            <p className="lx-notice">Attendance opens on the class date.</p>
+          ) : (
+            <section className="kx-card kx-counts">
+              <span><b className="ok">{nOk}</b><small>Came</small></span>
+              <span><b className="bad">{nNo}</b><small>Absent</small></span>
+              <span><b>{roster.length - nOk - nNo}</b><small>Not marked</small></span>
+              <button type="button" className="kx-soft" disabled={busy || !roster.some((p) => !p.completed_on)}
+                onClick={() => setMarks(Object.fromEntries(roster.filter((p) => !p.completed_on).map((p) => [p.id, "present"])))}>✓ Everyone came</button>
+            </section>
+          )}
+          <section className="kx-card"><h3>{cohortName(selected.cohort_id)} · {own.length}</h3>{own.map(row)}{!own.length && <p className="kx-muted">Nobody in this group yet.</p>}</section>
+          {extra.length > 0 && <section className="kx-card"><h3>Make-up for Class {selected.lesson} · {extra.length}</h3>{extra.map(row)}</section>}
+          {d.canOrganize && (
+            <button type="button" className="kx-link" onClick={() => { setCohort(""); setFilter("lesson:" + selected.lesson); go("People"); }}>
+              <OIcon n="plus" s={18} /> Add someone from another group
+            </button>
+          )}
+          {!!corrections.length && (
+            <label className="lx-field">
+              Reason for changing a saved mark
+              <input value={correction} disabled={busy} maxLength={1000} onChange={(e) => setCorrection(e.target.value)} placeholder="At least 5 characters" />
+            </label>
+          )}
+          {reminders.length > 0 && (
+            <section className="kx-card">
+              <h3>Send make-up reminders</h3>
+              <p className="kx-muted">WhatsApp opens with the message ready. You press send there.</p>
+              {reminders.map((r) => (
+                <a key={r.phone} className="kx-wa" href={wa(r.phone, r.text)} target="_blank" rel="noopener noreferrer"><OIcon n="wa" s={18} /> {r.name}</a>
+              ))}
+            </section>
+          )}
+          {selected.held_on <= today() && (
+            <>
+              <p className="kx-hint">After you save, WhatsApp opens with a make-up reminder ready for each absent person.</p>
+              <div className="lx-stick">
+                <button className="lx-btn lx-primary" disabled={busy || !changes.length || (!!corrections.length && correction.trim().length < 5)} onClick={() => void saveAttendance()}>
+                  {busy ? "Saving…" : changes.length ? `Save attendance · ${nOk} came` : "Save attendance"}
+                </button>
+              </div>
+            </>
+          )}
+        </>
+      );
+    } else if (tab === "People") {
+      const chips: [string, string][] = [["all", `All · ${d.people.length}`], ["missing", `Missed a class · ${makeups.length}`], ["complete", "Finished"], ["certificate", "Certificate due"]];
+      const list = visiblePeople.filter((p) => filter !== "missing" || (missedFor(p).length && !p.completed_on));
+      body = (
+        <>
+          {bar("People", "Classes", () => go("Classes"), <span className="kx-acts">{d.canOrganize && <button type="button" className="kx-plus" aria-label="Add a participant" onClick={() => setAdding(!adding)}><OIcon n="plus" s={22} /></button>}<OfficeTheme /></span>)}
+          {alerts}
+          {adding && memberLookup("enrol")}
+          <div className="kx-search">
+            <label><OIcon n="search" s={20} /><input aria-label="Search participants" placeholder="Search name or phone" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+            <select aria-label="Choose a group" value={cohort} onChange={(e) => setCohort(e.target.value)}>
+              <option value="">All groups</option>
+              {cohortOptions()}
+            </select>
+          </div>
+          <div className="kx-chips" role="group" aria-label="Show participants">
+            {chips.map(([k, l]) => <button key={k} type="button" aria-pressed={filter === k || (k === "all" && filter.startsWith("lesson:"))} onClick={() => setFilter(k)}>{l}</button>)}
+          </div>
+          {filter.startsWith("lesson:") && <p className="kx-hint">Showing people who still need Class {filter.split(":")[1]}. Open a person to add them to a class.</p>}
+          {list.map((p) => {
+            const [tg, tk] = personTag(p);
+            return (
+              <button key={p.id} type="button" className="kx-prow" onClick={() => openPerson(p)}>
+                <span className="kx-row"><span className="kx-av">{avatar(p.name)}</span><span className="kx-tt"><b>{p.name}</b><small>{p.cohorts.map(cohortName).join(", ")}{missedFor(p).length && !p.completed_on ? " · missed " + missedFor(p).map((n) => "Class " + n).join(", ") : ""}</small></span><FollowTag tone={tk}>{tg}</FollowTag></span>
+                <span className="kx-row"><Dots p={p} /><em className="kx-of">{completedLessons(p).length}/7</em></span>
+              </button>
+            );
+          })}
+          {!list.length && <p className="kx-muted kx-card">No matching participants.</p>}
+          <button type="button" className="lx-btn" onClick={exportCsv}><OIcon n="upload" s={18} /> Download progress (CSV)</button>
+        </>
+      );
+    } else if (tab === "Person" && current) {
+      body = (
+        <>
+          <section className="kx-hero">
+            <div className="kx-hero-bar">
+              <button type="button" className="kx-glass" aria-label="People" onClick={() => go("People")}><OIcon n="back" s={20} /></button>
+              <OfficeTheme glass />
+            </div>
+            <div className="kx-row"><span className="op-photo kx-photo">{avatar(current.name)}</span><span className="kx-tt"><b className="kx-hero-name">{current.name}</b><small>{current.cohorts.map(cohortName).join(", ")}{current.phone ? " · " + current.phone : ""}</small></span></div>
+            <div className="kx-hero-box">
+              <div className="kx-row"><b>{completedLessons(current).length} of 7 classes done</b>{missing.length > 0 && !current.completed_on && <span className="kx-hero-warn">{missedFor(current).length ? "Missed " + missedFor(current).map((n) => "Class " + n).join(", ") : "Still to do: " + missing.join(", ")}</span>}</div>
+              <Dots p={current} size={34} />
+            </div>
+          </section>
+          {alerts}
+          {missing.length > 0 && !current.completed_on && (
+            <section className="kx-warn">
+              <p><b>{firstMakeup ? `Make-up: Class ${firstMakeup.lesson} is ${firstMakeup.held_on === today() ? "today" : classDate(firstMakeup)}` : `No date yet for Class ${missing[0]}`}</b>{firstMakeup && <><br />{cohortName(firstMakeup.cohort_id)} · {classDate(firstMakeup)}{firstMakeup.venue ? " · " + firstMakeup.venue : ""}</>}</p>
+              {firstMakeup && makeUpButton(firstMakeup, current, `Add ${current.name.split(" ")[0]} to that class`)}
+            </section>
+          )}
+          {current.phone && (
+            <div className="lx-two">
+              <a className="lx-btn" href={"tel:" + current.phone}><OIcon n="phone" s={18} /> Call</a>
+              <a className="lx-btn lx-wabtn" href={wa(current.phone)} target="_blank" rel="noreferrer"><OIcon n="wa" s={18} /> WhatsApp</a>
+            </div>
+          )}
+          <section className="kx-card">
+            <h3>After the 7 classes</h3>
+            <div className="kx-line"><span className="kx-ic s"><OIcon n="check" s={18} /></span><span className="kx-tt"><b>Send for approval</b><small>{current.completed_on ? "Approved " + labelDate(current.completed_on) : current.review?.submitted_at ? "Sent · waiting for the Coordinator" : "When all 7 are done"}</small></span>
+              {current.completed_on ? <FollowTag tone="green">APPROVED</FollowTag> : current.review?.submitted_at ? <FollowTag tone="violet">WAITING</FollowTag> : !missing.length ? <FollowTag tone="violet">READY</FollowTag> : <FollowTag tone="grey">LATER</FollowTag>}</div>
+            {!current.completed_on && !missing.length && (
+              <div className="lx-two">
+                <button className="lx-btn lx-primary" disabled={busy} onClick={() => void save("submit", { member: current.id })}>{current.review?.submitted_at ? "Send again" : "Send for approval"}</button>
+                {d.manager && current.review?.submitted_at && <button className="lx-btn" disabled={busy} onClick={() => void save("approve", { member: current.id })}>Approve</button>}
+              </div>
+            )}
+            <details className="cfc-details">
+              <summary>Certificate <strong>{current.certificate_collected_on ? "Collected" : current.certificate_ready_on ? "Ready to collect" : current.certificate_number ? "Issued" : current.completed_on ? "Not issued" : "Not yet"}</strong></summary>
+              {certificate(current, current.id, "cfc", current.completed_on)}
+            </details>
+            <details className="cfc-details">
+              <summary>Water baptism <strong>{baptismStatus(personBaptism)}</strong></summary>
+              {personBaptism ? baptismCard(personBaptism) : (
+                <button className="lx-btn" disabled={busy} onClick={() => void save("baptism_register", { member: current.id })}>Register for baptism</button>
+              )}
+            </details>
+          </section>
+          <section className="kx-card">
+            <h3>Attendance</h3>
+            {[...current.attendance].sort((a, b) => b.date.localeCompare(a.date)).map((a) => (
+              <div className="kx-line" key={a.session_id}><span className="kx-tt"><b>Class {a.lesson} · {labelDate(a.date)}</b><small>{a.cohort_name || "Earlier group"}</small></span><FollowTag tone={a.status === "present" ? "green" : "red"}>{a.status === "present" ? "CAME" : "ABSENT"}</FollowTag></div>
+            ))}
+            {!current.attendance.length && <p className="kx-muted">No attendance recorded yet.</p>}
+          </section>
+          {makeups.length > 1 && (
+            <details className="kx-card cfc-details">
+              <summary>More make-up classes</summary>
+              {orderedSessions.filter((x) => missing.includes(x.lesson) && x.held_on >= today()).slice(1).map((x) => (
+                <div key={x.id}><p>Class {x.lesson} · {classDate(x)} · {cohortName(x.cohort_id)}</p>{makeUpButton(x, current, "Add to this class")}</div>
+              ))}
+            </details>
+          )}
+        </>
+      );
+    } else if (tab === "Plan") {
+      const cid = planCohort && d.cohorts.some((c) => c.id === planCohort) ? planCohort : [...d.cohorts].sort((a, b) => b.starts_on.localeCompare(a.starts_on))[0]?.id || "";
+      const co = d.cohorts.find((c) => c.id === cid);
+      const g = groupLessons(cid);
+      const nPeople = d.people.filter((p) => p.cohorts.includes(cid)).length;
+      const unscheduled = lessons.filter((n) => !g.ss.some((x) => x.lesson === n));
+      const knownTopic = (n: number) => orderedSessions.find((x) => x.lesson === n)?.topic || "";
+      const lastVenue = [...g.ss].reverse().find((x) => x.venue)?.venue || "";
+      async function setNextDates() {
+        if (!dates || !cid) return;
+        setBusy(true);
+        setError("");
+        setNotice("");
+        let n = 0;
+        try {
+          for (const [i, lesson] of unscheduled.entries()) {
+            const date = new Date(Date.parse(dates.first + "T12:00:00Z") + i * 7 * 864e5).toISOString().slice(0, 10);
+            await write("session", { cohort: cid, lesson: String(lesson), topic: (dates.topics[lesson] || knownTopic(lesson) || `Class ${lesson}`).slice(0, 160), date, venue: dates.venue });
+            n++;
+          }
+          await load();
+          setDates(null);
+          setNotice(`${n} class${n === 1 ? "" : "es"} given dates.`);
+        } catch (e) {
+          await load().catch(() => undefined);
+          setError((n ? `${n} saved. ` : "") + (e instanceof Error ? e.message : "Could not set the dates."));
+        } finally {
+          setBusy(false);
+        }
+      }
+      body = (
+        <>
+          {bar("Plan classes", "Classes", () => go("Classes"))}
+          {alerts}
+          <div className="kx-chips" role="group" aria-label="Choose a group">
+            {[...d.cohorts].sort((a, b) => b.starts_on.localeCompare(a.starts_on)).map((c) => (
+              <button key={c.id} type="button" aria-pressed={c.id === cid && !newGroup} onClick={() => { setPlanCohort(c.id); setNewGroup(false); setDates(null); }}>{c.name}</button>
+            ))}
+            {d.canOrganize && <button type="button" aria-pressed={newGroup} onClick={() => setNewGroup(true)}>＋ New group</button>}
+          </div>
+          {newGroup && d.canOrganize ? (
+            <section className="kx-card">
+              <h3>New group</h3>
+              {form("cohort", <><label>Name<input name="name" required maxLength={120} placeholder="For example: January group" /></label><label>Start date<input name="date" type="date" required /></label></>)}
+            </section>
+          ) : co ? (
+            <section className="kx-card">
+              <div className="kx-row"><span className="kx-tt"><b className="kx-big">{co.name}</b><small>Started {labelDate(co.starts_on)} · {nPeople} {nPeople === 1 ? "person" : "people"}</small></span></div>
+              {lessons.map((n) => {
+                const x = g.ss.filter((y) => y.lesson === n).sort((a, b) => b.held_on.localeCompare(a.held_on))[0];
+                const st: [string, "green" | "violet" | "grey" | "amber"] = !x ? ["SET DATE", "amber"] : x.held_on < today() ? ["DONE", "green"] : x.held_on === today() ? ["TODAY", "violet"] : ["PLANNED", "grey"];
+                const came = x ? d.people.filter((p) => p.attendance.some((a) => a.session_id === x.id && a.status === "present")).length : 0;
+                return (
+                  <button key={n} type="button" className="kx-lesson" disabled={!x} onClick={() => x && openAttendance(x)}>
+                    <span className={"kx-num " + (st[1] === "green" ? "d" : st[1] === "violet" ? "n" : "")}>{n}</span>
+                    <span className="kx-tt"><b>{x?.topic || knownTopic(n) || `Class ${n}`}</b><small>{x ? `${labelDate(x.held_on)}${x.held_on < today() ? ` · ${came} came` : x.venue ? " · " + x.venue : ""}` : "No date yet"}</small></span>
+                    <FollowTag tone={st[1]}>{st[0]}</FollowTag>
+                  </button>
+                );
+              })}
+            </section>
+          ) : (
+            <p className="kx-muted kx-card">No groups yet.{d.canOrganize ? " Tap “New group” to start one." : ""}</p>
+          )}
+          {co && !newGroup && d.canOrganize && unscheduled.length > 0 && (
+            dates ? (
+              <section className="kx-card">
+                <h3>Dates for Classes {unscheduled.join(", ")}</h3>
+                <label className="lx-field">First of these classes on<input type="date" value={dates.first} min={today()} onChange={(e) => setDates({ ...dates, first: e.target.value })} /></label>
+                <p className="kx-hint">Then the same day each week.</p>
+                <label className="lx-field">Venue<input value={dates.venue} maxLength={200} onChange={(e) => setDates({ ...dates, venue: e.target.value })} /></label>
+                {unscheduled.map((n) => (
+                  <label className="lx-field" key={n}>Class {n} topic<input value={dates.topics[n] ?? knownTopic(n)} maxLength={160} onChange={(e) => setDates({ ...dates, topics: { ...dates.topics, [n]: e.target.value } })} /></label>
+                ))}
+                <div className="lx-two">
+                  <button className="lx-btn" disabled={busy} onClick={() => setDates(null)}>Cancel</button>
+                  <button className="lx-btn lx-primary" disabled={busy || !dates.first} onClick={() => void setNextDates()}>{busy ? "Saving…" : "Save dates"}</button>
+                </div>
+              </section>
+            ) : (
+              <>
+                <button className="lx-btn lx-primary" disabled={busy} onClick={() => setDates({ first: today(), venue: lastVenue, topics: {} })}><OIcon n="cal" s={18} /> Set the next dates</button>
+                <p className="kx-hint">Set a weekly day once and the remaining classes get dates. You can still schedule any class on its own below.</p>
+              </>
+            )
+          )}
+          {d.canOrganize && !newGroup && (
+            <details className="kx-card cfc-details">
+              <summary>Schedule one class</summary>
+              {form("session", <>
+                <label>Group<select name="cohort" required defaultValue={cid}><option value="">Choose group</option>{cohortOptions()}</select></label>
+                <label>Class number<select name="lesson">{lessons.map((n) => <option key={n}>{n}</option>)}</select></label>
+                <label>Topic<input name="topic" required maxLength={160} /></label>
+                <label>Date<input name="date" type="date" required /></label>
+                <label>Venue<input name="venue" maxLength={200} defaultValue={lastVenue} /></label>
+              </>)}
+            </details>
+          )}
+        </>
+      );
+    } else if (tab === "Waiting") {
+      const latest = [...d.cohorts].sort((a, b) => b.starts_on.localeCompare(a.starts_on))[0];
+      body = (
+        <>
+          {bar("Waiting list", "Classes", () => go("Classes"), <span className="kx-acts">{d.canOrganize && <button type="button" className="kx-plus" aria-label="Add someone to the waiting list" onClick={() => setWaitAdding(!waitAdding)}><OIcon n="plus" s={22} /></button>}<OfficeTheme /></span>)}
+          {alerts}
+          {waitAdding && memberLookup("waitlist_add")}
+          <p className="kx-hint">People who joined the church and haven&rsquo;t started a Foundational Class. Longest waiting first.</p>
+          {[...(d.waiting || [])].sort((a, b) => String(a.joined_on || a.added_on || "").localeCompare(String(b.joined_on || b.added_on || ""))).map((w) => (
+            <section className="kx-card" key={w.id}>
+              <div className="kx-row"><span className="kx-av">{avatar(w.name)}</span><span className="kx-tt"><b>{w.name}</b><small>{w.joined_on ? "Joined " + labelDate(w.joined_on) : "Long-standing member"}{w.cell ? " · " + w.cell : " · no Home Cell yet"}</small></span>{w.source && <FollowTag tone="violet">{w.source === "official_joining" ? "FOLLOW THROUGH" : "MEMBERS DESK"}</FollowTag>}</div>
+              {d.canOrganize && (
+                <form className="kx-waitform" onSubmit={(e) => { e.preventDefault(); const c = (e.currentTarget.elements.namedItem("cohort") as HTMLSelectElement).value; if (c) void save("enrol", { member: w.id, cohort: c }); }}>
+                  {w.phone && <a className="kx-round" href={"tel:" + w.phone} aria-label={"Call " + w.name}><OIcon n="phone" s={18} /></a>}
+                  {w.phone && <a className="kx-round wa" href={wa(w.phone)} target="_blank" rel="noreferrer" aria-label={"WhatsApp " + w.name}><OIcon n="wa" s={18} /></a>}
+                  <select name="cohort" aria-label={"Group for " + w.name} defaultValue={latest?.id || ""}>{cohortOptions()}</select>
+                  <button className="lx-btn lx-primary" disabled={busy || !latest}>Add</button>
+                </form>
+              )}
+            </section>
+          ))}
+          {!waitingN && <p className="kx-muted kx-card">Nobody is waiting. New members appear here when they join the church.</p>}
+        </>
+      );
+    } else if (tab === "Baptism") {
+      const certList = d.people.filter((p) =>
+        certFilter === "ready" ? p.certificate_ready_on && !p.certificate_collected_on : certFilter === "collected" ? !!p.certificate_collected_on : !!p.completed_on && !p.certificate_ready_on,
+      );
+      body = (
+        <>
+          {bar("Baptism & certificates", "Classes", () => go("Classes"))}
+          {alerts}
+          <div className="kx-chips" role="group" aria-label="Choose">
+            <button type="button" aria-pressed={certTab === "cert"} onClick={() => setCertTab("cert")}>Certificates</button>
+            <button type="button" aria-pressed={certTab === "baptism"} onClick={() => setCertTab("baptism")}>Baptism</button>
+          </div>
+          {certTab === "cert" ? (
+            <>
+              <div className="kx-chips sm" role="group" aria-label="Certificates">
+                {([["ready", `Ready · ${ready.length}`], ["approve", "To print"], ["collected", "Collected"]] as const).map(([k, l]) => (
+                  <button key={k} type="button" aria-pressed={certFilter === k} onClick={() => setCertFilter(k)}>{l}</button>
+                ))}
+              </div>
+              <p className="kx-hint">{certFilter === "ready" ? "Printed and waiting at the church office. Open a name to record that the certificate was handed over." : certFilter === "approve" ? "Approved completions that still need a certificate." : "Certificates already handed over."}</p>
+              {certList.map((p) => (
+                <button key={p.id} type="button" className="kx-prow" onClick={() => openPerson(p)}>
+                  <span className="kx-row"><span className="kx-av">{avatar(p.name)}</span><span className="kx-tt"><b>{p.name}</b><small>{p.completed_on ? "Approved " + labelDate(p.completed_on) : ""}{p.certificate_number ? " · " + p.certificate_number : ""}</small></span><FollowTag tone={p.certificate_collected_on ? "green" : p.certificate_ready_on ? "amber" : "grey"}>{p.certificate_collected_on ? "COLLECTED" : p.certificate_ready_on ? "READY" : "TO PRINT"}</FollowTag></span>
+                </button>
+              ))}
+              {!certList.length && <p className="kx-muted kx-card">Nobody here.</p>}
+            </>
+          ) : (
+            <>
+              <button className="lx-btn lx-primary" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "Close" : "Register someone for baptism"}</button>
+              {adding && memberLookup("baptism_register")}
+              <div className="kx-chips sm" role="group" aria-label="Baptism status">
+                {([["all", "Everyone"], ["pending", "Waiting"], ["certificate", "Certificate due"]] as const).map(([k, l]) => (
+                  <button key={k} type="button" aria-pressed={baptismFilter === k} onClick={() => setBaptismFilter(k)}>{l}</button>
+                ))}
+              </div>
+              {(d.baptisms || []).filter((p) => baptismFilter === "all" || (baptismFilter === "pending" ? !p.baptised_on : !!p.baptised_on && !p.certificate_collected_on)).map((p) => baptismCard(p))}
+              {!(d.baptisms || []).length && <p className="kx-muted kx-card">Nobody is registered for baptism yet.</p>}
+            </>
+          )}
+        </>
+      );
+    } else {
+      body = (
+        <>
+          {bar("Help", "Classes", () => go("Classes"))}
+          <section className="kx-card">
+            <h3>How the Foundational Class works</h3>
+            <p className="kx-muted">Everyone takes Classes 1 to 7. A missed class can be made up with another group: open the person and tap “Add to that class”. When all 7 are done, send them for approval; the Coordinator approves, then the office prints the certificate.</p>
+            <p className="kx-muted">Need help? Call your Follow Through Coordinator.</p>
+          </section>
+        </>
+      );
+    }
+    const latestCohort = [...(d?.cohorts || [])].sort((a, b) => b.starts_on.localeCompare(a.starts_on))[0];
+    return (
+      <main className={`lx-app cfc-app ft-lx ft-kx ${dark ? "lx-dark" : ""}`}>
+        <div className="lx-screen">{body}</div>
+        {tab !== "Attendance" && (
+          <FollowDock
+            label="CFC dashboard"
+            className="kx-dock"
+            name={d?.name || "Leader"}
+            role={d?.manager ? "Follow Through Coordinator" : "CFC leader"}
+            onSignOut={signOut}
+            onSwitch={signOut}
+            disabled={busy}
+            tabs={[
+              { key: "classes", icon: "home", label: "Classes", on: tab === "Classes", onClick: () => go("Classes") },
+              { key: "people", icon: "people", label: "People", on: tab === "People" || tab === "Person", onClick: () => { setFilter("all"); go("People"); } },
+              { key: "plan", icon: "cal", label: "Plan", on: tab === "Plan", onClick: () => go("Plan") },
+            ]}
+            actions={[
+              ...(next ? [{ key: "att", tone: "t-violet", icon: "check", label: <>Take<br />attendance</>, onClick: () => openAttendance(next) }] : []),
+              ...(d?.canOrganize ? [{ key: "add", tone: "t-green", icon: "plus", label: <>Add a<br />participant</>, onClick: () => { go("People"); setAdding(true); } }] : []),
+              { key: "wait", tone: "t-amber", icon: "people", label: <>Waiting<br />list</>, onClick: () => go("Waiting") },
+              ...(d?.canOrganize ? [{ key: "dates", tone: "t-blue", icon: "cal", label: <>Set class<br />dates</>, onClick: () => { if (latestCohort) setPlanCohort(latestCohort.id); go("Plan"); } }] : []),
+              { key: "bap", tone: "t-pink", icon: "check", label: <>Register for<br />baptism</>, onClick: () => { setCertTab("baptism"); go("Baptism"); setAdding(true); } },
+              { key: "cert", tone: "t-grey", icon: "card", label: <>Hand out a<br />certificate</>, onClick: () => { setCertTab("cert"); setCertFilter("ready"); go("Baptism"); } },
+            ]}
+            groups={[
+              { title: "Classes", items: [
+                { key: "classes", tone: "t-violet", icon: "home", label: "Classes", on: tab === "Classes", onClick: () => go("Classes") },
+                { key: "plan", tone: "t-blue", icon: "cal", label: "Plan classes", on: tab === "Plan", onClick: () => go("Plan") },
+                { key: "wait", tone: "t-amber", icon: "people", label: "Waiting list", badge: waitingNOrUndefined(), on: tab === "Waiting", onClick: () => go("Waiting") },
+              ] },
+              { title: "People", items: [
+                { key: "people", tone: "t-green", icon: "people", label: "People", on: tab === "People", onClick: () => { setFilter("all"); go("People"); } },
+                { key: "bap", tone: "t-pink", icon: "card", label: "Baptism & certificates", on: tab === "Baptism", onClick: () => go("Baptism") },
+                { key: "csv", tone: "t-grey", icon: "upload", label: "Download progress (CSV)", onClick: exportCsv },
+              ] },
+              { title: "Help", items: [
+                { key: "help", tone: "t-violet", icon: "help", label: "How it works", on: tab === "Help", onClick: () => go("Help") },
+              ] },
+            ]}
+          />
+        )}
+      </main>
+    );
+  }
+  function waitingNOrUndefined() {
+    return data?.waiting?.length || undefined;
+  }
   const helpBar = (
     <button className="lx-helpbar" onClick={() => go("Help")}>
       ☎ Need help? <strong>Call your Coordinator</strong>
     </button>
   );
+  if (phone) return phoneView();
   return (
     <main
       className={`lx-app cfc-app ${dark ? "lx-dark" : ""} ${embedded ? "cfc-embedded" : ""}`}
@@ -1376,7 +1933,7 @@ export default function CfcDashboard({
                   <p>
                     {data.manager
                       ? "Follow Through coordinator"
-                      : "Foundational Class leader"}
+                      : "CFC leader"}
                   </p>
                   <p>
                     Your dashboard contains CFC classes and participants.
@@ -1392,7 +1949,7 @@ export default function CfcDashboard({
                           method: "POST",
                         });
                         if (!r.ok) throw Error("Log out failed. Try again.");
-                        window.location.replace("/cfc-login");
+                        window.location.replace("/access?switch=1&from=cfc");
                       } catch (e) {
                         setError((e as Error).message);
                         setBusy(false);

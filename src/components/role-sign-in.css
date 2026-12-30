@@ -44,6 +44,7 @@ html.rsi-lock,html.rsi-lock body{overflow:hidden}
 .rsi-ic.r-coordinator{background:#5b4cf0}
 .rsi-ic.r-friend{background:#18ac90}
 .rsi-ic.r-member{background:#e08a00}
+.rsi-ic.r-cfc{background:#c98a00}
 .rsi-text{min-width:0;display:flex;flex-direction:column;gap:2px}
 .rsi-text b{font-size:15px;font-weight:600;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .rsi-text b em{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.03em;padding:2px 8px;border-radius:999px;background:var(--vb-ready-bg);color:var(--vb-ready-fg)}

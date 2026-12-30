@@ -1389,17 +1389,36 @@ try {
     })),
   );
   if (qaDir && qaStage === "C") {
+    // v4.25 Foundational Class phone design (board "Foundational Class · phone").
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(origin + "/cfc");
     const nextClass = page.getByRole("button",{name:"Take attendance"});
     await nextClass.waitFor();
+    assert.ok(await page.getByText("Needs a make-up class").count(), "CFC home lists make-up classes");
     await shot("19-cfc-home",[[390,844]]);
     await nextClass.click();
     await page.getByRole("button",{name:"Everyone came"}).click();
     await page.getByRole("group",{name:"Attendance for Folake Adeyemi"}).getByRole("button",{name:"Absent"}).click();
+    assert.ok(await page.getByRole("button",{name:/Save attendance · 3 came/}).count(), "Save shows how many came");
     await shot("20-cfc-attendance",[[390,844]]);
-    await page.getByRole("button",{name:"‹ Classes",exact:true}).click();
-    await page.getByRole("button",{name:/Samuel Bankole.*Missed/}).click();
+    await page.getByRole("button",{name:"Classes",exact:true}).first().click();
+    await page.locator(".kx-task").filter({hasText:"Needs a make-up class"}).click();
+    await page.locator(".kx-prow").filter({hasText:"Samuel Bankole"}).click();
+    await page.getByText("6 of 7 classes done").waitFor();
     await shot("21-cfc-person",[[390,844]]);
+    if (process.env.CFC_SHOTS) {
+      const dir = process.env.CFC_SHOTS; fs.mkdirSync(dir, { recursive: true });
+      const snap = async (n) => { for (const mode of ["light","dark"]) { const t = page.getByRole("button", { name: "Switch to " + mode + " mode" }); if (await t.count()) await t.first().click({ timeout: 2000 }).catch(() => {}); await page.waitForTimeout(600); await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({path:dir+"/"+n+"-"+mode+".png",fullPage:true}); } };
+      await snap("person");
+      const dock = page.locator('nav[aria-label="CFC dashboard"]');
+      for (const [k, n] of [["Classes","classes"],["People","people"],["Plan","plan"]]) { await dock.getByRole("button",{name:k,exact:true}).click(); await page.waitForTimeout(400); await snap(n); }
+      await dock.getByRole("button",{name:/quick actions/i}).click(); await page.waitForTimeout(400); await snap("actions"); await page.keyboard.press("Escape");
+      await dock.getByRole("button",{name:"Menu",exact:true}).click(); await page.waitForTimeout(400); await snap("menu");
+      await page.locator("dialog[open]").getByRole("button",{name:"Waiting list"}).click(); await page.waitForTimeout(400); await snap("waiting");
+      await dock.getByRole("button",{name:"Menu",exact:true}).click(); await page.locator("dialog[open]").getByRole("button",{name:"Baptism & certificates"}).click(); await page.waitForTimeout(400); await snap("baptism");
+      await page.goto(origin + "/cfc-login"); await page.waitForTimeout(800); await snap("login");
+      await page.goto(origin + "/access?switch=1&from=cfc"); await page.waitForTimeout(800); await snap("chooser");
+    }
   }
   {
     const work = await context.newPage();
@@ -2189,6 +2208,56 @@ try {
     assert.deepEqual([writes[0].action, writes[0].reason], ["correction", "Please add the dues"]);
     console.log("PASS leader app: Area Leader reviews, approves, and sends back with a reason");
 
+    // ---- v4.25 Area Leader monthly report: cell visits + new members (route mocked; the route has its own checks) ----
+    {
+      reset([{ role: "area_leader", area_id: area.id }]);
+      const month = today.slice(0, 7);
+      let visits = [];
+      let report = null;
+      const posts = [];
+      const body = () => ({ month, today, needed: 2, canEdit: [area.id], areas: [{ id: area.id, name: area.name || "Mokola", cells: [{ id: cell.id, name: cell.name }, { id: cellB.id, name: cellB.name }],
+        visits, members: [{ queue_id: uid(870), name: "Tolu Fixture", phone: "+2348035550190", joined_on: today, placed_on: today, cell_id: cellB.id, came: 0, carried: false, report }] }] });
+      await page.route("**/api/home-cell/area-report**", async (route) => {
+        const req = route.request();
+        if (req.method() === "POST") {
+          const b = JSON.parse(req.postData() || "{}");
+          posts.push(b);
+          if (b.action === "visit_add") visits = [{ id: uid(871), cell_id: b.cell_id, visited_on: b.visited_on, remarks: b.remarks, recorded_by: "x", own: false }];
+          if (b.action === "member_report") report = { status: b.status, reason: b.reason || null, action: b.action_text || null, check_on: b.check_on || null, updated_at: today };
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+        }
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body()) });
+      });
+      await page.goto(origin + "/home-cell");
+      const card = page.locator(".am-card");
+      await card.waitFor();
+      assert.ok((await card.innerText()).includes("2 more needed"), "the card says how many visits are still needed");
+      if (process.env.AREA_SHOTS) { fs.mkdirSync(process.env.AREA_SHOTS, { recursive: true }); await page.screenshot({ path: process.env.AREA_SHOTS + "/al-home.png", fullPage: true }); }
+      await card.getByRole("button", { name: /Record a cell visit/ }).click();
+      await page.getByRole("button", { name: new RegExp(cellB.name) }).click();
+      const save = page.getByRole("button", { name: "Save visit" });
+      assert.equal(await save.isDisabled(), true, "a visit needs remarks");
+      await page.getByLabel(/Remarks/).fill("12 came, good Bible study.");
+      if (process.env.AREA_SHOTS) await page.screenshot({ path: process.env.AREA_SHOTS + "/al-visit.png", fullPage: true });
+      await save.click();
+      await page.getByText("Visit saved.").waitFor();
+      assert.deepEqual([posts[0].action, posts[0].cell_id, posts[0].remarks, posts[0].visited_on], ["visit_add", cellB.id, "12 came, good Bible study.", today]);
+      await page.getByText("Cell visits · 1 of 2").waitFor();
+      await page.getByRole("button", { name: "Not yet" }).click();
+      await page.getByRole("button", { name: "Couldn’t reach them" }).click();
+      await page.getByLabel("What are you doing about it?").fill("The Cell Leader will visit on Saturday");
+      if (process.env.AREA_SHOTS) await page.screenshot({ path: process.env.AREA_SHOTS + "/al-notyet.png", fullPage: true });
+      await page.getByRole("button", { name: "Save update" }).click();
+      await page.getByText(/Update saved/).waitFor();
+      assert.deepEqual([posts[1].action, posts[1].status, posts[1].reason, posts[1].action_text], ["member_report", "not_yet", "unreachable", "The Cell Leader will visit on Saturday"]);
+      assert.ok(posts[1].check_on > today, "a check-again date is in the future");
+      await page.getByText("Not yet · Couldn’t reach them").waitFor();
+      await noOverflow("Area Leader monthly report");
+      if (process.env.AREA_SHOTS) await page.screenshot({ path: process.env.AREA_SHOTS + "/al-month.png", fullPage: true });
+      await page.unroute("**/api/home-cell/area-report**");
+      console.log("PASS leader app: Area Leader records a cell visit and reports on a new member");
+    }
+
     // ---- Both roles ----
     reset([{ role: "cell_leader", cell_id: cell.id }, { role: "area_leader", area_id: area.id }]);
     await page.goto(origin + "/home-cell");
@@ -2483,7 +2552,7 @@ try {
       await page.getByText("Retry fixture cell added",{exact:true}).waitFor();
       assert.equal(createTries,2);await page.unroute("**/api/home-cell/cells");
       console.log("PASS v4.14.1 cell creation keeps form and idempotency key after failed request");
-      await page.locator(".cx-side").getByRole("button", { name: "Reports" }).click();
+      await page.locator(".cx-side").getByRole("button", { name: "Reports", exact: true }).click();
       await page.getByRole("tab", { name: /Weekly cell reports/ }).waitFor();
       const missing = page.getByRole("button",{name:/^Outstanding ·/});
       await missing.click();
@@ -2838,7 +2907,7 @@ try {
   await shot("v4143-attendance", [[1440, 1000]]);
   await page.locator(".cx-side").getByRole("button", { name: "Overview" }).click();
   await shot("v4143-dashboard-wide", [[1680, 1050]]);
-  await page.locator(".cx-side").getByRole("button", { name: "Reports" }).click();
+  await page.locator(".cx-side").getByRole("button", { name: "Reports", exact: true }).click();
   await shot("v4143-reports", [[1440, 1000]]);
   await page.locator(".cx-side").getByRole("button", { name: "Money", exact: true }).click();
   await shot("v4143-money", [[1440, 1000]]);

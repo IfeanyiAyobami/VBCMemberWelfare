@@ -1,0 +1,26 @@
+// v4.25 Area Leader monthly report: counting rules and the route's access checks (static).
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { countedVisits, monthBounds, daysLeft, lastMonths, isMonth, REASONS, VISITS_NEEDED } from "../src/lib/home-cell/area-report.ts";
+const v = (cell, own = false) => ({ id: cell + own, cell_id: cell, visited_on: "2026-12-10", remarks: "ok", recorded_by: "u", own });
+assert.equal(VISITS_NEEDED, 2);
+assert.equal(countedVisits([v("a"), v("a")]), 1, "two visits to one cell count once");
+assert.equal(countedVisits([v("a"), v("b")]), 2);
+assert.equal(countedVisits([v("a", true), v("b")]), 1, "the leader's own cell does not count");
+assert.deepEqual(monthBounds("2026-02"), { start: "2026-02-01", end: "2026-02-28" });
+assert.deepEqual(monthBounds("2028-02"), { start: "2028-02-01", end: "2028-02-29" });
+assert.equal(daysLeft("2026-12-31"), 0);
+assert.equal(daysLeft("2026-12-30"), 1);
+assert.deepEqual(lastMonths("2026-01-15"), ["2026-01", "2025-12", "2025-11"]);
+assert.ok(isMonth("2026-12") && !isMonth("2026-13") && !isMonth("2026-1"));
+assert.equal(REASONS.length, 6);
+const route = fs.readFileSync(new URL("../src/app/api/home-cell/area-report/route.ts", import.meta.url), "utf8");
+assert.ok(route.includes('x.role === "area_leader"'), "writes are limited to the caller's own areas");
+assert.ok(route.includes("hasSameOrigin(req)"), "POST checks the origin");
+assert.ok(/a\.churchAdmin \|\| a\.coordinator/.test(route), "only Coordinators and Church Admins read every area");
+assert.ok(route.includes("date > today || date < earliest"), "visit dates cannot be in the future or very old");
+const sql = fs.readFileSync(new URL("../supabase/063_area_leader_monthly_report.sql", import.meta.url), "utf8");
+assert.ok(/revoke all on public\.hco_area_visits from public, anon, authenticated/.test(sql), "no direct client access to visits");
+assert.ok(/revoke all on public\.hco_area_newmember_reports from public, anon, authenticated/.test(sql));
+assert.ok(/begin;[\s\S]*commit;/.test(sql));
+console.log("PASS area report: 2 different cells, own cell excluded, month bounds, access checks");
