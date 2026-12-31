@@ -1085,7 +1085,7 @@ export default function LeadershipAccounts({target, onDone, phone = false}: {tar
           <form className="la-form" onSubmit={submit} noValidate>
             {step === 0 ? (
               <>
-                <Picker scope="home" value={member} onPick={m=>{pick(m);setForm({...form,full_name:m?.name||"",email:m?.email||"",phone:m?.phone||""})}}/>
+                <Picker scope="home" value={member} onPick={m=>{pick(m);setForm({...form,full_name:m?.name||"",email:m?.email||"",phone:m?.phone||""})}} onFill={p=>{pick(null);setForm({...form,full_name:p.name,email:p.email||"",phone:p.phone||""})}}/>
                 <label>
                   Full name
                   <input

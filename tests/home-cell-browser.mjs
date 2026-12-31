@@ -2807,6 +2807,21 @@ try {
         await page.getByRole("button",{name:"Generate / reset 4-digit PIN",exact:true}).waitFor();
         assert.equal(await page.getByRole("button",{name:"Generate replacement password",exact:true}).count(),0,"Area Leaders never get a replacement password");
         await page.keyboard.press("Escape");
+        // v4.26.3: Add a leader → Select from Church Members also searches the Home Cell directory, even when
+        // the Church Members search is refused for this account.
+        const recMock=route=>route.fulfill({status:403,json:{message:"This action needs an authorised account. Ask Church Office to review this link."}});
+        const pplMock=route=>route.fulfill({json:{members:[{id:uid(1101),other_names:"Ngozi",surname:"Akarah",phone:"+2348035550111",email:null,status:"new_member"}],guests:[]}});
+        await page.route("**/api/reconciliation",recMock); await page.route("**/api/home-cell/people**",pplMock);
+        await page.locator('button[aria-label="Add a leader"]').click();
+        await page.getByRole("button",{name:"Select from Church Members"}).click();
+        await page.getByLabel("Search by name, phone or email").fill("akarah");
+        await page.getByRole("button",{name:"Search directory"}).click();
+        await page.getByText("Home Cell directory · fills the form, no link").waitFor();
+        await page.getByRole("button",{name:/Ngozi Akarah/}).click();
+        assert.equal(await page.getByLabel("Full name",{exact:true}).inputValue(),"Ngozi Akarah");
+        assert.equal(await page.getByLabel(/Phone/).first().inputValue().then(v=>v.replace(/\D/g,"").slice(-10)),"8035550111");
+        await page.unroute("**/api/reconciliation",recMock); await page.unroute("**/api/home-cell/people**",pplMock);
+        await page.keyboard.press("Escape");
         await page.unroute("**/api/home-cell/leaders",ldMock); await page.unroute("**/api/home-cell/leaders/pin",pinMock); await page.unroute("**/api/home-cell/directory",dMock);
 
         const svc={access:"coordinator",today:"2026-12-31",dates:[{kind:"sunday",date:"2026-12-27"},{kind:"sunday",date:"2026-12-20"},{kind:"tuesday",date:"2026-12-29"}],

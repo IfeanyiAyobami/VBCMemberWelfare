@@ -158,17 +158,22 @@ export function Modal({
     document.body,
   );
 }
+export type Filled = { name: string; phone?: string; email?: string; source: string };
 export function Search({
   scope,
   choose,
   suggestions = [],
+  fill,
 }: {
   scope: Scope;
   choose: (m: Member) => void;
   suggestions?: Member[];
+  /** v4.26.3 — also search the Home Cell directory (people and guests); picking one only fills the form. */
+  fill?: (p: Filled) => void;
 }) {
   const [q, set] = useState(""),
     [rows, show] = useState<Member[] | null>(null),
+    [others, showOthers] = useState<Filled[] | null>(null),
     [err, error] = useState(""),
     [busy, wait] = useState(false);
   async function find() {
@@ -176,13 +181,31 @@ export function Search({
     wait(true);
     error("");
     show([]);
-    try {
-      show(await query<Member[]>("find", scope, { query: q.trim() }));
-    } catch (e) {
-      error(message(e));
-    } finally {
-      wait(false);
+    showOthers(null);
+    const term = q.trim();
+    const home = fill
+      ? fetch("/api/home-cell/people?q=" + encodeURIComponent(term), { cache: "no-store" })
+          .then(async (r) => (r.ok ? r.json() : { members: [], guests: [] }))
+          .catch(() => ({ members: [], guests: [] }))
+      : Promise.resolve(null);
+    const [church, dir] = await Promise.allSettled([query<Member[]>("find", scope, { query: term }), home]);
+    const found = church.status === "fulfilled" ? church.value : [];
+    if (church.status === "fulfilled") show(found);
+    else if (!fill) error(message(church.reason));
+    else show([]);
+    if (fill && dir.status === "fulfilled" && dir.value) {
+      type P = { id: string; other_names?: string | null; surname?: string | null; phone?: string | null; email?: string | null; status?: string };
+      const d = dir.value as { members?: P[]; guests?: P[] };
+      const nm = (x: P) => [x.other_names, x.surname].filter(Boolean).join(" ").trim();
+      const seen = new Set(found.map((m) => m.id));
+      const list: Filled[] = [
+        ...(d.members || []).filter((x) => !seen.has(x.id)).map((x) => ({ name: nm(x), phone: x.phone || undefined, email: x.email || undefined, source: x.status === "member" ? "Church member" : "Home Cell member" })),
+        ...(d.guests || []).map((x) => ({ name: nm(x), phone: x.phone || undefined, email: x.email || undefined, source: "Guest" })),
+      ].filter((x) => x.name);
+      showOthers(list);
+      if (church.status === "rejected" && !list.length) error(message(church.reason));
     }
+    wait(false);
   }
   return (
     <div className="rl-stack">
@@ -218,7 +241,7 @@ export function Search({
         <p role="alert">
           {err} {err === verify && <a href="/reconciliation">Verify access</a>}
         </p>
-      ) : rows?.length === 0 && !busy ? (
+      ) : rows?.length === 0 && !busy && !others?.length ? (
         <p role="status">
           No active members found. Try a different spelling or number.
         </p>
@@ -239,6 +262,18 @@ export function Search({
           {m.linked > 0 && <small>Linked accounts: {m.linked}</small>}
         </button>
       ))}
+      {fill && !!others?.length && (
+        <>
+          <strong>Home Cell directory · fills the form, no link</strong>
+          {others.map((p, i) => (
+            <button key={p.name + i} type="button" className="rl-choice" onClick={() => fill(p)}>
+              <b>{p.name}</b>
+              <span>{[p.phone, p.email].filter(Boolean).join(" · ") || "No contact recorded"}</span>
+              <small>{p.source}</small>
+            </button>
+          ))}
+        </>
+      )}
     </div>
   );
 }
@@ -246,10 +281,12 @@ export function Picker({
   scope,
   value,
   onPick,
+  onFill,
 }: {
   scope: Scope;
   value: Member | null;
   onPick: (m: Member | null) => void;
+  onFill?: (p: Filled) => void;
 }) {
   const [open, toggle] = useState(false);
   return (
@@ -281,6 +318,7 @@ export function Picker({
               onPick(m);
               toggle(false);
             }}
+            fill={onFill ? (p) => { onFill(p); toggle(false); } : undefined}
           />
         </Modal>
       )}
