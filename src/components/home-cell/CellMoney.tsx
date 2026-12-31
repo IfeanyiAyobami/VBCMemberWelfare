@@ -36,9 +36,9 @@ export function BalanceAlerts({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-export default function CellMoney({ cells, coordinator }: { cells: { id: string; name: string }[]; coordinator: boolean }) {
+export default function CellMoney({ cells, coordinator, phone = false, initialCell = "" }: { cells: { id: string; name: string }[]; coordinator: boolean; phone?: boolean; initialCell?: string }) {
   const [list, setList] = useState<{ threshold: number; cells: CellBal[] } | null>(null);
-  const [cellId, setCellId] = useState(coordinator ? "" : cells[0]?.id || "");
+  const [cellId, setCellId] = useState(initialCell || (coordinator ? "" : cells[0]?.id || ""));
   const [err, setErr] = useState("");
   useEffect(() => {
     if (!coordinator && cells.length <= 1) return;
@@ -48,12 +48,27 @@ export default function CellMoney({ cells, coordinator }: { cells: { id: string;
       else setList(d);
     });
   }, [coordinator, cells.length, cellId]);
-  if (cellId) return <CellLedger cellId={cellId} name={cells.find((c) => c.id === cellId)?.name || list?.cells.find((c) => c.cell_id === cellId)?.name || ""} onBack={coordinator || cells.length > 1 ? () => setCellId("") : undefined} />;
+  if (cellId) return <CellLedger cellId={cellId} name={cells.find((c) => c.id === cellId)?.name || list?.cells.find((c) => c.cell_id === cellId)?.name || ""} onBack={coordinator || cells.length > 1 ? () => setCellId("") : undefined} phone={phone} />;
   return (
     <div className="cm">
       {err && <p className="cm-err" role="alert">{err}</p>}
       {!list && !err && <p className="cm-muted">Loading…</p>}
-      {list && (
+      {list && phone && (
+        <div className="hs">
+          <section className="hs-card">
+            <div className="hs-total"><span><small>HELD BY ALL CELLS</small><b>{naira(list.cells.reduce((t, c) => t + c.balance, 0))}</b></span>
+              {list.cells.some((c) => c.over != null) && <span className="hs-tag amber">{list.cells.filter((c) => c.over != null).length} OVER {naira(list.threshold)}</span>}</div>
+          </section>
+          {list.cells.map((c, i) => (
+            <button key={c.cell_id} type="button" className="hs-row" onClick={() => setCellId(c.cell_id)}>
+              <span className={"hs-av t" + (i % 5)}>{c.name.split(/\s+/).slice(0, 2).map((x) => x[0]?.toUpperCase()).join("")}</span>
+              <span className="hs-tt"><b>{c.name}</b><small>{c.area}{c.pending_expenses ? ` · ${c.pending_expenses} expense${c.pending_expenses === 1 ? "" : "s"} to approve` : ""}{c.pending_remittances ? ` · ${c.pending_remittances} to confirm` : ""}</small></span>
+              <span className="hs-amt"><b>{naira(c.balance)}</b><span className={"hs-tag " + (c.over != null ? "amber" : "green")}>{c.over != null ? "REMIT" : "OK"}</span></span>
+            </button>
+          ))}
+        </div>
+      )}
+      {list && !phone && (
         <>
           <p className="cm-muted">Balance = opening balance + offerings + dues − approved expenses − confirmed remittances ± adjustments. Cells above {naira(list.threshold)} are listed first.</p>
           <ul className="cm-list">
@@ -79,13 +94,15 @@ export default function CellMoney({ cells, coordinator }: { cells: { id: string;
   );
 }
 
-function CellLedger({ cellId, name, onBack }: { cellId: string; name: string; onBack?: () => void }) {
+function CellLedger({ cellId, name, onBack, phone = false }: { cellId: string; name: string; onBack?: () => void; phone?: boolean }) {
   const [d, setD] = useState<Ledger | null>(null);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [rm, setRm] = useState({ amount: "", date: todayIso(), method: "", reference: "", receiving_officer: "", note: "" });
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [showRm, setShowRm] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const [co, setCo] = useState({ kind: "adjustment", amount: "", direction: "out", note: "" });
   const reqRef = useRef<{ key: string; id: string } | null>(null);
   const load = useCallback(async () => {
@@ -126,15 +143,31 @@ function CellLedger({ cellId, name, onBack }: { cellId: string; name: string; on
   const coord = !!d?.can_confirm;
   const amountOk = (v: string) => /^\d{1,12}(\.\d{1,2})?$/.test(v) && Number(v) > 0;
   return (
-    <div className="cm">
+    <div className={"cm" + (phone ? " hs" : "")}>
       {onBack && <button className="cm-back" onClick={onBack}>← All Home Cells</button>}
-      <h2 className="cm-h">{name}</h2>
+      <h2 className={"cm-h" + (phone ? " hs-h" : "")}>{name}</h2>
       <div aria-live="polite">{msg && <p className="cm-ok">{msg}</p>}</div>
       {err && <p className="cm-err" role="alert">{err}</p>}
       {!d && !err && <p className="cm-muted">Loading…</p>}
       {d && b && (
         <>
-          <section className={"cm-card cm-bal" + (b.balance > d.threshold ? " over" : "")}>
+          {phone && (
+            <section className="hs-card hs-bal">
+              <small className="hs-kicker">THE CELL IS HOLDING</small>
+              <b className="hs-big">{naira(b.balance)}</b>
+              {b.balance > d.threshold && <p className="hs-box amber">{naira(b.balance - d.threshold)} above the {naira(d.threshold)} limit. Ask the Cell Leader to remit.</p>}
+              <div className="hs-lines">
+                <div><span>Opening balance</span><b>{naira(b.opening)}</b></div>
+                <div><span>Offerings</span><b>{naira(b.offerings)}</b></div>
+                <div><span>Dues</span><b>{naira(b.dues)}</b></div>
+                <div><span>Approved expenses</span><b>− {naira(b.expenses_approved)}</b></div>
+                <div><span>Remitted</span><b>− {naira(b.remitted)}</b></div>
+                {!!b.adjustments && <div><span>Adjustments</span><b>{b.adjustments > 0 ? "+ " : "− "}{naira(Math.abs(b.adjustments))}</b></div>}
+                {!!b.remittances_pending && <div><span>Remittances to confirm</span><b>{naira(b.remittances_pending)}</b></div>}
+              </div>
+            </section>
+          )}
+          {!phone && <section className={"cm-card cm-bal" + (b.balance > d.threshold ? " over" : "")}>
             <span>Money the cell is holding</span>
             <strong>{naira(b.balance)}</strong>
             {b.balance > d.threshold && <p className="cm-warn">Above {naira(d.threshold)} by {naira(b.balance - d.threshold)}. Please arrange a remittance.</p>}
@@ -148,7 +181,7 @@ function CellLedger({ cellId, name, onBack }: { cellId: string; name: string; on
               {!!b.expenses_pending && <div><dt>Expenses waiting for approval</dt><dd>{naira(b.expenses_pending)} (not taken off yet)</dd></div>}
               {!!b.remittances_pending && <div><dt>Remittances waiting for confirmation</dt><dd>{naira(b.remittances_pending)} (not taken off yet)</dd></div>}
             </dl>
-          </section>
+          </section>}
 
           {pendingRem.length > 0 && (
             <section className="cm-card">
@@ -170,7 +203,22 @@ function CellLedger({ cellId, name, onBack }: { cellId: string; name: string; on
             </section>
           )}
 
-          {pendingExp.length > 0 && (
+          {phone && pendingExp.map((e) => (
+            <section key={e.id} className="hs-card">
+              <div className="hs-who"><span className="hs-ic amber"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M7 10h4M7 14h6M16 12h1" /></svg></span>
+                <span className="hs-tt"><b>Expense waiting for you</b><small>{naira(e.amount)} · {e.description} · {longDate(e.date)}</small></span></div>
+              {d.can_approve_expenses ? (
+                <>
+                  <input className="hs-input" aria-label="Note (needed to decline)" placeholder="Note (needed to decline)" value={notes[e.id] || ""} maxLength={500} onChange={(x) => setNotes({ ...notes, [e.id]: x.target.value })} />
+                  <div className="hs-two">
+                    <button className="hs-btn ghost bad" disabled={busy || (notes[e.id] || "").trim().length < 5} onClick={() => send({ action: "expense_reject", id: e.id, note: notes[e.id] }, "Expense not approved.")}>Decline</button>
+                    <button className="hs-btn primary" disabled={busy} onClick={() => send({ action: "expense_approve", id: e.id, note: notes[e.id] || "" }, "Expense approved.")}>Approve</button>
+                  </div>
+                </>
+              ) : <p className="hs-small">Waiting for the Area Leader.</p>}
+            </section>
+          ))}
+          {!phone && pendingExp.length > 0 && (
             <section className="cm-card">
               <h3>Expenses waiting for approval</h3>
               {pendingExp.map((e) => (
@@ -190,7 +238,12 @@ function CellLedger({ cellId, name, onBack }: { cellId: string; name: string; on
             </section>
           )}
 
-          <form className="cm-card" aria-label="Record a remittance" onSubmit={async (e) => {
+          {phone && !showRm && (
+            <button type="button" className="hs-btn primary block hs-glow" onClick={() => setShowRm(true)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>Record a remittance
+            </button>
+          )}
+          {(!phone || showRm) && <form className="cm-card" aria-label="Record a remittance" onSubmit={async (e) => {
             e.preventDefault();
             if (await send({ action: "remittance_submit", cell_id: cellId, request_id: requestId(JSON.stringify(rm)), ...rm }, `Remittance of ${naira(Number(rm.amount))} sent for confirmation.`))
               setRm({ amount: "", date: todayIso(), method: "", reference: "", receiving_officer: "", note: "" });
@@ -206,9 +259,10 @@ function CellLedger({ cellId, name, onBack }: { cellId: string; name: string; on
               <label className="cm-field">Note (optional)<input value={rm.note} maxLength={1000} onChange={(e) => setRm({ ...rm, note: e.target.value })} /></label>
             </div>
             <button className="cm-btn primary" disabled={busy || !amountOk(rm.amount) || !rm.method || rm.receiving_officer.trim().length < 2}>Send for confirmation</button>
-          </form>
+          </form>}
 
-          {coord && (
+          {phone && !showMore && <button type="button" className="hs-btn ghost block" onClick={() => setShowMore(true)}>History and corrections</button>}
+          {coord && (!phone || showMore) && (
             <form className="cm-card" aria-label="Coordinator corrections" onSubmit={async (e) => {
               e.preventDefault();
               if (await send({ action: co.kind, cell_id: cellId, amount: co.amount, direction: co.direction, note: co.note, request_id: requestId(JSON.stringify(co)) }, co.kind === "opening" ? "Opening balance saved." : "Adjustment saved."))
@@ -225,7 +279,7 @@ function CellLedger({ cellId, name, onBack }: { cellId: string; name: string; on
             </form>
           )}
 
-          <section className="cm-card">
+          {(!phone || showMore) && <section className="cm-card">
             <h3>History</h3>
             {!d.entries.length && <p className="cm-muted">No remittances or corrections yet.</p>}
             <ul className="cm-hist">
@@ -251,7 +305,7 @@ function CellLedger({ cellId, name, onBack }: { cellId: string; name: string; on
                 <ul className="cm-hist">{d.alerts.map((a) => <li key={a.id}><span><strong>{a.closed_at ? "Closed" : "Open"} · highest {naira(a.max_balance)}</strong><small>From {longDate(a.opened_at.slice(0, 10))}{a.closed_at ? " to " + longDate(a.closed_at.slice(0, 10)) : ""}</small></span></li>)}</ul>
               </details>
             )}
-          </section>
+          </section>}
         </>
       )}
     </div>

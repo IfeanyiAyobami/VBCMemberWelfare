@@ -53,7 +53,8 @@ import {
 import { numbersFor, weeklySplit, weeklyTotals } from "@/lib/home-cell/stats";
 import HomeCellWorkspace from "./HomeCellWorkspace";
 import LeadershipAccounts from "./LeadershipAccounts";
-import { AssignmentQueue, PlacingPreview } from "./AssignmentQueue";
+import { AssignmentQueue, PlacingPreview, TellLeaders } from "./AssignmentQueue";
+import "./hcc-screens.css";
 import CoordinatorServices from "./CoordinatorServices";
 import AttendanceReports from "./AttendanceReports";
 import CellMoney, { BalanceAlerts } from "./CellMoney";
@@ -71,6 +72,7 @@ import { usePhone, OfficeTheme } from "../office/OfficePhone";
 import { FollowDock, FollowHello, FollowBar, FollowTag } from "../journey/FollowPhone";
 import "./coordinator-phone.css";
 import { AreaReportsView } from "./AreaMonth";
+import Performance from "./Performance";
 
 const ImportReview = dynamic(() => import("./ImportReview"), { loading: () => <p role="status">Opening data review…</p> });
 
@@ -93,7 +95,8 @@ export type View =
   | "services"
   | "sheets"
   | "balances"
-  | "area-visits";
+  | "area-visits"
+  | "performance";
 /** v4.14.3 — screens that reuse the tested classic forms inside this layout. */
 const RECORD: View[] = ["attendance", "finances", "visitors"];
 type Sheet =
@@ -174,6 +177,7 @@ const NAV: { group: string; items: [View, string, string][] }[] = [
       ["data-review", "Data review", "review"],
       ["placing", "New members to place", "plus"],
       ["sheets", "Attendance sheets", "report"],
+      ["performance", "Cell performance", "report"],
       ["money", "Money", "money"],
       ["balances", "Balances & remittances", "money"],
     ],
@@ -212,7 +216,13 @@ const SHORT: Record<string, string> = {
   "Take attendance": "Attendance",
   "Register a visitor": "Visitor",
   "Area Leader reports": "Area reports",
+  "Cell performance": "Performance",
 };
+/** v4.26 — the awards prompt shows from the 25th to the 3rd (Lagos time). */
+function awardsTime(now = new Date()) {
+  const d = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric" }).format(now));
+  return d >= 25 || d <= 3;
+}
 const DAYS = [
   "Sunday",
   "Monday",
@@ -294,6 +304,14 @@ export default function CoordinatorApp({
   /* v4.24: phone design (board: Home Cell Coordinator · phone). Desktop is unchanged. */
   const phone = usePhone();
   const [searching, setSearching] = useState(false);
+  const [tellTab, setTellTab] = useState<"ann" | "placed">("ann");
+  const [photoWeek, setPhotoWeek] = useState<"this" | "last" | "all">("this");
+  const [photoArea, setPhotoArea] = useState("all");
+  const [annSent, setAnnSent] = useState<Record<string, string[]>>(() => {
+    const out: Record<string, string[]> = {};
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ""; if (k.startsWith("hs-ann-sent:")) out[k] = JSON.parse(localStorage.getItem(k) || "[]"); } } catch {}
+    return out;
+  });
   const [placing, setPlacing] = useState(0);
   const [holdingOnly, setHoldingOnly] = useState(false);
   const [bal, setBal] = useState<Record<string, { balance: number; over: number | null }>>({});
@@ -827,6 +845,7 @@ export default function CoordinatorApp({
           {notSent > 0 && task("b", "wa", "Remind cells that haven\u2019t sent", "Opens WhatsApp with the message ready", <FollowTag tone="grey">{notSent}</FollowTag>, () => openReports("notsent"), "remind")}
           {!waiting && !placing && !over.length && !notSent && <p className="hcx-muted hcx-clear">Nothing needs you right now.</p>}
           {needs.filter((n) => n.icon === "report").map((n) => task("v", "report", n.t, n.s, <FollowTag tone="amber">AREA</FollowTag>, n.on, n.k))}
+          {awardsTime() && task("v", "report", "This month's awards are ready", "Check the winners, then share for the announcement", <FollowTag tone="violet">NEW</FollowTag>, () => go("performance"), "awards")}
         </div>
         {areas.length > 0 && (
           <>
@@ -1437,6 +1456,7 @@ export default function CoordinatorApp({
   }
   function Reports() {
     if (phone && reportTab === "weekly") return PhoneReports();
+    if (phone && reportTab === "monthly") return PhoneMonthly([prevMonth, previousMonth(prevMonth), today.slice(0, 7) + "-01"]);
     const wk = [addDays(weeks[0],-7),...weeks];
     const chosenWeek = weekPick || wk[wk.length - 1];
     const scoped = cells.filter(c => areaFilter === "all" || c.area_id === areaFilter);
@@ -2295,6 +2315,7 @@ export default function CoordinatorApp({
 
   /* Announcements */
   function Announcements() {
+    if (phone) return PhoneTell();
     return (
       <>
         <Head label="For Cell and Area Leaders" title="Announcements">
@@ -2356,6 +2377,149 @@ export default function CoordinatorApp({
     );
   }
 
+  /* v4.26 phone: board "Home Cell Coordinator · Tell the leaders". */
+  function PhoneTell() {
+    const a = data!.announcements[0];
+    const sentKey = a ? "hs-ann-sent:" + a.id : "";
+    const sent = new Set<string>(annSent[sentKey] || []);
+    const to = (data!.roles || [])
+      .filter((r) => (r.role === "cell_leader" || r.role === "area_leader") && r.phone)
+      .filter((r) => !a || (!a.area_id && !a.cell_id) || (a.cell_id ? r.cell_id === a.cell_id : r.area_id === a.area_id || cellOf(r.cell_id || "")?.area_id === a.area_id))
+      .filter((r, i, all) => all.findIndex((x) => x.user_id === r.user_id) === i)
+      .sort((x, y) => x.name.localeCompare(y.name));
+    const text = a ? `*${a.title}*\n${a.body}${SIGN}` : "";
+    const mark = (id: string) => {
+      const next = [...new Set([...(annSent[sentKey] || []), id])];
+      setAnnSent((m) => ({ ...m, [sentKey]: next }));
+      try { localStorage.setItem(sentKey, JSON.stringify(next)); } catch {}
+    };
+    return (
+      <div className="hs">
+        <div className="hs-chips" role="tablist" aria-label="What to tell the leaders">
+          <button role="tab" aria-selected={tellTab === "ann"} onClick={() => setTellTab("ann")}>Announcement</button>
+          <button role="tab" aria-selected={tellTab === "placed"} onClick={() => setTellTab("placed")}>New member placed</button>
+          <button role="tab" aria-selected={false} onClick={() => openReports("notsent")}>Report reminder</button>
+        </div>
+        {tellTab === "placed" ? <TellLeaders /> : (
+          <>
+            <section className="hs-card">
+              <small className="hs-kicker">MESSAGE</small>
+              {a ? <><b className="hs-msg-t">{a.title}</b><p className="hs-msg">{a.body}</p></> : <p className="hs-msg hs-muted">No announcement yet.</p>}
+              <button type="button" className="hs-link" onClick={() => setSheet({ kind: "announce" })}>{a ? "Write a new message" : "Write a message"}</button>
+            </section>
+            <p className="hs-hint"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8v.5" /></svg>WhatsApp opens with the message ready. You press send there, then come back.</p>
+            {a && !to.length && <p className="hs-muted">No leaders with a phone number for this message.</p>}
+            {a && to.map((r, i) => (
+              <div key={r.user_id} className="hs-tellrow">
+                <div className="hs-row">
+                  <span className={"hs-av t" + (i % 5)}>{initials(r.name)}</span>
+                  <span className="hs-tt"><b>{r.name}</b><small>{r.cell_id ? cellOf(r.cell_id)?.name : (areaOf(r.area_id || "")?.name || "") + " Area"}</small></span>
+                  {sent.has(r.user_id) && <FollowTag tone="green">SENT</FollowTag>}
+                </div>
+                {!sent.has(r.user_id) && (
+                  <a className="hs-btn wa block hs-send" href={waShare(text, r.phone)} target="_blank" rel="noopener noreferrer" onClick={() => mark(r.user_id)}>
+                    <Icon n="wa" s={16} />Send
+                  </a>
+                )}
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    );
+  }
+  /* v4.26 phone: board "Home Cell Coordinator · Photos". */
+  function PhonePhotos() {
+    const ws = weeks[0] || today;
+    const inWeek = (d: string, start: string) => d >= start && d <= addDays(start, 6);
+    const lastStart = addDays(ws, -7);
+    const groups = cells
+      .filter((c) => photoArea === "all" || c.area_id === photoArea)
+      .map((c) => {
+        const ms = data!.meetings.filter((m) => m.cell_id === c.id && (photoWeek === "this" ? inWeek(m.meeting_date, ws) : photoWeek === "last" ? inWeek(m.meeting_date, lastStart) : true));
+        return ms.map((m) => ({ c, m, list: extras.photos.filter((p) => p.url && p.meeting_id === m.id) })).filter((x) => x.list.length);
+      })
+      .flat()
+      .sort((x, y) => y.m.meeting_date.localeCompare(x.m.meeting_date));
+    const count = (w: "this" | "last") => extras.photos.filter((p) => { const m = data!.meetings.find((x) => x.id === p.meeting_id); return p.url && m && inWeek(m.meeting_date, w === "this" ? ws : lastStart); }).length;
+    const tag = (st: string): [string, "green" | "amber" | "red" | "grey"] => st === "approved" ? ["APPROVED", "green"] : st === "submitted" ? ["WAITING", "amber"] : st === "correction_requested" ? ["SENT BACK", "red"] : ["NOT SENT", "grey"];
+    return (
+      <div className="hs">
+        <div className="hs-chips" role="tablist" aria-label="Which photos">
+          <button role="tab" aria-selected={photoWeek === "this"} onClick={() => setPhotoWeek("this")}>This week · {count("this")}</button>
+          <button role="tab" aria-selected={photoWeek === "last"} onClick={() => setPhotoWeek("last")}>Last week</button>
+          <button role="tab" aria-selected={photoWeek === "all"} onClick={() => setPhotoWeek("all")}>All</button>
+          {areas.map((a) => <button key={a.id} role="tab" aria-selected={photoArea === a.id} onClick={() => setPhotoArea(photoArea === a.id ? "all" : a.id)}>{a.name}</button>)}
+        </div>
+        {!extras.ready && <p className="hs-box amber">Meeting photos start working once migration 036 has been run.</p>}
+        {extras.ready && !groups.length && <p className="hs-muted">No photos here yet. Cell Leaders add them with their weekly reports.</p>}
+        {groups.map(({ c, m, list }) => {
+          const [t, k] = tag(m.status);
+          return (
+            <section key={m.id} className="hs-card">
+              <div className="hs-who"><span className="hs-tt"><b>{c.name}</b><small>{DAYS[new Date(m.meeting_date + "T12:00:00").getDay()].slice(0, 3)} {shortDate(m.meeting_date)} · {list.length} photo{list.length === 1 ? "" : "s"}</small></span><FollowTag tone={k}>{t}</FollowTag></div>
+              <div className="hs-thumbs">
+                {list.map((p) => (
+                  <a key={p.id} href={p.url!} target="_blank" rel="noopener noreferrer"><img src={p.url!} alt={p.caption || c.name + " meeting photo"} loading="lazy" /></a>
+                ))}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    );
+  }
+  /* v4.26 phone: board "Home Cell Coordinator · Monthly report". */
+  function PhoneMonthly(months: string[]) {
+    const prev = previousMonth(monthPick);
+    const d = monthly.value?.data;
+    const stats = (month: string) => {
+      if (!d) return null;
+      const n = numbersFor(d, cells, month);
+      const mids = new Set(d.meetings.filter((m) => m.meeting_date.startsWith(month.slice(0, 7)) && m.status !== "no_meeting").map((m) => m.id));
+      const att = d.attendance.filter((x) => mids.has(x.meeting_id) && x.member_id);
+      const pc = att.length ? Math.round((100 * att.filter((x) => x.status !== "absent").length) / att.length) : null;
+      const none = cells.filter((c) => !d.meetings.some((m) => m.cell_id === c.id && m.meeting_date.startsWith(month.slice(0, 7)))).length;
+      return { pc, visitors: n.visitors, offering: n.offering, none };
+    };
+    const now = stats(monthPick), before = stats(prev);
+    const diff = (a: number | null | undefined, b: number | null | undefined, unit = "") => {
+      if (a == null || b == null) return null;
+      const x = a - b;
+      return <FollowTag tone={x >= 0 ? "green" : "red"}>{(x >= 0 ? "+" : "−") + Math.abs(x) + unit} VS {monthLabel(prev).slice(0, 3).toUpperCase()}</FollowTag>;
+    };
+    const k = (v: number) => (v >= 1000 ? "₦" + Math.round(v / 1000) + "k" : naira(v));
+    return (
+      <div className="hs">
+        <div className="hs-chips" role="tablist" aria-label="Month">
+          {[...months].sort().reverse().map((m) => <button key={m} role="tab" aria-selected={m === monthPick} onClick={() => setMonthPick(m)}>{monthLabel(m)}</button>)}
+        </div>
+        {!monthly.value ? <MonthLoading /> : (
+          <>
+            <section className="hs-card hs-figs">
+              <div><small>Average attendance</small><b>{now?.pc == null ? "—" : now.pc + "%"}</b>{diff(now?.pc, before?.pc, "%")}</div>
+              <div><small>Visitors</small><b>{now?.visitors ?? 0}</b>{diff(now?.visitors, before?.visitors)}</div>
+              <div><small>Offerings</small><b>{k(now?.offering || 0)}</b>{now && before ? <FollowTag tone={now.offering >= before.offering ? "green" : "red"}>{(now.offering >= before.offering ? "+" : "−") + k(Math.abs(now.offering - before.offering))}</FollowTag> : null}</div>
+              <div><small>Cells with no report</small><b>{now?.none ?? 0}</b>{now && now.none > 0 ? <FollowTag tone="red">ACT</FollowTag> : null}</div>
+            </section>
+            <h2 className="hs-h2">Area reports</h2>
+            {areas.map((a, i) => {
+              const [label, cls] = reportStatus(a.id, monthPick);
+              const r = monthly.value!.extras.areaReports.find((x) => x.area_id === a.id && x.report_month === monthPick);
+              const tone = cls === "ok" ? "green" : cls === "warn" ? "amber" : cls === "bad" ? "red" : "grey";
+              return (
+                <button key={a.id} type="button" className="hs-row" onClick={() => setSheet({ kind: "area", areaId: a.id, month: monthPick })}>
+                  <span className={"hs-av t" + (i % 5)}>{initials(a.name)}</span>
+                  <span className="hs-tt"><b>{a.name}</b><small>{r ? (areaLeader(a.id)?.name || "Area Leader") + (r.submitted_at ? " · sent " + shortDate(r.submitted_at.slice(0, 10)) : "") : "Not sent yet"}</small></span>
+                  <FollowTag tone={tone as "green"}>{label.toUpperCase()}</FollowTag>
+                </button>
+              );
+            })}
+          </>
+        )}
+      </div>
+    );
+  }
   function Settings() {
     return (
       <>
@@ -3000,6 +3164,7 @@ export default function CoordinatorApp({
           run={run}
           call={call}
           close={() => setSheet(null)}
+          phone={phone}
         />
       );
     }
@@ -3421,7 +3586,7 @@ export default function CoordinatorApp({
       <>
         <Head label="Running balance, remittances and expense approval" title="Balances & remittances" />
         <section className="cx-embed">
-          <CellMoney cells={cells} coordinator={data?.scope === "all"} />
+          <CellMoney cells={cells} coordinator={data?.scope === "all"} phone={phone} />
         </section>
       </>
     );
@@ -3444,6 +3609,7 @@ export default function CoordinatorApp({
     );
   else if (view === "money") body = Money();
   else if (view === "announce") body = Announcements();
+  else if (view === "photos" && phone) body = PhonePhotos();
   else if (view === "photos")
     body = (
       <>
@@ -3478,8 +3644,8 @@ export default function CoordinatorApp({
       <>
         <Head label="Official joinings · Church Office and Follow Through" title="New members to place" />
         <section className="cx-embed">
-          <button className="cx-btn" onClick={()=>setSheet({kind:"onboard"})}>Find, add or import members</button>
-          <AssignmentQueue onChanged={load} />
+          {!phone && <button className="cx-btn" onClick={()=>setSheet({kind:"onboard"})}>Find, add or import members</button>}
+          <AssignmentQueue onChanged={load} phone={phone} />
         </section>
       </>
     );
@@ -3488,7 +3654,7 @@ export default function CoordinatorApp({
       <>
         <Head label="Home Cell meetings and church services" title="Attendance sheets" />
         <section className="cx-embed">
-          <AttendanceReports areas={areas} cells={cells} />
+          <AttendanceReports areas={areas} cells={cells} phone={phone} />
         </section>
       </>
     );
@@ -3497,7 +3663,7 @@ export default function CoordinatorApp({
       <>
         <Head label="Sunday, midweek, training and evangelism" title="Church services" />
         <section className="cx-embed">
-          <CoordinatorServices cells={cells} dark={dark} />
+          <CoordinatorServices cells={cells} dark={dark} phone={phone} />
         </section>
       </>
     );
@@ -3506,7 +3672,21 @@ export default function CoordinatorApp({
       <>
         <Head label="People, roles and sign-in" title="Leaders & access" />
         <section className="cx-embed">
-          <LeadershipAccounts key={handover?.id || "all"} target={handover} onDone={() => go("cells")} />
+          <LeadershipAccounts key={handover?.id || "all"} target={handover} onDone={() => go("cells")} phone={phone && !handover} />
+        </section>
+      </>
+    );
+  else if (view === "performance")
+    body = (
+      <>
+        <Head label="Rank cells, see each cell's scorecard and share the month's awards" title="Cell performance" />
+        <section className="cx-embed">
+          <Performance
+            leaderOf={(cellId) => {
+              const r = (data.roles || []).find((x) => x.role === "cell_leader" && x.cell_id === cellId);
+              return r ? { name: r.name || "Cell Leader", phone: r.phone || "" } : null;
+            }}
+          />
         </section>
       </>
     );
@@ -3590,6 +3770,7 @@ export default function CoordinatorApp({
           { key: "sheets", tone: "t-blue", icon: "chart", label: "Attendance sheets", on: current === "sheets", onClick: () => go("sheets") },
           { key: "money", tone: "t-green", icon: "chart", label: "Money", on: current === "money", onClick: () => go("money") },
           { key: "photos", tone: "t-pink", icon: "cal", label: "Photos", on: current === "photos", onClick: () => go("photos") },
+          { key: "performance", tone: "t-violet", icon: "chart", label: "Cell performance", on: current === "performance", onClick: () => go("performance") },
           { key: "area-visits", tone: "t-pink", icon: "chart", label: "Area Leader reports", on: current === "area-visits", onClick: () => go("area-visits") },
           { key: "activity", tone: "t-grey", icon: "history", label: "Activity", on: current === "activity", onClick: () => go("activity") },
         ] },
@@ -3734,9 +3915,14 @@ export default function CoordinatorApp({
           </div>}
           {phone && current !== "home" && (() => {
             const label = NAV.flatMap((g) => g.items).find(([v]) => v === current)?.[1] || "Settings";
-            const find = ["cells", "people", "reports"].includes(current);
-            return <FollowBar title={SHORT[label] || label} backLabel="This week" onBack={() => go("home")}
-              right={find ? <span className="hcx-acts"><button type="button" className="op-round" aria-label="Search people, cells or leaders" onClick={() => setSearching(true)}><Icon n="search" s={20} /></button><OfficeTheme /></span> : undefined} />;
+            const find = ["cells", "people"].includes(current) || (current === "reports" && reportTab === "weekly");
+            const title = current === "reports" && reportTab === "monthly" ? "Monthly report" : current === "announce" ? "Tell the leaders" : SHORT[label] || label;
+            const back = current === "reports" && reportTab === "monthly" ? () => setReportTab("weekly") : () => go("home");
+            const right = find ? <span className="hcx-acts"><button type="button" className="op-round" aria-label="Search people, cells or leaders" onClick={() => setSearching(true)}><Icon n="search" s={20} /></button><OfficeTheme /></span>
+              : current === "placing" ? <span className="hcx-acts"><button type="button" className="hs-plus" aria-label="Find, add or import members" onClick={() => setSheet({ kind: "onboard" })}><Icon n="plus" s={22} /></button><OfficeTheme /></span>
+              : ["sheets", "leaders"].includes(current) ? <span className="hcx-acts"><span id="hs-bar-slot" className="hs-slot" /><OfficeTheme /></span>
+              : undefined;
+            return <FollowBar title={title} backLabel={current === "reports" && reportTab === "monthly" ? "Reports" : "This week"} onBack={back} right={right} />;
           })()}
           {error && (
             <p className="cx-alert" role="alert">
@@ -3806,7 +3992,9 @@ function EditCellSheet({
   run,
   call,
   close,
+  phone = false,
 }: {
+  phone?: boolean;
   c?: Cell;
   d?: { landmark: string | null; map_url: string | null };
   areas: Area[];
@@ -3835,6 +4023,93 @@ function EditCellSheet({
       >,
     ) =>
       setF((x) => ({ ...x, [k]: e.target.value }));
+  const save = () =>
+          run(
+            async () => {
+              if (!c) {
+                await call("/api/home-cell/cells", {
+                  request_id: requestId,
+                  area_id: f.area_id,
+                  name: f.name.trim(),
+                  address: f.address.trim(),
+                  landmark: f.landmark.trim(),
+                  map_url: f.map_url.trim(),
+                });
+                close();
+                return;
+              }
+              const saved = await call("/api/home-cell/workspace", {
+                action: "cell",
+                cell_id: c.id,
+                name: f.name.trim(),
+                address: f.address.trim(),
+                meeting_day: Number(f.meeting_day),
+                meeting_start: f.meeting_start,
+                meeting_end: f.meeting_end,
+              });
+              const id = c?.id || saved?.id;
+              if (
+                ready &&
+                id &&
+                (f.landmark !== (d?.landmark || "") ||
+                  f.map_url !== (d?.map_url || "") ||
+                  !c)
+              )
+                await call("/api/home-cell/directions", {
+                  cell_id: id,
+                  address: f.address,
+                  landmark: f.landmark,
+                  map_url: f.map_url,
+                });
+              close();
+            },
+            c ? "Changes saved" : f.name.trim() + " added",
+          );
+  const [locating, setLocating] = useState("");
+  const here = () => {
+    if (!navigator.geolocation) return setLocating("This phone can't share its location.");
+    setLocating("Finding where you are…");
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setF((x) => ({ ...x, map_url: `https://www.google.com/maps?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}` })); setLocating("Location added. Check the map link before saving."); },
+      () => setLocating("Couldn't get your location. Allow location for this site, or paste a Maps link."),
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  };
+  if (phone)
+    return (
+      <div className="hs hs-edit">
+        <h2 className="hs-sheet-t">{c ? "Edit cell" : "Add a home cell"}</h2>
+        <label className="hs-label">Cell name<input className="hs-input" value={f.name} onChange={set("name")} maxLength={120} /></label>
+        <div className="hs-label" id="hs-area-l">Area</div>
+        <div className="hs-chips wrap" role="radiogroup" aria-labelledby="hs-area-l">
+          {areas.map((a) => <button key={a.id} type="button" role="radio" aria-checked={f.area_id === a.id} disabled={!!c && f.area_id !== a.id} onClick={() => setF((x) => ({ ...x, area_id: a.id }))}>{a.name}</button>)}
+        </div>
+        {c && <p className="hs-small">To move a cell to another area, ask a Church Admin.</p>}
+        <label className="hs-label">Street address<input className="hs-input" value={f.address} onChange={set("address")} maxLength={600} /></label>
+        {ready && (
+          <>
+            <label className="hs-label">How to find it<small>A landmark people know, the colour of the gate</small><textarea className="hs-input" value={f.landmark} onChange={set("landmark")} maxLength={600} /></label>
+            <button type="button" className="hs-btn soft block" onClick={here}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 21s7-6.1 7-12a7 7 0 1 0-14 0c0 5.9 7 12 7 12z" /><circle cx="12" cy="9" r="2.5" /></svg>Use where I am now</button>
+            {locating && <p className="hs-small" role="status">{locating}</p>}
+            <label className="hs-label">Google Maps link (optional)<small>Paste it from Maps → Share</small><input className="hs-input" value={f.map_url} onChange={set("map_url")} maxLength={500} placeholder="https://maps.app.goo.gl/…" inputMode="url" /></label>
+          </>
+        )}
+        {c && (
+          <>
+            <div className="hs-label" id="hs-day-l">Meeting day</div>
+            <div className="hs-days" role="radiogroup" aria-labelledby="hs-day-l">
+              {[1, 2, 3, 4, 5, 6, 0].map((i) => <button key={i} type="button" role="radio" aria-checked={f.meeting_day === String(i)} onClick={() => setF((x) => ({ ...x, meeting_day: String(i) }))}>{DAYS[i].slice(0, 3)}</button>)}
+            </div>
+            <div className="hs-two">
+              <label className="hs-label">Starts<input className="hs-input" type="time" value={f.meeting_start} onChange={set("meeting_start")} /></label>
+              <label className="hs-label">Ends<input className="hs-input" type="time" value={f.meeting_end} onChange={set("meeting_end")} /></label>
+            </div>
+          </>
+        )}
+        <button type="button" className="hs-btn primary block hs-glow" disabled={busy || !f.name.trim()} onClick={save}>{c ? "Save cell" : "Add home cell"}</button>
+        <button type="button" className="hs-btn ghost block" onClick={close}>Cancel</button>
+      </div>
+    );
   return (
     <>
       <h2 className="cx-bt" style={{ fontSize: 20 }}>
@@ -3940,49 +4215,7 @@ function EditCellSheet({
       <button
         className="cx-btn navy block"
         disabled={busy || !f.name.trim()}
-        onClick={() =>
-          run(
-            async () => {
-              if (!c) {
-                await call("/api/home-cell/cells", {
-                  request_id: requestId,
-                  area_id: f.area_id,
-                  name: f.name.trim(),
-                  address: f.address.trim(),
-                  landmark: f.landmark.trim(),
-                  map_url: f.map_url.trim(),
-                });
-                close();
-                return;
-              }
-              const saved = await call("/api/home-cell/workspace", {
-                action: "cell",
-                cell_id: c.id,
-                name: f.name.trim(),
-                address: f.address.trim(),
-                meeting_day: Number(f.meeting_day),
-                meeting_start: f.meeting_start,
-                meeting_end: f.meeting_end,
-              });
-              const id = c?.id || saved?.id;
-              if (
-                ready &&
-                id &&
-                (f.landmark !== (d?.landmark || "") ||
-                  f.map_url !== (d?.map_url || "") ||
-                  !c)
-              )
-                await call("/api/home-cell/directions", {
-                  cell_id: id,
-                  address: f.address,
-                  landmark: f.landmark,
-                  map_url: f.map_url,
-                });
-              close();
-            },
-            c ? "Changes saved" : f.name.trim() + " added",
-          )
-        }
+        onClick={save}
       >
         {c ? "Save changes" : "Add home cell"}
       </button>

@@ -10,7 +10,7 @@ type Member = { id: string; name: string; current: boolean };
 type Read = { access: string; today: string; dates: { kind: string; date: string }[]; sessions: Session[]; members: Member[] };
 type Cell = { id: string; name: string };
 
-export default function ServiceAttendance({ cells, Header, onBack }: { cells: Cell[]; Header: (p: { sub: string; back?: string; onBack?: () => void }) => React.JSX.Element; onBack: () => void }) {
+export default function ServiceAttendance({ cells, Header, onBack, phone = false }: { cells: Cell[]; Header: (p: { sub: string; back?: string; onBack?: () => void }) => React.JSX.Element; onBack: () => void; phone?: boolean }) {
   const [cellId, setCellId] = useState(cells[0]?.id || "");
   const [kind, setKind] = useState<string>("sunday");
   const [date, setDate] = useState("");
@@ -70,6 +70,67 @@ export default function ServiceAttendance({ cells, Header, onBack }: { cells: Ce
     }
   }
   const cellName = cells.find((c) => c.id === cellId)?.name || "";
+  if (phone) {
+    const SHORT: Record<string, string> = { tuesday: "Tuesday midweek", thursday: "Thursday midweek" };
+    const dayName = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
+    return (
+      <div className="hs">
+        <div className="hs-chips" role="radiogroup" aria-label="Which service?">
+          {SERVICE_KINDS.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>{SHORT[k] || l}</button>)}
+        </div>
+        <div className="hs-picker">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+          <label><span className="hs-sr">Date</span>
+            <select value={date} onChange={(e) => setDate(e.target.value)} disabled={!dates.length}>
+              {!dates.length && <option value="">No dates in the last 12 weeks</option>}
+              {dates.map((d) => {
+                const x = data?.sessions.find((y) => y.kind === kind && y.date === d);
+                return <option key={d} value={d}>{dayName(d)}{cells.length < 2 ? " · " + cellName : ""}{x ? (x.status === "cancelled" ? " · cancelled" : " · recorded") : ""}</option>;
+              })}
+            </select>
+          </label>
+        </div>
+        {cells.length > 1 && (
+          <div className="hs-picker">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" /></svg>
+            <label><span className="hs-sr">Home Cell</span><select value={cellId} onChange={(e) => setCellId(e.target.value)}>{cells.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          </div>
+        )}
+        {kind === "door_to_door" && !dates.length && <p className="hs-box amber">Set the door-to-door date for this month under Set dates. It appears here once set.</p>}
+        <div aria-live="polite">{msg && <p className="hs-ok" role="status">{msg}</p>}</div>
+        {err && <p className="hs-alert" role="alert">{err}</p>}
+        {!data && !err && <p className="hs-muted">Loading…</p>}
+        {date && data && (
+          <>
+            {!cancelled && (
+              <div className="hs-counts">
+                <span><b className="ok">{came}</b> came · <b className="bad">{absent}</b> absent · <b>{notRecorded}</b> not marked</span>
+                <button type="button" onClick={() => setMarks(Object.fromEntries(people.map((p) => [p.id, "present"])))}>Everyone came</button>
+              </div>
+            )}
+            {!cancelled && people.map((p, i) => (
+              <section key={p.id} className="hs-card hs-mark">
+                <div className="hs-who"><span className={"hs-av t" + (i % 5)}>{initials(p.name)}</span><span className="hs-tt"><b>{p.name}</b>{!p.current && <small>Moved cell</small>}</span></div>
+                <div className="hs-two" role="radiogroup" aria-label={p.name}>
+                  {([["present", "Came", "c"], ["absent", "Absent", "a"]] as const).map(([v, l, cls]) => (
+                    <button key={v} type="button" role="radio" aria-checked={marks[p.id] === v} className={"hs-btn ghost hs-seg " + cls} onClick={() => setMarks((x) => ({ ...x, [p.id]: x[p.id] === v ? null : v }))}>{l}</button>
+                  ))}
+                </div>
+              </section>
+            ))}
+            {!cancelled && !people.length && <p className="hs-muted">No members in this Home Cell yet.</p>}
+            <label className="hs-check"><input type="checkbox" checked={cancelled} onChange={(e) => setCancelled(e.target.checked)} /><span>This service did not hold (cancelled). Kept, but never counted.</span></label>
+            {old && (
+              <label className="hs-label">Why are you changing an old record?<input className="hs-input" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} /></label>
+            )}
+            <button className="hs-btn primary block hs-glow" disabled={busy || !changed || (old && reason.trim().length < 5)} onClick={save}>
+              {busy ? "Saving…" : session ? "Save changes" : "Save attendance"}
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <>
       <Header sub={cellName} back="Back" onBack={onBack} />

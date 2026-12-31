@@ -40,7 +40,17 @@ function day(d: string | null) {
   });
 }
 
-export function AssignmentQueue({ onChanged }: { onChanged?: () => void }) {
+const ini = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join("") || "?";
+/** Cells whose name, area or landmark appear in the address come first (a hint, never automatic). */
+function matches(address: string | null, cells: Cell[]) {
+  const a = (address || "").toLowerCase();
+  const words = (c: Cell) => [c.name, c.area, c.landmark || ""].join(" ").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3);
+  return cells
+    .map((c) => ({ c, score: a ? words(c).filter((w) => a.includes(w)).length : 0 }))
+    .sort((x, y) => y.score - x.score || x.c.name.localeCompare(y.c.name));
+}
+
+export function AssignmentQueue({ onChanged, phone = false }: { onChanged?: () => void; phone?: boolean }) {
   const [tab, setTab] = useState<"open" | "done" | "tell">("open");
   const [items, setItems] = useState<Item[] | null>(null);
   const [cells, setCells] = useState<Cell[]>([]);
@@ -51,6 +61,15 @@ export function AssignmentQueue({ onChanged }: { onChanged?: () => void }) {
   const [pick, setPick] = useState<Record<string, string>>({});
   const [text, setText] = useState<Record<string, string>>({});
   const [why, setWhy] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [toSend, setToSend] = useState<number | null>(null);
+  useEffect(() => {
+    if (!phone) return;
+    fetch("/api/home-cell/assignment-notices?status=to_send", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((d) => setToSend(Array.isArray(d.items) ? d.items.length : 0))
+      .catch(() => setToSend(null));
+  }, [phone, tab]);
 
   const load = useCallback(async (which: "open" | "done" | "tell") => {
     setError("");
@@ -111,6 +130,99 @@ export function AssignmentQueue({ onChanged }: { onChanged?: () => void }) {
   }
 
   const awaiting = items?.length ?? 0;
+  if (phone) return (
+    <div className="hs">
+      <div className="hs-chips" role="tablist" aria-label="New members">
+        <button role="tab" aria-selected={tab === "open"} onClick={() => setTab("open")}>To place{tab === "open" && items ? ` · ${awaiting}` : ""}</button>
+        <button role="tab" aria-selected={tab === "tell"} onClick={() => setTab("tell")}>Tell the leaders{toSend ? ` · ${toSend}` : ""}</button>
+        <button role="tab" aria-selected={tab === "done"} onClick={() => setTab("done")}>Done</button>
+      </div>
+      <p className="hs-hint"><Info />People who officially joined. Nobody is placed automatically.</p>
+      <div aria-live="polite" className="aq-live">{status && <p className="hs-ok">{status}</p>}</div>
+      {error && <p className="hs-alert" role="alert">{error}</p>}
+      {tab === "tell" && <TellLeaders />}
+      {tab !== "tell" && items === null && <p className="hs-muted">Loading…</p>}
+      {tab !== "tell" && items && !items.length && !error && (
+        <p className="hs-muted">{tab === "open" ? "Nobody is waiting for a Home Cell right now." : "No decisions yet."}</p>
+      )}
+      {tab !== "tell" && items?.map((it, i) => {
+        const sub = `Joined ${day(it.joined_on).replace(/ \d{4}$/, "")} · ${it.source === "official_joining" ? "from Follow Through" : "added by staff"}`;
+        const head = (tag: React.ReactNode) => (
+          <div className="hs-who"><span className={"hs-av t" + (i % 5)}>{ini(it.name)}</span><span className="hs-tt"><b>{it.name}</b><small>{sub}</small></span>{tag}</div>
+        );
+        if (it.status !== "awaiting")
+          return (
+            <section key={it.id} className="hs-card">
+              {head(<span className={"hs-tag " + (it.status === "assigned" ? "green" : "grey")}>{STATUS[it.status].toUpperCase()}</span>)}
+              <p className="hs-small">{it.assigned_cell || "—"} · {day(it.decided_at)}{it.note ? " · " + it.note : ""}</p>
+            </section>
+          );
+        if (!it.address)
+          return (
+            <section key={it.id} className="hs-card">
+              <button type="button" className="hs-whobtn" aria-expanded={!!open[it.id]} onClick={() => setOpen((o) => ({ ...o, [it.id]: !o[it.id] }))}>
+                {head(<span className="hs-tag red">ADDRESS NEEDED</span>)}
+              </button>
+              {open[it.id] && (
+                <div className="hs-form">
+                  <label className="hs-label" htmlFor={"aq-addr-" + it.id}>Where do they live?<small>Street, area and a landmark people know.</small></label>
+                  <input id={"aq-addr-" + it.id} className="hs-input" value={text[it.id] || ""} maxLength={500} onChange={(e) => setText((t) => ({ ...t, [it.id]: e.target.value }))} />
+                  <div className="hs-two">
+                    {it.phone && <a className="hs-btn ghost" href={"tel:" + it.phone}>Call {it.name.split(" ")[0]}</a>}
+                    <button className="hs-btn primary" disabled={busy === it.id || (text[it.id] || "").trim().length < 5} onClick={() => decide(it, "address")}>Save address</button>
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        const has = it.current_cells.length > 0;
+        const ranked = matches(it.address, cells);
+        const shown = ranked.slice(0, 2);
+        const chosen = pick[it.id] ? cells.find((c) => c.id === pick[it.id]) : null;
+        const other = chosen && !shown.some((x) => x.c.id === chosen.id);
+        return (
+          <section key={it.id} className="hs-card">
+            {head(<span className="hs-tag amber">TO PLACE</span>)}
+            <div className="hs-facts">
+              <span><small>Lives at</small><b>{it.address}</b></span>
+              <span><small>Phone</small><b>{it.phone ? <a href={"tel:" + it.phone}>{it.phone}</a> : it.contact_paused ? "Contact paused" : "Not recorded"}</b></span>
+            </div>
+            {has && <p className="hs-small">Already in {it.current_cells[0].name}. That cell is kept unless you send a move for review.</p>}
+            <div className="hs-label">{has ? "Move to another Home Cell (optional)" : "Choose their Home Cell"}</div>
+            <div className="hs-opts" role="radiogroup" aria-label={"Home Cell for " + it.name}>
+              {shown.map(({ c, score }) => (
+                <button key={c.id} type="button" role="radio" aria-checked={pick[it.id] === c.id} className="hs-opt" onClick={() => setPick((p) => ({ ...p, [it.id]: c.id }))}>
+                  <span><b>{c.name}</b><small>{score ? "Matches the address · " : ""}{c.area}{c.landmark ? " · near " + c.landmark : ""}</small></span>
+                </button>
+              ))}
+              <label className="hs-opt hs-optsel" data-on={other ? "1" : undefined}>
+                <span><b>{other ? chosen!.name : "Another Home Cell"}</b><small>{other ? chosen!.area : "Choose from every cell"}</small></span>
+                <select aria-label="Another Home Cell" value={other ? chosen!.id : ""} onChange={(e) => setPick((p) => ({ ...p, [it.id]: e.target.value }))}>
+                  <option value="">Choose a Home Cell</option>
+                  {cells.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.area}{c.landmark ? " · near " + c.landmark : ""}</option>)}
+                </select>
+              </label>
+            </div>
+            {has ? (
+              <>
+                <label className="hs-label" htmlFor={"aq-why-" + it.id}>Why move them?</label>
+                <input id={"aq-why-" + it.id} className="hs-input" value={why[it.id] || ""} maxLength={2000} onChange={(e) => setWhy((t) => ({ ...t, [it.id]: e.target.value }))} />
+                <div className="hs-two">
+                  <button className="hs-btn ghost" disabled={busy === it.id} onClick={() => decide(it, "keep")}>Keep {it.current_cells[0].name}</button>
+                  <button className="hs-btn primary" disabled={busy === it.id || !pick[it.id] || it.transfer_pending || (why[it.id] || "").trim().length < 5} onClick={() => decide(it, "assign")}>Send move for review</button>
+                </div>
+                {it.transfer_pending && <p className="hs-small">A move is already waiting for review in Transfers.</p>}
+              </>
+            ) : (
+              <button className="hs-btn primary block" disabled={busy === it.id || !pick[it.id]} onClick={() => decide(it, "assign")}>
+                {busy === it.id ? "Saving…" : chosen ? "Place in " + chosen.name : "Choose a Home Cell"}
+              </button>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
   return (
     <div className="aq">
       <div className="cx-tabs" role="tablist" aria-label="New members">
@@ -275,9 +387,12 @@ export function AssignmentQueue({ onChanged }: { onChanged?: () => void }) {
   );
 }
 
+const Info = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8v.5" /></svg>
+);
 type NoticeRow = Notice & { id: string; status: string; still_leader: boolean; created_at: string; decided_at: string | null; skip_reason: string | null };
 /** Manual WhatsApp: opens WhatsApp with the message ready; the Coordinator sends it and then marks it sent. */
-function TellLeaders() {
+export function TellLeaders() {
   const [which, setWhich] = useState<"to_send" | "done">("to_send");
   const [rows, setRows] = useState<NoticeRow[] | null>(null);
   const [err, setErr] = useState("");

@@ -1,6 +1,6 @@
 {
   "name": "vbc-member-care-frontend",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "private": true,
   "type": "module",
   "description": "VBC Member Care v4.16.0 — approved mobile glass design and floating navigation",
@@ -63,6 +63,7 @@
     "test:reliability-privacy": "node --experimental-strip-types tests/reliability-privacy-061.mjs",
     "test:pin-leader-reads": "node tests/pin-leader-reads-062.mjs",
     "test:area-report": "node --experimental-strip-types tests/area-report.mjs",
+    "test:performance": "node --experimental-strip-types tests/performance.mjs",
     "test:leader-outbox": "node --experimental-strip-types --loader ./tests/resolve-ts.mjs tests/leader-outbox.mjs",
     "test:qr": "node --experimental-strip-types tests/qr.mjs",
     "test:friend-digest": "node tests/friend-digest.mjs",

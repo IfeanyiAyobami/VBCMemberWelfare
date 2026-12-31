@@ -8,8 +8,8 @@ import { addDays, longDate, todayIso } from "@/lib/home-cell/leader-week";
 // v4.17 — Coordinator: door-to-door dates, one-off rescheduled/cancelled dates, and corrections (migration 045).
 type Override = { kind: string; service_date: string; cancelled: boolean; replaces_date: string | null; note: string | null };
 
-export default function CoordinatorServices({ cells, dark }: { cells: { id: string; name: string }[]; dark: boolean }) {
-  const [tab, setTab] = useState<"dates" | "record">("dates");
+export default function CoordinatorServices({ cells, dark, phone = false }: { cells: { id: string; name: string }[]; dark: boolean; phone?: boolean }) {
+  const [tab, setTab] = useState<"dates" | "record">(phone ? "record" : "dates");
   const [over, setOver] = useState<Override[] | null>(null);
   const [f, setF] = useState({ action: "add", kind: "door_to_door", date: "", note: "" });
   const [err, setErr] = useState("");
@@ -43,11 +43,18 @@ export default function CoordinatorServices({ cells, dark }: { cells: { id: stri
   }
   const Header = ({ sub }: { sub: string; back?: string; onBack?: () => void }) => <p className="cx-note">{sub}</p>;
   return (
-    <div className="aq">
-      <div className="cx-tabs" role="tablist" aria-label="Church services">
-        <button role="tab" aria-selected={tab === "dates"} onClick={() => setTab("dates")}>Dates</button>
-        <button role="tab" aria-selected={tab === "record"} onClick={() => setTab("record")}>Record or correct</button>
-      </div>
+    <div className={"aq" + (phone ? " hs" : "")}>
+      {phone ? (
+        <div className="hs-seg2" role="tablist" aria-label="Church services">
+          <button role="tab" aria-selected={tab === "record"} onClick={() => setTab("record")}>Take attendance</button>
+          <button role="tab" aria-selected={tab === "dates"} onClick={() => setTab("dates")}>Set dates</button>
+        </div>
+      ) : (
+        <div className="cx-tabs" role="tablist" aria-label="Church services">
+          <button role="tab" aria-selected={tab === "dates"} onClick={() => setTab("dates")}>Dates</button>
+          <button role="tab" aria-selected={tab === "record"} onClick={() => setTab("record")}>Record or correct</button>
+        </div>
+      )}
       {tab === "dates" && (
         <>
           <p className="cx-note">
@@ -97,7 +104,8 @@ export default function CoordinatorServices({ cells, dark }: { cells: { id: stri
           </section>
         </>
       )}
-      {tab === "record" && (
+      {tab === "record" && phone && <ServiceAttendance cells={cells} Header={Header} onBack={() => setTab("dates")} phone />}
+      {tab === "record" && !phone && (
         <div className={"lx-app lx-embed" + (dark ? " lx-dark" : "")}>
           <div className="lx-screen">
             <ServiceAttendance cells={cells} Header={Header} onBack={() => setTab("dates")} />

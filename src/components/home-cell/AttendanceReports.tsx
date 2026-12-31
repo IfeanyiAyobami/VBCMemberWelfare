@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { buildReport, HOW_COUNTED, kindLabel, pct, REPORT_KIND_LABELS, type ReportData } from "@/lib/home-cell/attendance-report";
 import { addDays, longDate, todayIso } from "@/lib/home-cell/leader-week";
 
@@ -7,7 +8,7 @@ import { addDays, longDate, todayIso } from "@/lib/home-cell/leader-week";
 type Tab = "sheet" | "totals" | "service" | "top" | "how";
 const KINDS = Object.keys(REPORT_KIND_LABELS);
 
-export default function AttendanceReports({ areas, cells }: { areas: { id: string; name: string }[]; cells: { id: string; name: string; area_id: string }[] }) {
+export default function AttendanceReports({ areas, cells, phone = false }: { areas: { id: string; name: string }[]; cells: { id: string; name: string; area_id: string }[]; phone?: boolean }) {
   const today = todayIso();
   const [f, setF] = useState({ from: addDays(today, -90), to: today, area: "", cell: "", member: "" });
   const [kinds, setKinds] = useState<string[]>(KINDS);
@@ -44,57 +45,9 @@ export default function AttendanceReports({ areas, cells }: { areas: { id: strin
   const cellName = useMemo(() => new Map((data?.cells || []).map((c) => [c.id, c.name])), [data]);
   const cellOptions = cells.filter((c) => !f.area || c.area_id === f.area);
   const csvSheet = tab === "totals" ? "totals" : tab === "top" ? "top" : tab === "service" ? "service" : "matrix";
-  return (
-    <div className="ar">
-      <form className="cx-card cx-pad ar-filters" onSubmit={(e) => { e.preventDefault(); void load(); }} aria-label="Attendance filters">
-        <div className="ar-grid">
-          <label className="cx-field">From<input className="cx-input" type="date" max={f.to} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
-          <label className="cx-field">To<input className="cx-input" type="date" min={f.from} max={today} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
-          <label className="cx-field">Area
-            <select className="cx-input" value={f.area} onChange={(e) => setF({ ...f, area: e.target.value, cell: "" })}>
-              <option value="">All areas</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          </label>
-          <label className="cx-field">Home Cell
-            <select className="cx-input" value={f.cell} onChange={(e) => setF({ ...f, cell: e.target.value })}>
-              <option value="">All Home Cells</option>{cellOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-          <label className="cx-field">Person
-            <select className="cx-input" value={f.member} onChange={(e) => setF({ ...f, member: e.target.value })}>
-              <option value="">Everyone</option>
-              {(r?.persons || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </label>
-        </div>
-        <fieldset className="ar-kinds">
-          <legend className="cx-field">Services</legend>
-          {KINDS.map((k) => (
-            <label key={k} className="ar-kind">
-              <input type="checkbox" checked={kinds.includes(k)} onChange={(e) => setKinds(e.target.checked ? [...kinds, k] : kinds.filter((x) => x !== k))} />
-              {kindLabel(k)}
-            </label>
-          ))}
-        </fieldset>
-        <div className="aq-actions">
-          <button className="cx-btn navy" disabled={busy}>{busy ? "Loading…" : "Show"}</button>
-          <a className="cx-btn" href={"/api/home-cell/attendance-report?" + query + "&format=xlsx"} download>Download Excel</a>
-          <a className="cx-btn" href={"/api/home-cell/attendance-report?" + query + "&format=csv&sheet=" + csvSheet} download>Download CSV (this tab)</a>
-          <button type="button" className="cx-btn" onClick={() => window.print()}>Print</button>
-        </div>
-      </form>
-      {err && <p className="cx-alert" role="alert">{err}</p>}
-      {r && data && (
-        <>
-          <p className="cx-note ar-print-head">
-            {longDate(data.from)} to {longDate(data.to)} · {data.cells.length} Home Cell(s) · {r.held.length} sessions held ·{" "}
-            {data.sessions.length - r.held.length} not held (not counted)
-          </p>
-          <div className="cx-tabs" role="tablist" aria-label="Report">
-            {([["top", "Top attendants"], ["sheet", "Attendance sheet"], ["totals", "Session totals"], ["service", "By service"], ["how", "How it is counted"]] as [Tab, string][]).map(([k, l]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
-            ))}
-          </div>
+  const rep = r;
+  const tabBody = (r: NonNullable<typeof rep>, data: ReportData) => (
+    <>
           {tab === "top" && (
             <section className="cx-card cx-pad">
               {!r.ranked.length && <p className="cx-empty">Not enough records yet to rank anyone.</p>}
@@ -166,8 +119,135 @@ export default function AttendanceReports({ areas, cells }: { areas: { id: strin
           {tab === "how" && (
             <section className="cx-card cx-pad"><ul className="ar-how">{HOW_COUNTED.map((x) => <li key={x}>{x}</li>)}</ul></section>
           )}
+    </>
+  );
+  const [panel, setPanel] = useState<"" | "dates" | "kinds">("");
+  const [lowFirst, setLowFirst] = useState(true);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { if (phone) setSlot(document.getElementById("hs-bar-slot")); }, [phone]);
+  if (phone) {
+    const short = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+    const people = (r?.persons || []).filter((p) => p.recorded > 0);
+    const came = people.reduce((t, p) => t + p.came, 0), rec = people.reduce((t, p) => t + p.recorded, 0);
+    const sorted = [...people].sort((a, b) => (lowFirst ? 1 : -1) * ((a.rate ?? 0) - (b.rate ?? 0)) || a.name.localeCompare(b.name));
+    const ini = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join("");
+    const excel = "/api/home-cell/attendance-report?" + query + "&format=xlsx";
+    return (
+      <div className="hs">
+        {slot && createPortal(<a className="op-round" href={excel} download aria-label="Download Excel"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 20h14" /></svg></a>, slot)}
+        <div className="hs-filters" role="group" aria-label="Attendance filters">
+          <button type="button" aria-expanded={panel === "dates"} onClick={() => setPanel(panel === "dates" ? "" : "dates")}>{short(f.from)} – {short(f.to)}<Chev /></button>
+          <label><span className="hs-sr">Area</span><select value={f.area} onChange={(e) => setF({ ...f, area: e.target.value, cell: "" })}><option value="">All areas</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select><Chev /></label>
+          <label><span className="hs-sr">Home Cell</span><select value={f.cell} onChange={(e) => setF({ ...f, cell: e.target.value })}><option value="">All cells</option>{cellOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select><Chev /></label>
+          <button type="button" aria-expanded={panel === "kinds"} onClick={() => setPanel(panel === "kinds" ? "" : "kinds")}>{kinds.length === KINDS.length ? "All services" : `${kinds.length} service${kinds.length === 1 ? "" : "s"}`}<Chev /></button>
+        </div>
+        {panel === "dates" && (
+          <section className="hs-card hs-form">
+            <label className="hs-label">From<input className="hs-input" type="date" max={f.to} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
+            <label className="hs-label">To<input className="hs-input" type="date" min={f.from} max={today} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
+          </section>
+        )}
+        {panel === "kinds" && (
+          <section className="hs-card hs-checks">
+            {KINDS.map((k) => (
+              <label key={k}><input type="checkbox" checked={kinds.includes(k)} onChange={(e) => setKinds(e.target.checked ? [...kinds, k] : kinds.filter((x) => x !== k))} />{kindLabel(k)}</label>
+            ))}
+          </section>
+        )}
+        {err && <p className="hs-alert" role="alert">{err}</p>}
+        {busy && !r && <p className="hs-muted" role="status">Loading…</p>}
+        {r && (
+          <>
+            <section className="hs-card hs-three">
+              <div><b>{rec ? Math.round((100 * came) / rec) + "%" : "—"}</b><small>Average</small></div>
+              <div><b>{r.held.length}</b><small>Meetings</small></div>
+              <div><b>{people.length}</b><small>People</small></div>
+            </section>
+            <div className="hs-sec"><h2>{lowFirst ? "Lowest first" : "Highest first"}</h2><button type="button" className="hs-pill" onClick={() => setLowFirst(!lowFirst)}>Sort<Chev right /></button></div>
+            {!sorted.length && <p className="hs-muted">No attendance recorded in this period.</p>}
+            {sorted.map((p, i) => {
+              const v = Math.round((p.rate ?? 0) * 100);
+              return (
+                <div key={p.id} className="hs-row">
+                  <span className={"hs-av t" + (i % 5)}>{ini(p.name)}</span>
+                  <span className="hs-tt"><b>{p.name}</b><small>{p.cells.join(", ")}</small></span>
+                  <span className="hs-pct"><b>{v}%</b><span className="hs-mbar"><i className={v >= 75 ? "hi" : v >= 50 ? "mid" : "lo"} style={{ width: v + "%" }} /></span></span>
+                </div>
+              );
+            })}
+            <details className="hs-card hs-more">
+              <summary>Full sheet, session totals and how it is counted</summary>
+              <div className="hs-chips" role="tablist" aria-label="Report">
+                {([["sheet", "Attendance sheet"], ["totals", "Session totals"], ["service", "By service"], ["top", "Top attendants"], ["how", "How it is counted"]] as [Tab, string][]).map(([k, l]) => (
+                  <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
+                ))}
+              </div>
+              {data && tabBody(r, data)}
+              <p className="hs-small"><a href={excel} download>Download Excel</a> · <a href={"/api/home-cell/attendance-report?" + query + "&format=csv&sheet=" + csvSheet} download>CSV (this tab)</a></p>
+            </details>
+          </>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="ar">
+      <form className="cx-card cx-pad ar-filters" onSubmit={(e) => { e.preventDefault(); void load(); }} aria-label="Attendance filters">
+        <div className="ar-grid">
+          <label className="cx-field">From<input className="cx-input" type="date" max={f.to} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
+          <label className="cx-field">To<input className="cx-input" type="date" min={f.from} max={today} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
+          <label className="cx-field">Area
+            <select className="cx-input" value={f.area} onChange={(e) => setF({ ...f, area: e.target.value, cell: "" })}>
+              <option value="">All areas</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+          <label className="cx-field">Home Cell
+            <select className="cx-input" value={f.cell} onChange={(e) => setF({ ...f, cell: e.target.value })}>
+              <option value="">All Home Cells</option>{cellOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <label className="cx-field">Person
+            <select className="cx-input" value={f.member} onChange={(e) => setF({ ...f, member: e.target.value })}>
+              <option value="">Everyone</option>
+              {(r?.persons || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <fieldset className="ar-kinds">
+          <legend className="cx-field">Services</legend>
+          {KINDS.map((k) => (
+            <label key={k} className="ar-kind">
+              <input type="checkbox" checked={kinds.includes(k)} onChange={(e) => setKinds(e.target.checked ? [...kinds, k] : kinds.filter((x) => x !== k))} />
+              {kindLabel(k)}
+            </label>
+          ))}
+        </fieldset>
+        <div className="aq-actions">
+          <button className="cx-btn navy" disabled={busy}>{busy ? "Loading…" : "Show"}</button>
+          <a className="cx-btn" href={"/api/home-cell/attendance-report?" + query + "&format=xlsx"} download>Download Excel</a>
+          <a className="cx-btn" href={"/api/home-cell/attendance-report?" + query + "&format=csv&sheet=" + csvSheet} download>Download CSV (this tab)</a>
+          <button type="button" className="cx-btn" onClick={() => window.print()}>Print</button>
+        </div>
+      </form>
+      {err && <p className="cx-alert" role="alert">{err}</p>}
+      {r && data && (
+        <>
+          <p className="cx-note ar-print-head">
+            {longDate(data.from)} to {longDate(data.to)} · {data.cells.length} Home Cell(s) · {r.held.length} sessions held ·{" "}
+            {data.sessions.length - r.held.length} not held (not counted)
+          </p>
+          <div className="cx-tabs" role="tablist" aria-label="Report">
+            {([["top", "Top attendants"], ["sheet", "Attendance sheet"], ["totals", "Session totals"], ["service", "By service"], ["how", "How it is counted"]] as [Tab, string][]).map(([k, l]) => (
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
+            ))}
+          </div>
+          {r && data && tabBody(r, data)}
         </>
       )}
     </div>
   );
+}
+
+function Chev({ right }: { right?: boolean }) {
+  return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={right ? "M9 6l6 6-6 6" : "M6 9l6 6 6-6"} /></svg>;
 }

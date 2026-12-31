@@ -1009,3 +1009,16 @@
 
 :is(.hc-app,.cx-app) .la-page :is(input,select,textarea) {border-color:var(--la-control-line)}
 .la-page button:is(.la-subtle,.la-icon,.la-manage) {border-color:var(--la-control-line)}
+
+/* v4.26 — Sign-in ready (board "Area Leader PIN · phone") */
+.la-pin-ready { display: flex; flex-direction: column; gap: 14px; }
+.la-pin-label { margin: 0 0 -6px; text-align: center; font-weight: 600; font-size: 14px; }
+.la-pin-digits { display: flex; justify-content: center; gap: 10px; }
+.la-pin-digits span { width: 60px; height: 72px; border-radius: 18px; border: 1px solid var(--line, #eceaf8); background: var(--card, #fff); display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 700; color: var(--fg, #000956); font-variant-numeric: tabular-nums; }
+.la-pin-bubble-wrap { padding: 14px; border-radius: 20px; background: var(--soft, #f1f0fa); }
+.la-pin-bubble { margin-left: auto; max-width: 320px; padding: 10px 12px; border-radius: 14px 4px 14px 14px; background: #dcf8c6; color: #111b21; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.la-pin-wa { min-height: 56px; border-radius: 999px; background: #128c4a; color: #fff; font-weight: 600; font-size: 16px; display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.la-pin-wa:hover { color: #fff; filter: brightness(1.05); }
+.la-pin-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.la-pin-two button { min-height: 52px; }
+.cx-dark .la-pin-bubble, html[data-theme="dark"] .la-pin-bubble { background: #005c4b; color: #e9edef; }

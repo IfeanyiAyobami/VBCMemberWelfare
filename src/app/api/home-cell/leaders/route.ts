@@ -4,6 +4,7 @@ import {
   publicLoginEmail,
 } from "@/lib/home-cell/phone-usernames";
 import { createHash, randomBytes } from "node:crypto";
+import { generatePin, hashPin } from "@/lib/home-cell/pin";
 import { normalizeLoginPhone } from "@/lib/home-cell/identity";
 import { authJSON } from "@/lib/auth/http";
 import { NextRequest, NextResponse } from "next/server";
@@ -320,15 +321,29 @@ async function handlePOST(req: NextRequest) {
         },
         { status: 409 },
       );
+    // v4.26 — new Cell and Area Leaders get a 4-digit PIN straight away (no long password to pass on).
+    const pinRole = role === "cell_leader" || role === "area_leader";
+    let pin: string | undefined;
+    if (invitedNew && pinRole) {
+      const secret = process.env.HOME_CELL_PIN_SECRET;
+      if (secret && secret.length >= 32) {
+        const fresh = generatePin();
+        const saved = await a.db.rpc("hco_leader_pin_save", { p_actor: a.user.id, p_user: target, p_hash: await hashPin(fresh, secret) });
+        if (!saved.error && saved.data === true) pin = fresh;
+      }
+    }
     return reply({
       ok: true,
       user_id: target,
       existing_account: !invitedNew,
-      ...(invitedNew && role !== "cell_leader"
+      ...(pin ? { pin, login: phone || email } : {}),
+      ...(invitedNew && !pinRole
         ? { temporary_password: temporaryPassword, login: email || phone }
         : {}),
       message:
-        role === "cell_leader"
+        pin
+          ? "Leader saved. Send them the PIN now; it will not be shown again."
+          : pinRole
           ? "Leadership saved. Open this leader’s Security section and select Generate / reset 4-digit PIN to finish setup."
           : invitedNew
             ? "Leader created. Copy the temporary password now; it will not be shown again."

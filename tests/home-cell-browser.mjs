@@ -2617,6 +2617,205 @@ try {
         for (const v of ["placing","sheets","balances","leaders","announce","people","services","photos","activity"]) { await page.goto("about:blank"); await page.goto(origin+"/home-cell#"+v); await page.waitForTimeout(900); await snap(v); }
         await page.goto(origin+"/home-cell"); await page.locator(".hcx-week").waitFor();
       }
+      {
+        // v4.26 Cell performance + awards (boards "Home Cell performance · phone" and desktop). Mocked route.
+        const rowsP=[["c1","Mokola Central","Mokola",14,1,0.81,"81%","34 of 42"],["c2","Bodija North","Bodija",10,2,0.76,"76%","19 of 25"],["c3","Agodi Gardens","Agodi",11,3,0.73,"73%","24 of 33"],
+          ["c4","UI Second Gate","Mokola",9,4,0.67,"67%","18 of 27"],["c5","Akobo 2","Akobo",12,5,0.61,"61%","22 of 36"],["c6","Basorun 1","Akobo",8,6,0.58,"58%","14 of 24"]]
+          .map(([id,name,area,members,rank,value,label,detail])=>({id:uid(970+rank),name,area,members,rank,value,label,detail}));
+        const cats=["services","evangelism","cell","invited","members","ontime"];
+        const sc={value:0.81,came:34,possible:42,sessions:12,count:4};
+        const perf={period:"month",month:"2026-12",title:"December 2026",from:"2026-12-01",to:"2026-12-31",today:"2026-12-31",
+          areas:[{id:area.id,name:"Mokola"},{id:uid(990),name:"Bodija"}],area:null,
+          totals:{services:0.64,evangelism:0.31,cell:0.78,invited:23,members:9},before:{services:0.59,evangelism:0.35,cell:0.76,invited:17,members:5},cells:14,
+          rankings:Object.fromEntries(cats.map(g=>[g,{ranked:rowsP,notEnough:[{id:uid(988),name:"Akobo 3",area:"Akobo",why:"4 members"}]}])),
+          areaRanking:[{id:area.id,name:"Mokola",value:0.68},{id:uid(990),name:"Bodija",value:0.61}],
+          awards:[{category:"services",title:"Best church attendance",rule:"% of members at Sun, Tue and Thu services",winners:rowsP.slice(0,3)},
+            {category:"evangelism",title:"Best at door-to-door",rule:"% of members who went out",winners:rowsP.slice(3,4)},
+            {category:"invited",title:"Invited the most people",rule:"Visitors brought to the cell",winners:[]},
+            {category:"cell",title:"Best Home Cell attendance",rule:"% of members at cell meetings",winners:rowsP.slice(1,3)}],
+          faithful:[{id:uid(981),name:"Ada Fixture",cell:"Mokola Central",came:16,possible:16},{id:uid(982),name:"Kemi Lawal",cell:"UI Second Gate",came:15,possible:15}],scorecard:null};
+        const card={cell:{id:rowsP[0].id,name:"Mokola Central",area:"Mokola",members:14,scores:Object.fromEntries(cats.map(g=>[g,sc])),split:{sunday:0.9,tuesday:0.79,thursday:0.71}},
+          ranks:{services:1,evangelism:9,cell:3,invited:2,members:4,ontime:1},months:["07","08","09","10","11","12"].map((m,i)=>({month:"2026-"+m,value:[0.62,0.58,0.66,0.7,0.74,0.81][i]})),
+          weeks:["2026-11-08","2026-11-15","2026-11-22","2026-11-29","2026-12-06","2026-12-13","2026-12-20","2026-12-27"],
+          grid:[{id:uid(983),name:"Tunde Fixture",row:[1,1,1,1,1,1,1,1],slipping:false},{id:uid(984),name:"Bayo Fixture",row:[1,1,1,0,1,0,0,0],slipping:true}],of:14};
+        const perfAsks=[];
+        const perfMock=route=>{const u=new URL(route.request().url());perfAsks.push(Object.fromEntries(u.searchParams));return route.fulfill({json:u.searchParams.get("cell")?{...perf,scorecard:card}:perf});};
+        await page.route("**/api/home-cell/performance**",perfMock);
+        await page.setViewportSize({width:390,height:844});
+        await page.goto("about:blank"); await page.goto(origin+"/home-cell#performance");
+        await page.locator(".pf-tiles").waitFor();
+        assert.equal(await page.locator(".pf-tile").count(),4);
+        await page.getByText("↑ 5%").waitFor();
+        await page.getByText("↓ 4%").waitFor();
+        assert.equal(await page.locator(".pf-tr:visible").count(),5,"phone overview shows the top 5");
+        await noOverflow("Cell performance");
+        for (const w of [320,369]) { await page.setViewportSize({width:w,height:700}); await noOverflow("Cell performance at "+w); }
+        await page.setViewportSize({width:390,height:844});
+        await page.getByRole("button",{name:"Door-to-door",exact:true}).click();
+        await page.getByRole("button",{name:"Full ranking",exact:true}).click();
+        assert.equal(await page.locator(".pf-tr").count(),6);
+        await page.getByText("Not enough records · 1").waitFor();
+        await page.getByRole("button",{name:"Performance",exact:true}).click();
+        await page.getByRole("button",{name:"Year",exact:true}).click();
+        await page.locator(".pf-tiles").waitFor();
+        assert(perfAsks.some(q=>q.period==="year"),"the period switch asks for the year");
+        await page.getByRole("button",{name:/See all winners/}).click();
+        await page.getByText("Invited the most people").waitFor();
+        await page.getByText("No cell qualifies yet.").waitFor();
+        const share=await page.getByRole("link",{name:"Share on WhatsApp"}).getAttribute("href");
+        assert.match(share,/^https:\/\/wa\.me\/\?text=/);
+        assert.match(decodeURIComponent(share),/Home Cell Awards · December 2026[\s\S]*🥇 Mokola Central \(81%\)[\s\S]*\*Most faithful members\*\nAda Fixture, Kemi Lawal/);
+        assert(!decodeURIComponent(share).includes("Invited the most people"),"empty awards are left out of the announcement");
+        await noOverflow("Awards");
+        if (process.env.PERF_SHOTS) { fs.mkdirSync(process.env.PERF_SHOTS,{recursive:true}); for (const m of ["light","dark"]) { await page.evaluate((x)=>{document.documentElement.dataset.theme=x;try{localStorage.setItem("vbc-care-theme",x)}catch{}},m); await page.waitForTimeout(250); await page.screenshot({path:process.env.PERF_SHOTS+"/awards-"+m+".png",fullPage:true}); } }
+        await page.getByRole("button",{name:"Performance",exact:true}).click();
+        await page.locator(".pf-tr").first().click();
+        await page.locator(".pf-hero").getByText("Mokola Central").waitFor();
+        assert(perfAsks.some(q=>q.cell===rowsP[0].id),"the scorecard asks for that cell");
+        await page.getByText("1 SLIPPING").waitFor();
+        await page.locator(".pf-chart").waitFor();
+        await noOverflow("Cell scorecard");
+        if (process.env.PERF_SHOTS) for (const m of ["light","dark"]) { await page.evaluate((x)=>{document.documentElement.dataset.theme=x;try{localStorage.setItem("vbc-care-theme",x)}catch{}},m); await page.waitForTimeout(250); await page.screenshot({path:process.env.PERF_SHOTS+"/cell-"+m+".png",fullPage:true}); }
+        await page.getByRole("button",{name:"Ranking",exact:true}).click();
+        await page.locator(".pf-tiles").waitFor();
+        if (process.env.PERF_SHOTS) for (const m of ["light","dark"]) { await page.evaluate((x)=>{document.documentElement.dataset.theme=x;try{localStorage.setItem("vbc-care-theme",x)}catch{}},m); await page.waitForTimeout(250); await page.screenshot({path:process.env.PERF_SHOTS+"/home-"+m+".png",fullPage:true}); }
+        await page.setViewportSize({width:1440,height:1000});
+        await page.locator(".pf-th").waitFor();
+        assert.equal(await page.locator(".pf-tr:visible").count(),6,"PCs show the whole ranking");
+        assert.equal(await page.locator(".pf-phone:visible").count(),0);
+        await page.locator(".cx-side").getByRole("button",{name:"Cell performance"}).waitFor();
+        if (process.env.PERF_SHOTS) for (const m of ["light","dark"]) { await page.evaluate((x)=>{document.documentElement.dataset.theme=x;try{localStorage.setItem("vbc-care-theme",x)}catch{}},m); await page.waitForTimeout(250); await page.screenshot({path:process.env.PERF_SHOTS+"/desk-"+m+".png",fullPage:true}); }
+        await page.locator(".pf-tr").first().click();
+        await page.locator(".pf-three").waitFor();
+        if (process.env.PERF_SHOTS) await page.screenshot({path:process.env.PERF_SHOTS+"/desk-cell.png",fullPage:true});
+        await page.getByRole("button",{name:"Ranking",exact:true}).click();
+        await page.getByRole("button",{name:/See all winners/}).click();
+        await page.locator(".pf-awgrid").waitFor();
+        if (process.env.PERF_SHOTS) await page.screenshot({path:process.env.PERF_SHOTS+"/desk-awards.png",fullPage:true});
+        await page.evaluate(()=>{document.documentElement.dataset.theme="light";try{localStorage.setItem("vbc-care-theme","light")}catch{}});
+        await page.unroute("**/api/home-cell/performance**",perfMock);
+        await page.setViewportSize({width:390,height:844});
+        await page.goto(origin+"/home-cell"); await page.locator(".hcx-week").waitFor();
+        console.log("PASS Cell performance: tiles, ranking by category, period switch, scorecard, awards with WhatsApp announcement, phone and PC layouts");
+      }
+      {
+        // v4.26 the remaining Coordinator phone screens, matched to their boards. Mocked routes with board-like data.
+        const shotDir=process.env.HCC2_SHOTS; if(shotDir) fs.mkdirSync(shotDir,{recursive:true});
+        const shot=async(n)=>{ if(!shotDir) return; for(const m of ["light","dark"]){ await page.evaluate((x)=>{document.documentElement.dataset.theme=x;try{localStorage.setItem("vbc-care-theme",x)}catch{}},m); await page.waitForTimeout(250); await page.screenshot({path:shotDir+"/"+n+"-"+m+".png",fullPage:true}); } await page.evaluate(()=>{document.documentElement.dataset.theme="light";try{localStorage.setItem("vbc-care-theme","light")}catch{}}); };
+        const visit=async(v)=>{ await page.goto("about:blank"); await page.goto(origin+"/home-cell#"+v); };
+        const c2={id:uid(951),name:"Mokola Hill",area:"Mokola",landmark:"the water tank"};
+        const queue={items:[
+          {id:uid(941),member_id:uid(942),name:"Fola Newcomer",address:"Mokola, near the roundabout",phone:"08015550961",contact_paused:false,joined_on:"2026-12-27",source:"official_joining",status:"awaiting",version:1,note:null,friend:"Ada",assigned_cell:null,decided_at:null,current_cells:[],transfer_pending:false},
+          {id:uid(943),member_id:uid(944),name:"Ade Example",address:null,phone:"08015550962",contact_paused:false,joined_on:"2026-12-20",source:"official_joining",status:"awaiting",version:1,note:null,friend:null,assigned_cell:null,decided_at:null,current_cells:[],transfer_pending:false}],
+          cells:[{id:cell.id,name:"Mokola Central",area:"Mokola",landmark:"the roundabout"},c2,{id:uid(952),name:"Agodi Gardens",area:"Agodi",landmark:null}]};
+        const posted=[];
+        const qMock=async route=>{ if(route.request().method()==="POST"){posted.push(JSON.parse(route.request().postData()||"{}"));return route.fulfill({json:{item:{status:"assigned"}}});} return route.fulfill({json:queue}); };
+        const nMock=route=>route.fulfill({json:{items:[]}});
+        await page.route("**/api/home-cell/assignment-queue**",qMock);
+        await page.route("**/api/home-cell/assignment-notices**",nMock);
+        await visit("placing");
+        await page.locator(".hs-card").first().waitFor();
+        await page.getByRole("tab",{name:"To place · 2"}).waitFor();
+        await page.getByText("ADDRESS NEEDED").waitFor();
+        await page.getByRole("radio",{name:/Mokola Central/}).click();
+        await page.getByRole("button",{name:"Place in Mokola Central"}).click();
+        await page.waitForTimeout(300);
+        assert.equal(posted[0]?.cellId,cell.id,"Place sends the chosen cell");
+        assert.equal(posted[0]?.decision,"assign");
+        await visit("placing"); await page.locator(".hs-card").first().waitFor();
+        await noOverflow("New members");
+        await shot("placing");
+        await page.unroute("**/api/home-cell/assignment-queue**",qMock);
+
+        const bal={threshold:20000,cells:[{cell_id:cell.id,name:"Mokola Central",area:"Mokola",balance:31000,over:11000,alert_since:"2026-12-20",pending_remittances:0,pending_expenses:1}]};
+        const ledger={access:"coordinator",threshold:20000,can_confirm:true,can_approve_expenses:true,balance:{opening:0,offerings:30000,dues:2000,expenses_approved:1000,expenses_pending:500,remitted:0,remittances_pending:0,adjustments:0,balance:31000},entries:[],expenses:[{id:uid(953),amount:500,description:"Chairs for the meeting",date:"2026-12-27",state:"pending",review_note:null}],alerts:[]};
+        const bMock=route=>route.fulfill({json:bal}), lMock=route=>route.request().method()==="POST"?route.fulfill({json:{ok:true}}):route.fulfill({json:ledger});
+        await page.route("**/api/home-cell/balances**",bMock); await page.route("**/api/home-cell/ledger**",lMock);
+        await visit("balances");
+        await page.locator(".hs-row, .hs-bal").first().waitFor();
+        if (await page.locator(".hs-row").count()) { await shot("money-list"); await page.locator(".hs-row").first().click(); }
+        await page.getByText("THE CELL IS HOLDING").waitFor();
+        await page.getByText(/above the ₦20,000 limit/).waitFor();
+        await page.getByRole("button",{name:"Approve",exact:true}).waitFor();
+        await noOverflow("Cell money");
+        await shot("money");
+        await page.getByRole("button",{name:"Record a remittance"}).click();
+        await page.getByRole("form",{name:"Record a remittance"}).waitFor();
+        await page.unroute("**/api/home-cell/balances**",bMock); await page.unroute("**/api/home-cell/ledger**",lMock);
+
+        const pid=(n)=>uid(960+n);
+        const sess=[{id:uid(970),source:"meeting",cell_id:cell.id,kind:"home_cell",date:"2026-12-06",status:"held",report_status:"approved"},{id:uid(971),source:"service",cell_id:cell.id,kind:"sunday",date:"2026-12-13",status:"held",report_status:""}];
+        const people=[["Bayo Fixture",0],["Chika Fixture",1],["Dayo Ojo",2],["Ada Fixture",2]].map(([n,c],i)=>({id:pid(i),name:n,cell_id:cell.id,phone:null,joined_at:"2026-01-01",left_at:null,active:true}));
+        const att={scope:"all",from:"2026-10-01",to:"2026-12-31",cells:[{id:cell.id,name:"Mokola Central",area_id:area.id,area:"Mokola"}],sessions:sess,
+          marks:[[sess[0].id,pid(0),"absent"],[sess[1].id,pid(0),"present"],[sess[0].id,pid(1),"absent"],[sess[1].id,pid(1),"absent"],[sess[0].id,pid(2),"present"],[sess[1].id,pid(2),"present"],[sess[0].id,pid(3),"present"],[sess[1].id,pid(3),"present"]],members:people};
+        const aMock=route=>route.fulfill({json:att});
+        await page.route("**/api/home-cell/attendance-report**",aMock);
+        await visit("sheets");
+        await page.getByText("Lowest first").waitFor();
+        assert.match(await page.locator(".hs-row").first().innerText(),/Chika Fixture[\s\S]*0%/);
+        assert(await page.locator('a[aria-label="Download Excel"]').getAttribute("href").then(h=>h.includes("format=xlsx")),"the top bar downloads Excel");
+        await page.getByRole("button",{name:"Sort"}).click();
+        await page.getByText("Highest first").waitFor();
+        await noOverflow("Attendance");
+        await shot("sheets");
+        await page.unroute("**/api/home-cell/attendance-report**",aMock);
+
+        const leaders={leaders:[
+          {id:uid(980),user_id:uid(981),role:"cell_leader",name:"Tunde Bello",email:"",phone:"+2348035550001",cell_id:cell.id,area_id:area.id,lastSignIn:"2026-12-20T10:00:00Z",suspended:false},
+          {id:uid(982),user_id:uid(983),role:"cell_leader",name:"Kemi Lawal",email:"",phone:"+2348035550002",cell_id:cell.id,area_id:area.id,lastSignIn:null,suspended:false},
+          {id:uid(984),user_id:uid(985),role:"area_leader",name:"Kola Ade",email:"",phone:"+2348035550003",cell_id:null,area_id:area.id,lastSignIn:"2026-12-21T10:00:00Z",suspended:false}],churchAdmin:true,actorId:uid(999)};
+        const ldMock=route=>route.request().method()==="GET"?route.fulfill({json:leaders}):route.fallback();
+        const pinMock=route=>route.fulfill({json:{ok:true,pin:"4821"}});
+        const dMock=route=>route.fulfill({json:{cells:[cell],areas:[area]}});
+        await page.route("**/api/home-cell/leaders",ldMock); await page.route("**/api/home-cell/leaders/pin",pinMock); await page.route("**/api/home-cell/directory",dMock);
+        await visit("leaders");
+        await page.getByRole("tab",{name:"All · 3"}).waitFor();
+        await page.getByRole("tab",{name:"Never signed in · 1"}).waitFor();
+        await page.getByText("NEVER SIGNED IN",{exact:true}).waitFor();
+        const send=await page.getByRole("link",{name:"Send sign-in"}).first().getAttribute("href");
+        assert.match(send,/^https:\/\/wa\.me\/2348035550002\?text=/);
+        assert(!decodeURIComponent(send).includes("PIN:"),"Send sign-in never carries a PIN");
+        assert.equal(await page.locator('button[aria-label="Add a leader"]').count(),1,"the + sits in the top bar");
+        await noOverflow("Leaders");
+        await shot("leaders");
+        page.once("dialog",d=>d.accept());
+        await page.getByRole("button",{name:"New PIN"}).first().click();
+        await page.getByRole("dialog").getByText("Sign-in ready").waitFor();
+        await page.getByRole("dialog").getByText("Kemi Lawal · Cell Leader").waitFor();
+        assert.match(await page.getByRole("link",{name:"Send sign-in on WhatsApp"}).getAttribute("href"),/PIN%3A%204821/);
+        await shot("pin-ready");
+        await page.getByRole("dialog").getByRole("button",{name:"Done"}).click();
+        await page.unroute("**/api/home-cell/leaders",ldMock); await page.unroute("**/api/home-cell/leaders/pin",pinMock); await page.unroute("**/api/home-cell/directory",dMock);
+
+        const svc={access:"coordinator",today:"2026-12-31",dates:[{kind:"sunday",date:"2026-12-27"},{kind:"sunday",date:"2026-12-20"},{kind:"tuesday",date:"2026-12-29"}],
+          sessions:[{id:uid(990),kind:"sunday",date:"2026-12-27",status:"held",note:null,version:1,marks:{[pid(3)]:"present"}}],members:people.slice(1).map(p=>({id:p.id,name:p.name,current:true}))};
+        const sv=[]; const sMock=async route=>{ if(route.request().method()==="POST"){sv.push(JSON.parse(route.request().postData()||"{}"));return route.fulfill({json:{ok:true}});} return route.fulfill({json:svc}); };
+        await page.route("**/api/home-cell/services**",sMock);
+        await visit("services");
+        await page.getByRole("radio",{name:"Sunday service"}).waitFor();
+        await page.getByText("1 came").waitFor().catch(()=>{});
+        await page.getByRole("button",{name:"Everyone came"}).click();
+        await page.getByRole("button",{name:/^Save/}).click();
+        await page.waitForTimeout(300);
+        assert.equal(Object.values(sv[0]?.marks||{}).filter(v=>v==="present").length,2,"Everyone came marks the unmarked members");
+        await noOverflow("Church services");
+        await shot("services");
+        await page.unroute("**/api/home-cell/services**",sMock);
+
+        await visit("announce"); await page.getByRole("tab",{name:"Announcement"}).waitFor(); await noOverflow("Tell the leaders"); await shot("announce");
+        await visit("photos"); await page.getByRole("tab",{name:/This week/}).waitFor(); await noOverflow("Photos"); await shot("photos");
+        await visit("reports"); await page.getByRole("button",{name:/Monthly area reports/}).click(); await page.locator(".hs-figs").waitFor({timeout:8000}).catch(()=>{}); await page.locator(".ft-bar h1").getByText("Monthly report").waitFor(); await noOverflow("Monthly report"); await shot("monthly");
+        await visit("cells");
+        const openCell=page.locator(".cx-main").getByRole("button",{name:new RegExp(cell.name)}).first();
+        await openCell.waitFor(); await openCell.click(); await page.locator(".hcx-cell").waitFor();
+        await page.getByRole("button",{name:"Edit this cell"}).click(); await page.locator(".hs-edit").waitFor();
+        await page.getByRole("radio",{name:"Sun"}).waitFor(); assert.equal(await page.getByRole("radio",{name:"Sun"}).getAttribute("aria-checked"),"true","the cell's meeting day is selected");
+        await page.getByRole("button",{name:"Use where I am now"}).waitFor(); await noOverflow("Edit cell"); await shot("editcell"); await page.keyboard.press("Escape");
+        await page.unroute("**/api/home-cell/assignment-notices**",nMock);
+        await page.setViewportSize({width:390,height:844});
+        await page.goto(origin+"/home-cell"); await page.locator(".hcx-week").waitFor();
+        console.log("PASS Coordinator phone screens: New members, Cell money, Attendance, Leaders & PINs, Services, Tell the leaders, Photos, Monthly report, Edit cell");
+      }
       await officeDock.getByRole("button",{name:"Menu",exact:true}).click();
       await page.locator("dialog[open]").getByRole("button",{name:"People",exact:true}).click();
       await page.getByLabel("Search members",{exact:true}).waitFor();
@@ -3349,9 +3548,9 @@ try {
     body: JSON.stringify({
       phone: "08031234567",
       full_name: "Phone leader",
-      // v4.9+: new Cell Leaders get a PIN, not a password. Area Leaders still get a
-      // temporary password during the v4.12 changeover, so this exercises the password path.
-      role: "area_leader",
+      // v4.26: new Cell and Area Leaders get a PIN. Coordinators still get a temporary
+      // password, so this exercises the password path.
+      role: "coordinator",
       area_id: area.id,
     }),
   });
@@ -3451,8 +3650,8 @@ try {
   const emailCreated = await post("/api/home-cell/leaders", {
     email: "new.leader@gmail.com",
     full_name: "Gmail Leader",
-    // v4.9+: Cell Leaders get PINs; Area Leaders still receive a temporary password.
-    role: "area_leader",
+    // v4.26: Cell and Area Leaders get PINs; Coordinators still receive a temporary password.
+    role: "coordinator",
     area_id: area.id,
   });
   assert.equal(emailCreated.status, 200);

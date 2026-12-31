@@ -5,6 +5,8 @@ import AuditHistory from "./AuditHistory";
 import AccountDialog from "./AccountDialog";
 import { normalizeLoginPhone } from "@/lib/home-cell/identity";
 import "./leadership-accounts.css";
+import { waShare } from "@/lib/home-cell/extras";
+import { createPortal } from "react-dom";
 import {
   useCallback,
   useEffect,
@@ -47,6 +49,8 @@ type Credential = {
   password: string;
   pin?: boolean;
   warning?: string;
+  name?: string;
+  role?: string;
 };
 type Form = {
   email: string;
@@ -88,7 +92,7 @@ function friendly(text: string) {
     ? "This change could not be saved. Refresh and check your permissions and the selected assignment."
     : text;
 }
-export default function LeadershipAccounts({target, onDone}: {target?: Cell | null; onDone?: () => void} = {}) {
+export default function LeadershipAccounts({target, onDone, phone = false}: {target?: Cell | null; onDone?: () => void; phone?: boolean} = {}) {
   const [areas, setAreas] = useState<Area[]>([]),
     [cells, setCells] = useState<Cell[]>([]),
     [items, setItems] = useState<Assignment[]>([]),
@@ -294,12 +298,15 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
       setRevision((x) => x + 1);
       if (data.temporary_password || data.pin) {
         setCredentials({
-          login: data.login || selected?.email || selected?.phone || "",
+          login: data.login || String(payload.login_hint || "") || selected?.phone || selected?.email || "",
           password: data.pin || data.temporary_password,
           pin: !!data.pin,
           warning: [warning,data.audit_pending ? data.message : ""].filter(Boolean).join(" ") || undefined,
+          name: String(payload.full_name || selected?.name || ""),
+          role: String(payload.role || selected?.role || ""),
         });
-        setAcknowledged(false);
+        // v4.26 — a PIN is quick to replace, so the PIN sheet needs no "I have saved it" tick.
+        setAcknowledged(!!data.pin);
         setRevealed(false);
         setCopied(false);
         setMode("credentials");
@@ -559,6 +566,11 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
         </>}
         <button className="cx-btn" disabled={busy} onClick={onDone}>Back to Home cells</button>
       </section> : <>
+      {phone && <PhoneLeaders groups={groups} scope={scope} busy={busy || loading} actorId={actorId}
+        onAdd={() => openCreate()} onManage={(x) => { setSelected(x); setDetailTab("roles"); setMode("manage"); }}
+        onPin={(x) => { if (confirm(`Make a new 4-digit PIN for ${x.name}? Their old PIN stops working.`)) void request("/api/home-cell/leaders/pin", { user_id: x.user_id, full_name: x.name, role: x.role, login_hint: x.phone || x.email }); }}
+        tab={tab} setTab={setTab} />}
+      {!phone && <>
       <section className="la-intro">
         <div>
           <span className="la-eyebrow">PEOPLE & PERMISSIONS</span>
@@ -604,7 +616,8 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
           </button>
         ))}
       </nav>
-      {tab === "accounts" && (
+      </>}
+      {tab === "accounts" && !phone && (
         <section
           className="la-directory"
           aria-label="Leadership accounts directory"
@@ -796,7 +809,7 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
       {tab === "audit" && (
         <AuditHistory revision={revision} onError={auditError} />
       )}
-      <aside className="la-help">
+      {!phone && <aside className="la-help">
         <span className="la-help-icon">?</span>
         <div>
           <b>Lost a temporary password?</b>
@@ -805,7 +818,7 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
             password. Email and phone accounts use the same secure handover.
           </p>
         </div>
-      </aside>
+      </aside>}
       </>}
       {mode === "manage" && selected && (
         <AccountDialog
@@ -1112,10 +1125,9 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
                 <div className="la-note">
                   <b>Email, phone, or both</b>
                   <p>
-                    Cell leaders use coordinator-generated four-digit PINs.
-                    After adding a cell leader, open their account’s security
-                    section and generate the PIN. Other new leadership accounts
-                    receive a temporary password. Existing accounts keep their
+                    New Cell Leaders and Area Leaders get a 4-digit PIN as
+                    soon as you save, ready to send on WhatsApp. Coordinators
+                    and Church Admins receive a temporary password. Existing accounts keep their
                     current password. A Gmail address does not mean the leader
                     should use their Gmail password here.
                   </p>
@@ -1327,7 +1339,10 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
             </form>
           </AccountDialog>
         )}
-      {mode === "credentials" && credentials && (
+      {mode === "credentials" && credentials?.pin && (
+        <PinReady c={credentials} onClose={close} />
+      )}
+      {mode === "credentials" && credentials && !credentials.pin && (
         <AccountDialog
           title="Login details are ready"
           subtitle="Copy or download before closing this window."
@@ -1461,6 +1476,100 @@ export default function LeadershipAccounts({target, onDone}: {target?: Cell | nu
             </button>
           </footer>
         </AccountDialog>
+      )}
+    </div>
+  );
+}
+
+/** v4.26 — board "Area Leader PIN · phone": the PIN once, a ready WhatsApp sign-in message, Copy PIN, Done. */
+function PinReady({ c, onClose }: { c: Credential; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const first = (c.name || "").trim().split(/\s+/)[0] || "";
+  const role = c.role === "area_leader" ? "Area Leader" : c.role === "cell_leader" ? "Cell Leader" : "leader";
+  const origin = typeof location === "undefined" ? "" : location.origin;
+  const msg = `Hello${first ? " " + first : ""}, here is your ${role} sign-in for VBC Home Cell Office.\n\nSign in: ${origin}/home-cell/login\nPhone: ${c.login}\nPIN: ${c.password}\n\nPlease change your PIN after signing in (Help → Change my PIN). Don't share it with anyone.`;
+  const phone = /^[+\d][\d\s-]{6,}$/.test(c.login) ? c.login : "";
+  return (
+    <AccountDialog title="Sign-in ready" subtitle={`${c.name || "Leader"} · ${role}`} onClose={onClose}>
+      <div className="la-pin-ready">
+        <p className="la-pin-label">Their PIN</p>
+        <div className="la-pin-digits" aria-label={"PIN " + c.password.split("").join(" ")}>
+          {c.password.split("").map((d, i) => <span key={i}>{d}</span>)}
+        </div>
+        <p className="la-hint">Shown once. Send it now. If it’s lost, tap Generate / reset PIN on their page and the old one stops working.</p>
+        {c.warning && <p className="la-note la-note-warning">{c.warning}</p>}
+        <div className="la-pin-bubble-wrap"><div className="la-pin-bubble">{msg}</div></div>
+        <a className="la-pin-wa" href={waShare(msg, phone)} target="_blank" rel="noreferrer">Send sign-in on WhatsApp</a>
+        <div className="la-pin-two">
+          <button type="button" className="la-subtle" onClick={() => void navigator.clipboard?.writeText(c.password).then(() => setCopied(true), () => setCopied(false))}>{copied ? "✓ Copied" : "Copy PIN"}</button>
+          <button type="button" className="la-subtle" onClick={onClose}>Done</button>
+        </div>
+      </div>
+    </AccountDialog>
+  );
+}
+
+/** v4.26 phone list (board "Home Cell Coordinator · Leaders & PINs"): chips, one card per person, New PIN + Send sign-in. */
+function PhoneLeaders({ groups, scope, busy, actorId, onAdd, onManage, onPin, tab, setTab }: {
+  groups: Assignment[][]; scope: (x: Pick<Assignment, "area_id" | "cell_id">) => string; busy: boolean; actorId: string;
+  onAdd: () => void; onManage: (x: Assignment) => void; onPin: (x: Assignment) => void; tab: string; setTab: (t: string) => void;
+}) {
+  const [f, setF] = useState<"all" | "never" | "area" | "cell">("all");
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById("hs-bar-slot")), []);
+  const pinOk = (g: Assignment[]) => g.every((r) => r.role === "cell_leader" || r.role === "area_leader");
+  const never = groups.filter((g) => !g[0].lastSignIn && !g[0].suspended);
+  const list = groups
+    .filter((g) => f === "all" || (f === "never" ? !g[0].lastSignIn && !g[0].suspended : g.some((r) => r.role === (f === "area" ? "area_leader" : "cell_leader"))))
+    .sort((a, b) => a[0].name.localeCompare(b[0].name));
+  const origin = typeof location === "undefined" ? "" : location.origin;
+  const ini = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join("");
+  const label = (r: string) => (r === "area_leader" ? "Area Leader" : r === "cell_leader" ? "Cell Leader" : titles[r] || r);
+  return (
+    <div className="hs">
+      {slot && createPortal(<button type="button" className="hs-plus" aria-label="Add a leader" disabled={busy} onClick={onAdd}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>, slot)}
+      <div className="hs-chips" role="tablist" aria-label="Leaders">
+        <button role="tab" aria-selected={tab === "accounts" && f === "all"} onClick={() => { setTab("accounts"); setF("all"); }}>All · {groups.length}</button>
+        <button role="tab" aria-selected={tab === "accounts" && f === "never"} onClick={() => { setTab("accounts"); setF("never"); }}>Never signed in · {never.length}</button>
+        <button role="tab" aria-selected={tab === "accounts" && f === "area"} onClick={() => { setTab("accounts"); setF("area"); }}>Area Leaders</button>
+        <button role="tab" aria-selected={tab === "accounts" && f === "cell"} onClick={() => { setTab("accounts"); setF("cell"); }}>Cell Leaders</button>
+        <button role="tab" aria-selected={tab === "contacts"} onClick={() => setTab("contacts")}>Church directory</button>
+        <button role="tab" aria-selected={tab === "audit"} onClick={() => setTab("audit")}>Activity log</button>
+      </div>
+      {tab === "accounts" && (
+        <>
+          <p className="hs-hint"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8v.5" /></svg>A new PIN is shown once. Send it by WhatsApp or tell the leader in person.</p>
+          {!list.length && <p className="hs-muted">{busy ? "Loading…" : "No leaders here."}</p>}
+          {list.map((g, i) => {
+            const x = g[0];
+            const tag = x.suspended ? ["SUSPENDED", "red"] : !x.lastSignIn ? ["NEVER SIGNED IN", "amber"] : x.passwordChangeRequired ? ["PASSWORD SETUP", "amber"] : ["ACTIVE", "green"];
+            const first = x.name.split(/\s+/)[0] || "";
+            const msg = `Hello ${first}, sign in to VBC Home Cell Office here: ${origin}/home-cell/login\nUse your phone number ${x.phone || ""} and your 4-digit PIN. Forgot it? Tap Forgot PIN on the sign-in page.`;
+            return (
+              <section key={x.user_id} className="hs-card">
+                <button type="button" className="hs-whobtn" onClick={() => onManage(x)} aria-label={"Manage " + x.name}>
+                  <div className="hs-who"><span className={"hs-av t" + (i % 5)}>{ini(x.name)}</span>
+                    <span className="hs-tt"><b>{x.name}</b><small>{g.map((r) => label(r.role) + " · " + scope(r)).join(", ")}</small></span>
+                    <span className={"hs-tag " + tag[1]}>{tag[0]}</span></div>
+                </button>
+                {pinOk(g) ? (
+                  <div className="hs-two">
+                    <button type="button" className="hs-btn ghost" disabled={busy || x.suspended || x.user_id === actorId} onClick={() => onPin(x)}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>New PIN
+                    </button>
+                    {x.phone ? (
+                      <a className="hs-btn wa" href={waShare(msg, x.phone)} target="_blank" rel="noreferrer">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z" /></svg>Send sign-in
+                      </a>
+                    ) : <button type="button" className="hs-btn ghost" onClick={() => onManage(x)}>Add a phone</button>}
+                  </div>
+                ) : (
+                  <div className="hs-two"><button type="button" className="hs-btn ghost" onClick={() => onManage(x)}>Manage account</button></div>
+                )}
+              </section>
+            );
+          })}
+        </>
       )}
     </div>
   );
