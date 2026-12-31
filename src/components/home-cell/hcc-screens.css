@@ -191,3 +191,17 @@ textarea.hs-input { min-height: 72px; resize: vertical; }
 .hs .hs-chips.wrap button[aria-checked="true"] { color: var(--hs-vink); }
 .hs.cm { gap: 16px; }
 .cx-app.ft-cx .hs.cm .cm-card { background: var(--hs-card); border: 1px solid var(--hs-bd); border-radius: 22px; box-shadow: var(--hs-sh); }
+
+/* v4.26.1 — the full sheet, totals and Top attendants inside the phone Attendance fold */
+.hs-more .cx-card { border: 0; box-shadow: none; padding: 0; background: none; margin: 0; }
+.hs-more .cx-card, .hs-more .ar-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.hs-more table { font-size: 13px; }
+.hs .ar-rank { gap: 0; }
+.hs .ar-rank li { grid-template-columns: 40px minmax(0, 1fr); grid-template-areas: "pos who" "pos num"; column-gap: 12px; row-gap: 6px; align-items: start; padding: 14px 0; }
+.hs .ar-rank .ar-pos { grid-area: pos; width: 36px; height: 36px; font-size: 14px; }
+.hs .ar-rank .ar-who { grid-area: who; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hs .ar-rank .ar-who strong { font-size: 15px; overflow-wrap: anywhere; }
+.hs .ar-rank .ar-who small { font-size: 12px; color: var(--hs-muted); line-height: 1.45; overflow-wrap: anywhere; }
+.hs .ar-rank .ar-num { grid-area: num; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; text-align: left; min-width: 0; }
+.hs .ar-rank .ar-num strong { font-size: 18px; }
+.hs .ar-rank .ar-num small { font-size: 12px; color: var(--hs-muted); white-space: normal; }

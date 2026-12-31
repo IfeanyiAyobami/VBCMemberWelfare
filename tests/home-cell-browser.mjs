@@ -2748,6 +2748,11 @@ try {
         const people=[["Bayo Fixture",0],["Chika Fixture",1],["Dayo Ojo",2],["Ada Fixture",2]].map(([n,c],i)=>({id:pid(i),name:n,cell_id:cell.id,phone:null,joined_at:"2026-01-01",left_at:null,active:true}));
         const att={scope:"all",from:"2026-10-01",to:"2026-12-31",cells:[{id:cell.id,name:"Mokola Central",area_id:area.id,area:"Mokola"}],sessions:sess,
           marks:[[sess[0].id,pid(0),"absent"],[sess[1].id,pid(0),"present"],[sess[0].id,pid(1),"absent"],[sess[1].id,pid(1),"absent"],[sess[0].id,pid(2),"present"],[sess[1].id,pid(2),"present"],[sess[0].id,pid(3),"present"],[sess[1].id,pid(3),"present"]],members:people};
+        for (const [k,d] of [["tuesday","2026-12-15"],["thursday","2026-12-17"],["sunday","2026-12-20"],["sunday","2026-12-27"]].entries()) {
+          const x={id:uid(1000+k),source:"service",cell_id:cell.id,kind:d[0],date:d[1],status:"held",report_status:""};
+          att.sessions.push(x); for (const n of [0,2,3]) att.marks.push([x.id,pid(n),"present"]);
+        }
+        att.members[3].name="OLUJIMI LONGSURNAME OGUNBOWALE";
         const aMock=route=>route.fulfill({json:att});
         await page.route("**/api/home-cell/attendance-report**",aMock);
         await visit("sheets");
@@ -2758,6 +2763,17 @@ try {
         await page.getByText("Highest first").waitFor();
         await noOverflow("Attendance");
         await shot("sheets");
+        await page.locator(".hs-more > summary").click();
+        for (const t of ["Top attendants","Attendance sheet","Session totals","By service"]) {
+          await page.locator(".hs-more").getByRole("tab",{name:t}).click();
+          await page.waitForTimeout(150);
+          await noOverflow("Attendance · "+t);
+        }
+        await page.locator(".hs-more").getByRole("tab",{name:"Top attendants"}).click();
+        await page.locator(".hs-more .ar-rank li").first().waitFor();
+        const rk=await page.locator(".hs-more .ar-rank li").first().evaluate(li=>{const n=li.querySelector(".ar-num").getBoundingClientRect(),w=li.querySelector(".ar-who").getBoundingClientRect();return n.top>=w.bottom-1;});
+        assert(rk,"Top attendants: the count sits under the name, never on top of it");
+        await shot("sheets-top");
         await page.unroute("**/api/home-cell/attendance-report**",aMock);
 
         const leaders={leaders:[
