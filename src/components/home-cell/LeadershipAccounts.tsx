@@ -971,6 +971,9 @@ export default function LeadershipAccounts({target, onDone, phone = false}: {tar
                       )
                         void request("/api/home-cell/leaders/pin", {
                           user_id: selected.user_id,
+                          full_name: selected.name,
+                          role: selected.role,
+                          login_hint: selected.phone || selected.email,
                         });
                     }}
                   >
@@ -978,7 +981,8 @@ export default function LeadershipAccounts({target, onDone, phone = false}: {tar
                   </button>
                 ) : null}
                 {!hasStaffRole &&
-                selected.role === "cell_leader" ? null : admin &&
+                (selected.role === "cell_leader" ||
+                  selected.role === "area_leader") ? null : admin &&
                   selected.user_id !== actorId ? (
                   <button
                     className="la-primary"

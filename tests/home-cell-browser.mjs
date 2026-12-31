@@ -2801,6 +2801,12 @@ try {
         assert.match(await page.getByRole("link",{name:"Send sign-in on WhatsApp"}).getAttribute("href"),/PIN%3A%204821/);
         await shot("pin-ready");
         await page.getByRole("dialog").getByRole("button",{name:"Done"}).click();
+        // v4.26.2: an Area Leader's Security tab offers a PIN only, never a replacement password.
+        await page.getByRole("button",{name:"Manage Kola Ade"}).click();
+        await page.getByRole("button",{name:"Security & access",exact:true}).click();
+        await page.getByRole("button",{name:"Generate / reset 4-digit PIN",exact:true}).waitFor();
+        assert.equal(await page.getByRole("button",{name:"Generate replacement password",exact:true}).count(),0,"Area Leaders never get a replacement password");
+        await page.keyboard.press("Escape");
         await page.unroute("**/api/home-cell/leaders",ldMock); await page.unroute("**/api/home-cell/leaders/pin",pinMock); await page.unroute("**/api/home-cell/directory",dMock);
 
         const svc={access:"coordinator",today:"2026-12-31",dates:[{kind:"sunday",date:"2026-12-27"},{kind:"sunday",date:"2026-12-20"},{kind:"tuesday",date:"2026-12-29"}],
@@ -3219,10 +3225,12 @@ try {
     .getByRole("button", { name: "Manage Known Leader", exact: true })
     .click();
   await page.getByRole("button", { name: "Reassign", exact: true }).click();
+  // v4.26.2: Area Leaders get PINs, so the password hand-over below is exercised on a Coordinator.
   await page
     .getByLabel("Leadership role", { exact: true })
-    .selectOption("area_leader");
-  await page.getByLabel("Area", { exact: true }).selectOption(area.id);
+    .selectOption("coordinator");
+  const reArea = page.getByLabel("Area", { exact: true });
+  if (await reArea.count()) await reArea.selectOption(area.id);
   await page
     .getByLabel("Reason for this change")
     .fill("Reassign after leadership review");

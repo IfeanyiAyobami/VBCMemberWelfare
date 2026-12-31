@@ -92,4 +92,8 @@ const leaders = fs.readFileSync(new URL("../src/app/api/home-cell/leaders/route.
 assert.ok(/role === "cell_leader" \|\| role === "area_leader"/.test(leaders), "new Cell and Area Leaders get a PIN");
 assert.ok(leaders.includes("hco_leader_pin_save"), "the PIN is saved through the checked database function");
 assert.ok(/invitedNew && !pinRole/.test(leaders), "only other roles get a temporary password");
+const pw = fs.readFileSync(new URL("../src/app/api/home-cell/leaders/password/route.ts", import.meta.url), "utf8");
+assert.ok(/assignment\.data\.role === "area_leader"/.test(pw) && pw.includes("Area Leaders use a 4-digit PIN"), "the server refuses a password for a PIN-only Area Leader");
+const la = fs.readFileSync(new URL("../src/components/home-cell/LeadershipAccounts.tsx", import.meta.url), "utf8");
+assert.ok(/selected\.role === "cell_leader" \|\|\s+selected\.role === "area_leader"\) \? null : admin/.test(la), "the Security tab hides the password button for Cell and Area Leaders");
 console.log("PASS performance ranking, awards, periods, access and leader PINs");

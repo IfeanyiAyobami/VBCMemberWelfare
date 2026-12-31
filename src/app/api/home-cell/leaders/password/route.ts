@@ -37,7 +37,7 @@ async function handlePOST(req: NextRequest) {
       );
     const assignment = await a.db
       .from("hco_assignments")
-      .select("role")
+      .select("role,user_id")
       .eq("id", b.assignment_id)
       .maybeSingle();
     if (assignment.error || !assignment.data)
@@ -50,6 +50,22 @@ async function handlePOST(req: NextRequest) {
         { message: "Use Generate / reset 4-digit PIN for cell leaders." },
         409,
       );
+    // v4.26.2 — Area Leaders sign in with a PIN too. Only someone who also holds a
+    // Coordinator or Church Admin role (a staff role) keeps a password.
+    if (assignment.data.role === "area_leader") {
+      const others = await a.db
+        .from("hco_assignments")
+        .select("role")
+        .eq("user_id", assignment.data.user_id)
+        .eq("active", true);
+      if (others.error)
+        return authJSON({ message: "Could not check this leader's roles. Try again." }, 503);
+      if (!(others.data || []).some((r) => r.role !== "cell_leader" && r.role !== "area_leader"))
+        return authJSON(
+          { message: "Area Leaders use a 4-digit PIN. Use Generate / reset 4-digit PIN instead." },
+          409,
+        );
+    }
     // Service-only counter; never store the administrator ID in the rate table.
     const bucket = createHmac(
       "sha256",
